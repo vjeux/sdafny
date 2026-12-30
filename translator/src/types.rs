@@ -240,6 +240,9 @@ impl MDef {
     pub fn runtime(&self) -> bool {
         self.how & 3 == 3
     }
+    pub fn synchronized(&self) -> bool {
+        self.how & 0x20 != 0
+    }
     pub fn owner(&self) -> &'static TDef {
         self.owner.get().unwrap()
     }

@@ -419,7 +419,7 @@ fn uses(u: &Unit) -> Vec<Use> {
             Op::Alloc(t) | Op::NewMulti(t) => v.push(Use::Make(*t)),
             Op::NewArr(t) => v.push(Use::Make(Ty::array(*t))),
             Op::Box(t) => v.push(Use::Make(t.nullable_of().unwrap_or(*t))),
-            Op::Cast(t) | Op::Is(t) | Op::IsA(t) | Op::TypeOf(t) | Op::Unbox(t) | Op::Open(t) => v.push(Use::Named(*t)),
+            Op::Cast(t) | Op::Is(t) | Op::IsA(t) | Op::TypeOf(t) | Op::Unbox(t) | Op::Open(t) | Op::Exactly(t) => v.push(Use::Named(*t)),
             Op::Delegate(t, m, virt) => v.push(Use::Delegate(*t, *m, *virt)),
             Op::Call(c) if c.by_class => v.push(Use::Virtual(c.m)),
             Op::Call(c) => v.push(Use::Fun(Fun::Code(c.m, c.lent))),

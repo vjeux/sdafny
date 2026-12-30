@@ -505,6 +505,8 @@ impl Emit<'_> {
                 let a = self.r(&val(&args[0]));
                 format!("vm.elemAt({a}, {i}, {})?", layout::element(*t))
             }
+            Op::Holds => format!("vm.holds({}, {})?", self.r(&val(&args[0])), self.r(&val(&args[1]))),
+            Op::Exactly(t) => format!("vm.exactly({}, {})?", self.r(&val(&args[0])), self.class(*t)),
             Op::First(_) => format!("vm.first({})?", self.r(&val(&args[0]))),
             Op::Alloc(t) => {
                 format!("{} {{ r: alloc({}, {}, vm, mut th)? }}", self.ty(*t), self.class(*t), layout::object(*t))

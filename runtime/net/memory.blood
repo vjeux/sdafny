@@ -14,7 +14,7 @@ pub fn memClear(to: u64, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to,
 /// .NET: System.SpanHelpers.ClearWithoutReferences(System.Byte&,System.UIntPtr)
 @inline(always) pub fn memClearAt(to: Loc, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to.ptr(), 0, n)? }
 /// .NET: System.SpanHelpers.ClearWithReferences(System.IntPtr&,System.UIntPtr)
-@inline(always) @overflow(wrap) pub fn refsClearAt(to: Loc, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to.ptr(), 0, n * 8)? }
+@inline(always) @overflow(wrap) pub fn refsClearAt(to: Loc, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to.ptr(), 0, n * 4)? }
 
 // ---------------------------------------------------------------- one step for all threads
 

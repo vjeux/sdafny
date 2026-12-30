@@ -367,6 +367,7 @@ impl Program {
             match &s.op {
                 Op::Alloc(t) | Op::NewMulti(t) | Op::Cast(t) | Op::Is(t) | Op::IsA(t) | Op::TypeOf(t) | Op::Unbox(t) if t.0.any => v.push(Look::Class(*t)),
                 Op::Box(t) | Op::Open(t) if t.0.any => v.push(Look::Class(t.nullable_of().unwrap_or(*t))),
+                Op::Exactly(t) if t.0.any => v.push(Look::Class(*t)),
                 Op::NewArr(t) if t.0.any => v.push(Look::Class(Ty::array(*t))),
                 Op::Start(t) if t.0.any => v.push(Look::Statics(*t)),
                 Op::Load(p, _) | Op::Store(p, _) | Op::Addr(p) if p.base == Base::Static && p.path[0].0 .0.any => v.push(Look::Statics(p.path[0].0)),
@@ -731,7 +732,7 @@ impl Program {
             Op::Peek(s) => natives::field(*s).unwrap().fx,
             Op::Load(p, _) | Op::Store(p, _) => self.place_fx(p) | if matches!(p.base, Base::Ptr(..) | Base::Odd(..)) { FAILS } else { 0 },
             Op::Addr(p) => self.place_fx(p),
-            Op::Len | Op::Elem(_) | Op::ElemAddr(_) | Op::First(_) | Op::MultiAddr(_) | Op::Unbox(_) | Op::Open(_) | Op::Cast(_) => VM | FAILS,
+            Op::Len | Op::Elem(_) | Op::ElemAddr(_) | Op::First(_) | Op::Holds | Op::Exactly(_) | Op::MultiAddr(_) | Op::Unbox(_) | Op::Open(_) | Op::Cast(_) => VM | FAILS,
             Op::SetElem(_) => VM | FAILS,
             Op::Is(_) | Op::IsA(_) | Op::TypeOf(_) => VM,
             Op::ClassOf => VM | FAILS,

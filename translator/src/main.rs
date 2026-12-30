@@ -192,6 +192,40 @@ fn run(args: Vec<String>) {
                 println!();
             }
         }
+        // Where the program gets into a part: which methods outside of it use which ones inside.
+        ["into", runtime, part, program, dirs @ ..] => {
+            let program = PathBuf::from(program);
+            look_in([program.parent().unwrap().to_path_buf()].into_iter().chain(dirs.iter().map(PathBuf::from)).collect());
+            natives::read(runtime);
+            let r = Reach::go(roots(&[entry(&program)]));
+            let parts: Vec<&str> = part.split(',').collect();
+            let inside = |s: &str| parts.iter().any(|p| s.starts_with(p));
+            let (mut from, mut all) = (BTreeMap::<String, HashSet<String>>::new(), 0);
+            for (f, c) in &r.codes {
+                let me = f.meth().0.def.full();
+                if inside(&me) {
+                    all += 1;
+                    continue;
+                }
+                for u in c.fixed.iter().chain(&c.varied) {
+                    let to = match u {
+                        reach::Use::Fun(f) => f.meth().0.def.full(),
+                        reach::Use::Virtual(m) | reach::Use::Delegate(_, m, _) => m.0.def.full(),
+                        reach::Use::Start(t) => t.to_string(),
+                        _ => continue,
+                    };
+                    if inside(&to) {
+                        from.entry(me.clone()).or_default().insert(to);
+                    }
+                }
+            }
+            println!("{all} of {} functions are inside", r.codes.len());
+            for (m, l) in from {
+                let mut l: Vec<String> = l.into_iter().collect();
+                l.sort();
+                println!("  {m}: {}", l.join(", "));
+            }
+        }
         ["write", runtime, out, program, dirs @ ..] => {
             let program = PathBuf::from(program);
             look_in([program.parent().unwrap().to_path_buf()].into_iter().chain(dirs.iter().map(PathBuf::from)).collect());
@@ -205,6 +239,6 @@ fn run(args: Vec<String>) {
             natives::read(runtime);
             write(runtime, out, l.iter().map(|p| facts(p)).collect(), false);
         }
-        _ => eprintln!("translator count RUNTIME-DIR PROGRAM.dll DIR...\ntranslator write RUNTIME-DIR[,DIR...] OUT-DIR PROGRAM.dll DIR...\ntranslator why RUNTIME-DIR NAME PROGRAM.dll DIR..."),
+        _ => eprintln!("translator count RUNTIME-DIR PROGRAM.dll DIR...\ntranslator write RUNTIME-DIR[,DIR...] OUT-DIR PROGRAM.dll DIR...\ntranslator why RUNTIME-DIR NAME PROGRAM.dll DIR...\ntranslator into RUNTIME-DIR PREFIX,... PROGRAM.dll DIR..."),
     }
 }

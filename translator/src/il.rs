@@ -127,6 +127,8 @@ pub enum Il {
     Volatile,
     Constrained(u32),
     Prefix,
+    /// The next instruction takes the address of an element only to read it, so the array need not have been made for exactly that class.
+    ReadOnly,
     /// One that no program here should have.
     Other(&'static str),
 }
@@ -362,7 +364,8 @@ fn read(r: &mut Reader) -> Il {
             0x11 => EndFilter,
             0x12 | 0x19 => { r.u8(); Prefix }
             0x13 => Volatile,
-            0x14 | 0x1e => Prefix,
+            0x14 => Prefix,
+            0x1e => ReadOnly,
             0x15 => InitObj(r.u32()),
             0x16 => Constrained(r.u32()),
             0x17 => CopyBlock,

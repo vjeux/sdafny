@@ -1043,6 +1043,15 @@ pub fn fields(t: Ty) -> Vec<Field> {
         }
         v.push(Field { name: n, ty: *ft, at: *at, times: l.times });
     }
+    for (at, n) in &l.gaps {
+        let p = match n {
+            8 => Prim::U8,
+            4 => Prim::U4,
+            2 => Prim::U2,
+            _ => Prim::U1,
+        };
+        v.push(Field { name: format!("gap{at}"), ty: Ty::prim(p), at: *at, times: 1 });
+    }
     v
 }
 /// The class that says where the references of a variable in the frame are.

@@ -387,7 +387,7 @@ impl<'a> Flow<'a> {
                 if !self.finally(t) {
                     return vec![Node::Try(t, body, hs)];
                 }
-                let ends = !falls(&hs[0].2);
+                let ends = !ends_open(&hs[0].2);
                 let mut v = vec![Node::Try(t, vec![Node::Block(DOOR * 2 + t, body)], hs)];
                 if ends {
                     // A `finally` that throws: nothing goes on behind it.
@@ -630,6 +630,17 @@ pub fn jumps(v: &[Node], l: usize) -> bool {
         Node::Try(_, b, hs) => jumps(b, l) || hs.iter().any(|h| jumps(&h.1, l) || jumps(&h.2, l)),
         _ => false,
     })
+}
+/// Whether code that is not finished yet can go on behind its end: there, the end of a loop's body leaves the loop.
+fn ends_open(v: &[Node]) -> bool {
+    match v.last() {
+        Some(Node::If(_, a, b)) => ends_open(a) || ends_open(b),
+        Some(Node::Switch(_, arms, d)) => arms.iter().any(|a| ends_open(&a.1)) || ends_open(d),
+        Some(Node::Where(_, arms)) => arms.is_empty() || arms.iter().any(|a| ends_open(&a.1)),
+        Some(Node::Block(l, b)) | Some(Node::Loop(l, b)) => ends_open(b) || jumps(b, *l),
+        Some(Node::Try(_, b, hs)) => ends_open(b) || hs.iter().any(|h| ends_open(&h.2)),
+        _ => falls(v),
+    }
 }
 /// Whether the code can go on behind its end.
 pub fn falls(v: &[Node]) -> bool {

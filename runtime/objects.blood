@@ -93,6 +93,13 @@ pub const ARRAY_MOST: u64 = 2147483591
     }
     vm.st(r + 4 + i.to_u32(), v)
 }
+/// Whether an array of references, whatever its dimensions, can hold an object that is not null.
+@overflow(wrap) pub fn VM.holds(vm: VM, r: u32, v: u32) fails { Ex } {
+    if r == 0 { fail nullRef() }
+    if v != 0 { let e = fact(vm.cls(r), F_ELEM); if e != vm.cls(v) && e != C_Object && !sub(vm.cls(v), e) { fail Ex { v: EX_STORE } } }
+}
+/// Who wants the address of an element could store something there, so the array must have been made for exactly the class that the code knows.
+@inline(always) @overflow(wrap) pub fn VM.exactly(vm: VM, r: u32, c: u32) fails { Ex } { if r != 0 && fact(vm.cls(r), F_ELEM) != c { fail Ex { v: EX_STORE } } }
 /// Copies data of the program into a new array.
 @overflow(wrap) pub fn VM.fill(vm: VM, r: u32, from: u32, n: u32, mut th: Th) needs { Os } fails { Ex } {
     if r == 0 { fail nullRef() }
@@ -154,7 +161,8 @@ pub const ARRAY_MOST: u64 = 2147483591
     if k != c {
         let a = fact(k, F_KIND)
         let b = fact(c, F_KIND)
-        if (a & K_VALUE) == 0 || (a >> K_ELEMENT_AT) != (b >> K_ELEMENT_AT) || (a >> K_ELEMENT_AT) == 0x11 { fail vm.badCast(o, c) }
+        let e = (a >> K_ELEMENT_AT) & 0xff
+        if (a & K_VALUE) == 0 || e != ((b >> K_ELEMENT_AT) & 0xff) || e == 0x11 { fail vm.badCast(o, c) }
     }
     Loc { o: o, k: 8 }
 }

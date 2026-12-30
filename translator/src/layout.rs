@@ -17,6 +17,8 @@ pub struct Layout {
     pub fields: Vec<(&'static FDef, Ty, u32)>,
     /// The words where references are, those of the parent too.
     pub refs: Vec<u32>,
+    /// Bytes of a struct that no field has, but that a copy of it has to have, too: where they begin, and how many (8, 4, 2 or 1).
+    pub gaps: Vec<(u32, u32)>,
     /// How many times the only field is there, one behind the other: `[InlineArray]`, and `fixed` buffers.
     pub times: u32,
 }
@@ -89,9 +91,9 @@ pub fn layout(t: Ty) -> &'static Layout {
         let mut l = match t.parent() {
             Some(p) if !value => {
                 let p = layout(p);
-                Layout { size: p.size, align: p.align, fields: vec![], refs: p.refs.clone(), times: 1 }
+                Layout { size: p.size, align: p.align, fields: vec![], refs: p.refs.clone(), gaps: vec![], times: 1 }
             }
-            _ => Layout { size: if value { 0 } else { HEAD }, align: 1, fields: vec![], refs: vec![], times: 1 },
+            _ => Layout { size: if value { 0 } else { HEAD }, align: 1, fields: vec![], refs: vec![], gaps: vec![], times: 1 },
         };
         let from = l.size;
         let own: Vec<&'static FDef> = d.fields.iter().filter(|f| !f.is_static()).copied().collect();
@@ -123,6 +125,23 @@ pub fn layout(t: Ty) -> &'static Layout {
         }
         if value {
             l.size = up(l.size.max(d.size).max(1), l.align);
+            // Only a struct that says how large it is, or where its fields are, can have bytes that somebody gets at without a field.
+            if (d.size > 0 || explicit) && l.times == 1 && l.refs.is_empty() {
+                let mut free: Vec<bool> = vec![true; l.size as usize];
+                l.fields.iter().for_each(|(_, t, at)| free[*at as usize..(*at + size(*t).0) as usize].fill(false));
+                let (mut at, end) = (0, l.size);
+                while at < end {
+                    let n = [8, 4, 2, 1].into_iter().find(|n| at % n == 0 && at + n <= end && free[at as usize..(at + n) as usize].iter().all(|f| *f)).unwrap_or(0);
+                    if n > 0 {
+                        l.gaps.push((at, n));
+                    }
+                    at += n.max(1);
+                }
+                // More than that is room between things that threads write, which nobody copies.
+                if l.gaps.len() > 24 {
+                    l.gaps.clear();
+                }
+            }
         }
         l.refs.sort();
         l.refs.dedup();

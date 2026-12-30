@@ -128,6 +128,9 @@ pub enum Op {
     Elem(Ty),
     SetElem(Ty),
     ElemAddr(Ty),
+    /// Whether an array of references can hold an object, and whether it was made for exactly this class. Both are exceptions if not.
+    Holds,
+    Exactly(Ty),
     /// The address of the first element, without a look at how many there are.
     First(Ty),
     /// A new object without anything in it, and one whose constructor has run.

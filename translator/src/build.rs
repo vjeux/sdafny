@@ -66,6 +66,7 @@ pub struct Builder {
     apart: bool,
     /// Take every address of a variable as one that can be lent, and write down where it goes.
     sketch: bool,
+    readonly: bool,
     on: Vec<(u32, Meth, u32)>,
 }
 
@@ -376,6 +377,15 @@ impl Builder {
                 let v = if stacked(from) == Prim::I4 { v as u32 as i32 as i64 as u64 } else { v };
                 return Opd::Num(to, extend(to, if to == Prim::Bool { (v != 0) as u64 } else { v }));
             }
+            if !real(from) && real(to) {
+                let f = match stacked(from) {
+                    Prim::I4 if from == Prim::U4 => v as u32 as f64,
+                    Prim::I4 => v as i32 as f64,
+                    _ if matches!(from, Prim::U8 | Prim::U) => return Opd::Num(to, if to == Prim::R4 { (v as f32).to_bits() as u64 } else { (v as f64).to_bits() }),
+                    _ => return Opd::Num(to, if to == Prim::R4 { (v as i64 as f32).to_bits() as u64 } else { (v as i64 as f64).to_bits() }),
+                };
+                return Opd::Num(to, if to == Prim::R4 { (f as f32).to_bits() as u64 } else { f.to_bits() });
+            }
             if from == Prim::R4 && to == Prim::R8 {
                 return Opd::Num(to, (f32::from_bits(v as u32) as f64).to_bits());
             }
@@ -469,8 +479,9 @@ impl Builder {
         if ptr.is_some() && matches!(op, Bin::Add | Bin::Sub) && stacked(k) == Prim::I8 {
             k = Prim::U;
         }
-        // Without a sign, 32 bits become 64 with zeros in front only where the program says so.
-        let (x, y) = (self.number(a, k), self.number(b, if shift { k } else { k }));
+        // Arithmetic without a sign that looks at overflows is the only one where 32 bits become 64 with zeros in front.
+        let (a, b) = if exact && un { (self.widen(a, k), self.widen(b, k)) } else { (a, b) };
+        let (x, y) = (self.number(a, k), self.number(b, k));
         if let (Opd::Num(_, v), Opd::Num(_, w)) = (&x, &y) {
             if let Some(r) = fold(op, k, *v, *w) {
                 if !exact {
@@ -480,6 +491,17 @@ impl Builder {
         }
         let ty = ptr.filter(|_| !shift && matches!(op, Bin::Add | Bin::Sub) && !(op == Bin::Sub && self.both_ptr(p, q))).unwrap_or(Ty::prim(k));
         Val::Op(self.make(ty, if exact { Op::Exact(op, k) } else { Op::Bin(op, k) }, vec![x, y]), ty)
+    }
+    /// A number with 32 bits as one with 64, with zeros in front.
+    fn widen(&mut self, v: Val, to: Prim) -> Val {
+        if to.size() != 8 || matches!(to, Prim::R8) || self.prim_of(&v).is_none_or(|p| stacked(p) != Prim::I4) {
+            return v;
+        }
+        let o = match self.number(v, Prim::U4) {
+            Opd::Num(_, n) => Opd::Num(Prim::U8, n as u32 as u64),
+            o => self.make(Ty::prim(Prim::U8), Op::Conv(Prim::U4, Prim::U8), vec![o]),
+        };
+        Val::Op(o, Ty::prim(Prim::U8))
     }
     fn both_ptr(&self, p: Prim, q: Prim) -> bool {
         p == Prim::U && q == Prim::U
@@ -756,7 +778,46 @@ struct Built {
 /// The method in blocks. `lent` says which of its addresses are lent. The other answer says whether its code depends on classes that it should not know.
 pub fn unit(m: Meth, lent: u64) -> (Unit, bool) {
     let b = finished(m, lent, false);
-    (b.unit, b.apart)
+    (if m.0.def.synchronized() { synchronized(b.unit) } else { b.unit }, b.apart)
+}
+/// A method with the attribute `[MethodImpl(MethodImplOptions.Synchronized)]`: only one thread at a time runs it for the same object, or for the same class if it is static.
+fn synchronized(mut u: Unit) -> Unit {
+    let monitor = core().find("System.Threading", "Monitor").unwrap();
+    let call = |name: &str, x: V| {
+        let m = Meth::new(monitor.methods.iter().find(|m| m.name == name && m.sig().params.len() == 1).unwrap(), Ty::def(monitor, &[]), &[]);
+        Stm { dst: None, op: Op::Call(Call { m, lent: 0, by_class: false }), args: vec![Arg::Val(Opd::Var(x))], at: 0 }
+    };
+    let temp = |u: &mut Unit, ty: Ty| {
+        u.vars.push(Var { ty, kind: VKind::Temp, name: String::new(), framed: false, pinned: false });
+        u.vars.len() as V - 1
+    };
+    let lock = temp(&mut u, Ty::object());
+    let get = if u.m.sig().this { Stm { dst: Some(lock), op: Op::Copy, args: vec![Arg::Val(Opd::Var(u.params[0]))], at: 0 } } else { Stm { dst: Some(lock), op: Op::TypeOf(u.m.0.owner), args: vec![], at: 0 } };
+    let ret = u.m.sig().ret;
+    let out = (!ret.is_void()).then(|| temp(&mut u, ret));
+    // In front of all blocks comes the one that takes the lock.
+    u.blocks.iter_mut().for_each(|b| b.end.redirect(&|t| t + 1));
+    u.regions.iter_mut().for_each(|r| r.entry += 1);
+    let (watched, last) = (u.regions.len(), u.blocks.len() + 1);
+    u.regions.iter_mut().skip(1).filter(|r| r.parent == 0).for_each(|r| r.parent = watched);
+    for b in &mut u.blocks {
+        if b.region == 0 {
+            b.region = watched;
+        }
+        if let End::Ret(v) = b.end.clone() {
+            if let (Some(o), Some(v)) = (out, v) {
+                b.stms.push(Stm { dst: Some(o), op: Op::Copy, args: vec![Arg::Val(v)], at: b.at });
+            }
+            b.end = End::Leave(last);
+        }
+    }
+    u.regions.push(Region { part: Part::Try(vec![watched + 1]), parent: 0, entry: 1 });
+    u.regions.push(Region { part: Part::Finally, parent: 0, entry: last + 1 });
+    u.regions[0].entry = 0;
+    u.blocks.insert(0, Block { at: 0, stms: vec![get, call("Enter", lock)], end: End::Goto(1), region: 0 });
+    u.blocks.push(Block { at: 0, stms: vec![], end: End::Ret(out.map(Opd::Var)), region: 0 });
+    u.blocks.push(Block { at: 0, stms: vec![call("Exit", lock)], end: End::Done, region: watched + 1 });
+    u
 }
 /// Whether two types are the same, if that is known.
 fn same_type(a: Ty, b: Ty) -> Option<bool> {
@@ -856,6 +917,7 @@ impl Builder {
             changed: false,
             apart: false,
             sketch: false,
+            readonly: false,
             on: vec![],
         };
         let sig = m.sig();
@@ -1006,9 +1068,11 @@ impl Builder {
                 match op {
                     Il::Volatile => volatile = true,
                     Il::Constrained(t) => constrained = Some(self.ty(t)),
+                    Il::ReadOnly => self.readonly = true,
                     Il::Prefix | Il::Nop => {}
                     op => {
                         let done = self.step(op, volatile, constrained.take());
+                        self.readonly = false;
                         volatile = false;
                         if done {
                             break;
@@ -1148,6 +1212,9 @@ impl Builder {
         let i = self.number(i, Prim::I);
         let a = self.pop();
         let a = self.to(a, Ty::array(t));
+        if t.is_ref() && !self.readonly && !t.tdef().is_some_and(|d| d.sealed()) {
+            self.act(Op::Exactly(t), vec![a.clone()]);
+        }
         let o = self.make(Ty::byref(t), Op::ElemAddr(t), vec![a, i]);
         Place { base: Base::Loc(o, t), path: vec![] }
     }
@@ -1268,14 +1335,26 @@ impl Builder {
                 return self.branch(c, t);
             }
             Il::JumpCmp(c, un, t) => {
-                let b = self.pop();
-                let a = self.pop();
+                let mut b = self.pop();
+                let mut a = self.pop();
+                // Unlike `cgt.un`, a branch without a sign puts zeros in front of the shorter number, if it is no constant.
+                if un {
+                    let long = |s: &Self, v: &Val| s.prim_of(v).is_some_and(|p| p.size() == 8 && p != Prim::R8);
+                    let constant = |v: &Val| matches!(v, Val::Op(Opd::Num(..), _));
+                    if long(self, &a) && !constant(&b) {
+                        b = self.widen(b, Prim::U8);
+                    } else if long(self, &b) && !constant(&a) {
+                        a = self.widen(a, Prim::U8);
+                    }
+                }
                 let c = self.compare(c, un, a, b);
                 return self.branch(c, t);
             }
             Il::Switch(v) => {
                 let x = self.pop();
-                let x = self.number(x, Prim::U4);
+                // A number with 64 bits is compared as a whole.
+                let wide = self.prim_of(&x).is_some_and(|p| p.size() == 8);
+                let x = self.number(x, if wide { Prim::U8 } else { Prim::U4 });
                 let v: Vec<usize> = v.iter().map(|t| self.block(*t)).collect();
                 let other = self.cur + 1;
                 if let Opd::Num(_, n) = x {
@@ -1316,8 +1395,15 @@ impl Builder {
                 return self.finish(End::Filtered(c));
             }
             Il::Bin(o, un, exact) => {
-                let b = self.pop();
+                let mut b = self.pop();
                 let a = self.pop();
+                // `Clear` counts what it has to clear in addresses of 8 bytes. Here a reference takes four.
+                let clears = || self.m.name() == "Clear" && [("System", "Array"), ("System", "Span`1")].iter().any(|(ns, n)| self.m.0.owner.is_def(ns, n));
+                if let (Bin::Div, Val::Op(Opd::Num(p, 8), _)) = (o, &b) {
+                    if clears() {
+                        b = Val::Op(Opd::Num(*p, 4), Ty::prim(*p));
+                    }
+                }
                 let v = self.binary(o, un, exact, a, b);
                 self.stack.push(v);
             }
@@ -1375,7 +1461,7 @@ impl Builder {
                 let from = self.prim_of(&v).unwrap();
                 let s = unsigned(stacked(from));
                 let o = self.number(v, s);
-                let o = self.make(Ty::prim(Prim::R8), Op::Conv(s, Prim::R8), vec![o]);
+                let o = self.convert(o, s, Prim::R8);
                 self.push(o, Ty::prim(Prim::R8));
             }
             Il::Finite => {
@@ -1427,6 +1513,16 @@ impl Builder {
                 let (p, u) = self.deref(v, Some(t));
                 self.store(p, u, zero(u), false);
             }
+            Il::Field(t) | Il::FieldAddr(t) if self.step_of(t).1.is_static() => {
+                self.pop();
+                return self.step(if matches!(op, Il::Field(_)) { Il::Static(t) } else { Il::StaticAddr(t) }, volatile, None);
+            }
+            Il::SetField(t) if self.step_of(t).1.is_static() => {
+                let x = self.pop();
+                self.pop();
+                self.stack.push(x);
+                return self.step(Il::SetStatic(t), volatile, None);
+            }
             Il::Field(t) => {
                 let s = self.step_of(t);
                 let v = self.pop();
@@ -1455,6 +1551,11 @@ impl Builder {
                 let s = self.step_of(t);
                 match natives::constant_field(s) {
                     Some(o) => self.push(o, s.ty()),
+                    None if s.1.rva.is_some() => {
+                        let o = self.make(Ty::byref(s.ty()), Op::Data(s.1), vec![]);
+                        let v = self.load(Place { base: Base::Loc(o, s.ty()), path: vec![] }, s.ty(), volatile);
+                        self.stack.push(v);
+                    }
                     None => {
                         self.start_field(s.0);
                         let v = self.load(Place { base: Base::Static, path: vec![s] }, s.ty(), volatile);
@@ -1617,7 +1718,7 @@ impl Builder {
             }
             Il::CallPtr(_) => self.missing("a call through a pointer"),
             Il::Other(s) => self.missing(s),
-            Il::Volatile | Il::Constrained(_) | Il::Prefix | Il::Nop => unreachable!(),
+            Il::Volatile | Il::Constrained(_) | Il::ReadOnly | Il::Prefix | Il::Nop => unreachable!(),
         }
         matches!(self.blocks[self.cur].end, End::Fail(_))
     }
@@ -1838,7 +1939,13 @@ impl Builder {
         for (i, (v, t)) in vals.into_iter().zip(&takes).enumerate() {
             if let (Val::At(Place { base: Base::Var(x), path }, _), true) = (&v, can >> i.min(63) & 1 != 0) {
                 let x = *x;
-                if !self.vars[x as usize].framed && !out.contains(&x) {
+                // A number under the name of another type cannot be lent: Blood has two types for them.
+                let has = path.last().map_or(self.vars[x as usize].ty, |s| s.ty());
+                let same = match t.0.k {
+                    Kind::ByRef(w) => w.number() == has.number(),
+                    _ => true,
+                };
+                if same && !self.vars[x as usize].framed && !out.contains(&x) {
                     if let VKind::Lent(p) = self.vars[x as usize].kind {
                         self.on.push((p, m, i as u32));
                     }
@@ -1887,8 +1994,22 @@ impl Builder {
             })
             .collect();
         let a = self.pop();
-        v.push(self.to(a, t));
+        let a = self.to(a, t);
+        v.push(a.clone());
         v.reverse();
+        let mut x = x;
+        if e.is_ref() {
+            // .NET looks at that before the indexes.
+            if let Some(y) = x.take() {
+                let y = self.to(y, e);
+                if y != Opd::Null {
+                    self.act(Op::Holds, vec![a.clone(), y.clone()]);
+                }
+                x = Some(Val::Op(y, e));
+            } else if name == "Address" && !self.readonly {
+                self.act(Op::Exactly(e), vec![a.clone()]);
+            }
+        }
         let o = self.make(Ty::byref(e), Op::MultiAddr(t), v);
         let p = Place { base: Base::Loc(o, e), path: vec![] };
         match (name, x) {
