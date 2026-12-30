@@ -637,6 +637,7 @@ impl<'a> Emit<'a> {
                 self.line(&format!("}} catch {{ {e} => {{"));
                 self.depth += 1;
                 self.line(&format!("th.sp = sf + {}", self.frame));
+                self.again(t, b);
                 self.line(&format!("x{n} = vm.hold({e}, sf + {k}, mut th)"));
                 self.depth -= 1;
                 self.line("} }");
@@ -653,6 +654,7 @@ impl<'a> Emit<'a> {
         self.line(&format!("}} catch {{ {e} => {{"));
         self.depth += 1;
         self.line(&format!("th.sp = sf + {}", self.frame));
+        self.again(t, b);
         self.line(&format!("let x{n} = vm.hold({e}, sf + {k}, mut th)"));
         self.caught.push(format!("x{n}"));
         let filters = hs.iter().any(|h| matches!(regions[h.0].part, Part::Filter(..)));
@@ -716,6 +718,16 @@ impl<'a> Emit<'a> {
         self.caught.pop();
         self.depth -= 1;
         self.line("} }");
+    }
+    /// A call that fails can have changed the variables that it was lent. So the frame gets them again, before the making of the exception's object can collect.
+    fn again(&mut self, t: usize, b: &[Node]) {
+        let mut all = BTreeSet::new();
+        changed_in(b, &mut all);
+        for v in all {
+            if self.roots.handled.get(&t).is_some_and(|h| h.contains(&v)) {
+                self.root(v);
+            }
+        }
     }
     /// More clauses for the same exception.
     fn rest(&mut self, hs: &[(usize, Vec<Node>, Vec<Node>)], n: u32) {
@@ -963,6 +975,20 @@ fn occurs(n: &Node, x: V) -> bool {
         Node::Try(_, b, hs) => b.iter().any(|n| occurs(n, x)) || hs.iter().any(|h| h.1.iter().chain(&h.2).any(|n| occurs(n, x))),
         Node::Ret(Some(o)) | Node::Throw(o) | Node::Filtered(o) => is(o),
         _ => false,
+    }
+}
+/// The variables that calls in this code are lent, and can change.
+fn changed_in(v: &[Node], all: &mut BTreeSet<V>) {
+    for n in v {
+        match n {
+            Node::Stm(s) if matches!(s.op, Op::Call(_)) => all.extend(live::touches(s).2),
+            Node::If(_, a, b) => { changed_in(a, all); changed_in(b, all) }
+            Node::Switch(_, arms, d) => { arms.iter().for_each(|a| changed_in(&a.1, all)); changed_in(d, all) }
+            Node::Where(_, arms) => arms.iter().for_each(|a| changed_in(&a.1, all)),
+            Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => changed_in(b, all),
+            Node::Try(_, b, hs) => { changed_in(b, all); hs.iter().for_each(|h| { changed_in(&h.1, all); changed_in(&h.2, all) }) }
+            _ => {}
+        }
     }
 }
 /// Puts parentheses around an expression that something is done with.

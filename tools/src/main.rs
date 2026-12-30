@@ -8,7 +8,9 @@
 //! dafbench sum DIR...            totals of each directory
 //!   `--hashes`: the stand-in for Z3 writes the hash of each question of a job to DIR/questions/JOB (see fakez3)
 //! dafbench cmp DIR_A DIR_B       jobs whose verdict is not the same, and the time of both over the common ones
-//! dafbench expect DIR JOBS BASE   one line for each job of a run with --hashes: what another program has to do the same
+//! dafbench expect DIR JOBS BASE [sorted|unstacked|timeless]
+//!   one line for each job of a run with --hashes: what another program has to do the same. The last word is for texts that are
+//!   not the same twice; `check` finds it in the file and does the same.
 //! dafbench check DIR JOBS BASE EXPECTED.tsv   does a run do what those lines say?
 //! dafbench same DIR_A DIR_B      the same exit codes, the same printed text, and the same questions to Z3?
 //!
@@ -488,9 +490,54 @@ fn same(args: &[String]) {
     }
 }
 
+/// Some texts are not the same twice, except for what this leaves of them. `sorted`: the lines in the order of the alphabet, for
+/// warnings that come in the order in which proofs end. `unstacked`: without call stacks, which depend on the order of threads.
+/// `timeless`: without times.
+fn plain(text: &str, how: &str) -> String {
+    let text = &if how == "timeless" { timeless(text) } else { text.to_string() };
+    let mut l: Vec<&str> = text.lines().map(|l| l.trim_end()).filter(|l| !l.is_empty()).collect();
+    if how == "unstacked" {
+        l.retain(|l| !l.trim_start().starts_with("at ") && !l.contains("--- End of stack trace from previous location ---") && !(l.starts_with("Repeat ") && l.ends_with(" times:")) && !l.bytes().all(|b| b == b'-'));
+    }
+    l.sort_unstable();
+    l.join("\n")
+}
+
+/// Times become `T`: `00:00:01`, `0:00:00.0989365`, `[0.0259655 s]`. A list in JSON becomes one line for each thing in it, because
+/// they come in the order in which proofs end.
+fn timeless(text: &str) -> String {
+    let mut out = String::new();
+    for l in text.lines() {
+        let json = l.starts_with('{');
+        let mut rest = l;
+        while let Some(at) = rest.find(|c: char| c.is_ascii_digit()) {
+            let end = rest[at..].find(|c: char| !c.is_ascii_digit() && c != ':' && c != '.').map_or(rest.len(), |n| at + n);
+            let number = &rest[at..end];
+            let clock = number.split(':').count() == 3 && number.split(':').all(|p| !p.is_empty());
+            out.push_str(&rest[..at]);
+            out.push_str(if clock || number.contains('.') && rest[end..].starts_with(" s]") { "T" } else { number });
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        if json {
+            let from = out.len() - out.lines().last().unwrap().len();
+            let list: Vec<String> = out[from..].split('{').map(|p| p.trim_end_matches([',', ']', '}']).to_string()).collect();
+            out.truncate(from);
+            out.push_str(&list.join("\n"));
+        }
+        out.push('\n');
+    }
+    out
+}
+
 /// The exit code of each job, the SHA-256 of what it printed, how many questions it asked, and the SHA-256 of the sorted
-/// list of their hashes. Where the projects lie on this machine is taken out of the printed text.
+/// list of their hashes. Where the projects lie on this machine is taken out of the printed text. With `sorted`, `unstacked` or
+/// `timeless` behind the arguments, that word and the hash of what [`plain`] leaves are the text.
 fn expect(args: &[String]) -> String {
+    let how: BTreeMap<String, String> = read_rows(&args[0]).iter().filter_map(|r| Some((r.id.clone(), args.get(3)?.clone()))).collect();
+    expect_as(args, &how)
+}
+fn expect_as(args: &[String], how: &BTreeMap<String, String>) -> String {
     let (dir, jobs, base) = (&args[0], &args[1], Path::new(&args[2]));
     let part = |p: &str, id: &str| fs::read(Path::new(dir).join(p).join(id.replace('/', "~"))).unwrap_or_default();
     let place: BTreeMap<String, String> = fs::read_to_string(jobs)
@@ -512,30 +559,40 @@ fn expect(args: &[String]) -> String {
         let asked = String::from_utf8_lossy(&part("questions", &r.id)).into_owned();
         let mut lines: Vec<&str> = asked.lines().collect();
         lines.sort_unstable();
-        out.push_str(&format!("{}\t{}\t{}\t{}\t{}\n", r.id, r.exit, sha256::hex(text.as_bytes()), lines.len(), sha256::hex(lines.join("\n").as_bytes())));
+        let printed = match how.get(&r.id) {
+            Some(h) => format!("{h} {}", sha256::hex(plain(&text, h).as_bytes())),
+            None => sha256::hex(text.as_bytes()),
+        };
+        out.push_str(&format!("{}\t{}\t{printed}\t{}\t{}\n", r.id, r.exit, lines.len(), sha256::hex(lines.join("\n").as_bytes())));
     }
     out
 }
 
 fn check(args: &[String]) {
     let expected = fs::read_to_string(&args[3]).expect("read what is expected");
-    let got = expect(&args[..3]);
+    let how = expected.lines().filter_map(|l| { let mut c = l.split('\t'); Some((c.next()?.to_string(), c.nth(1)?.split_once(' ')?.0.to_string())) }).collect();
+    let got = expect_as(&args[..3], &how);
     let got: BTreeMap<&str, Vec<&str>> = got.lines().skip(1).map(|l| (l.split('\t').next().unwrap(), l.split('\t').collect())).collect();
-    let (mut jobs, mut same, mut missing) = (0, 0, 0);
+    let (mut jobs, mut same, mut missing, mut open) = (0, 0, 0, 0);
     let mut different = vec![];
     for l in expected.lines().skip(1) {
         let e: Vec<&str> = l.split('\t').collect();
         jobs += 1;
         match got.get(e[0]) {
             None => missing += 1,
-            Some(g) if *g == e => same += 1,
+            // `varies`: not the same twice with Dafny either.
+            Some(g) if e.len() == g.len() && e.iter().zip(g).all(|(a, b)| a == b || *a == "varies") => {
+                same += 1;
+                open += e.contains(&"varies") as usize;
+            }
             Some(g) => {
-                let what: Vec<String> = ["", "exit code", "printed text", "number of questions", "texts of the questions"].iter().zip(e.iter().zip(g)).filter(|(_, (a, b))| a != b).map(|(n, (a, b))| if a.len() > 20 { (*n).to_string() } else { format!("{n} {b} for {a}") }).collect();
+                let what: Vec<String> = ["", "exit code", "printed text", "number of questions", "texts of the questions"].iter().zip(e.iter().zip(g)).filter(|(_, (a, b))| a != b && **a != "varies").map(|(n, (a, b))| if a.len() > 20 { (*n).to_string() } else { format!("{n} {b} for {a}") }).collect();
                 different.push(format!("  {}: {}", e[0], what.join(", ")));
             }
         }
     }
-    println!("{jobs} jobs expected: the same {same}, different {}, not run {missing}", different.len());
+    let open = if open > 0 { format!(" ({open} of them but for a text that varies)") } else { String::new() };
+    println!("{jobs} jobs expected: the same {same}{open}, different {}, not run {missing}", different.len());
     for d in different.iter().take(40) {
         println!("{d}");
     }

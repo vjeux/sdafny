@@ -1,0 +1,47 @@
+source	file	why
+davidcok--dafny	Test/benchmarks/sequence-race/SequenceRace.dfy	its options load another program
+ggrov--tacny	dafny/Test/dafny0/Extern.dfy	its options load another program
+hath995--veri-powershell	dfyconfig.toml	its options load another program
+just-me---Dafny_LanguageServer_SA	dafny/Test/dafny0/Extern.dfy	its options load another program
+mohnishi--dafny	Test/dafny0/DafnyLibClient.dfy	its options load another program
+nasrat3158--Extract-inline-method	VS project/dafny-2.0.0/Test/dafny0/Extern.dfy	its options load another program
+Consensys--distributed-validator-formal-specs-and-verification	src/old/inv.dfy	it includes something outside of the project, so its text names a place on the machine
+Consensys--distributed-validator-formal-specs-and-verification	src/old/invs_dv_next_1.dfy	it includes something outside of the project, so its text names a place on the machine
+Consensys--distributed-validator-formal-specs-and-verification	src/old/invs_dv_next_2.dfy	it includes something outside of the project, so its text names a place on the machine
+Consensys--distributed-validator-formal-specs-and-verification	src/old/invs_dv_next_3.dfy	it includes something outside of the project, so its text names a place on the machine
+Consensys--distributed-validator-formal-specs-and-verification	src/old/invs_dv_next_4.dfy	it includes something outside of the project, so its text names a place on the machine
+Consensys--distributed-validator-formal-specs-and-verification	src/old/old_invs_dv_next_2.dfy	it includes something outside of the project, so its text names a place on the machine
+Consensys--distributed-validator-formal-specs-and-verification	src/old/old_invs_dv_next_3.dfy	it includes something outside of the project, so its text names a place on the machine
+DavePearce--BettingContract	proof/Betting_0_bet.dfy	it includes something outside of the project, so its text names a place on the machine
+DavePearce--BettingContract	proof/Betting_0_header.dfy	it includes something outside of the project, so its text names a place on the machine
+DavePearce--BettingContract	proof/Betting_0_main.dfy	it includes something outside of the project, so its text names a place on the machine
+DavePearce--BettingContract	proof/Betting_0_reset.dfy	it includes something outside of the project, so its text names a place on the machine
+DavePearce--BettingContract	proof/Betting_0_target.dfy	it includes something outside of the project, so its text names a place on the machine
+DavePearce--BettingContract	proof/Betting_0_util.dfy	it includes something outside of the project, so its text names a place on the machine
+Eggy115--Dafny	Io.s.dfy	it includes something outside of the project, so its text names a place on the machine
+Eggy115--Dafny	Node.i.dfy	it includes something outside of the project, so its text names a place on the machine
+blockchain-audit--evm-dis	src/dafny/AbstractSemantics/AbstractSemantics.dfy	it includes something outside of the project, so its text names a place on the machine
+blockchain-audit--evm-dis	src/dafny/tests/src/fibonacci/fibo-proof.dfy	it includes something outside of the project, so its text names a place on the machine
+blockchain-audit--evm-dis	src/dafny/tests/src/simple/simpleCall.dfy	it includes something outside of the project, so its text names a place on the machine
+blockchain-audit--evm-dis	src/dafny/tests/src/simple/simpleCallTester.dfy	it includes something outside of the project, so its text names a place on the machine
+blockchain-audit--evm-dis	src/dafny/tests/src/simpleLoop/simpleLoop.dfy	it includes something outside of the project, so its text names a place on the machine
+emugnier--DafnyGym	assertions_removed/AndLRetSafe_fix_72.dfy	it includes something outside of the project, so its text names a place on the machine
+emugnier--DafnyGym	assertions_removed/RecordSemanticsOkAttrs_fix_873.dfy	it includes something outside of the project, so its text names a place on the machine
+emugnier--DafnyGym	assertions_removed/SoundArith_fix_788.dfy	it includes something outside of the project, so its text names a place on the machine
+emugnier--DafnyGym	assertions_removed/StrictGetAttr_fix_852.dfy	it includes something outside of the project, so its text names a place on the machine
+emugnier--DafnyGym	assertions_removed/StrictGetLubRecordType_fix_854.dfy	it includes something outside of the project, so its text names a place on the machine
+franck44--evm-dis	src/dafny/AbstractSemantics/AbstractSemanticsWithDafnyEVMInt.dfy	it includes something outside of the project, so its text names a place on the machine
+jialin-li--linear-veribetrkv-artifact	error-files/df-BucketImpl.i.dfy	it includes something outside of the project, so its text names a place on the machine
+jorge-jbs--adt-verification-dafny	src/DataStructures/CircularDoublyLinkedList.dfy	it includes something outside of the project, so its text names a place on the machine
+metareflection--claimcheck	test/integration/claims/canon.dfy	it includes something outside of the project, so its text names a place on the machine
+metareflection--claimcheck	test/integration/claims/colorwheel.dfy	it includes something outside of the project, so its text names a place on the machine
+metareflection--claimcheck	test/integration/claims/counter.dfy	it includes something outside of the project, so its text names a place on the machine
+metareflection--claimcheck	test/integration/claims/delegation-auth.dfy	it includes something outside of the project, so its text names a place on the machine
+metareflection--claimcheck	test/integration/claims/kanban.dfy	it includes something outside of the project, so its text names a place on the machine
+qafny--qafny_impl	QPrelude.dfy	it includes something outside of the project, so its text names a place on the machine
+vladstejeroiu--Dafny-programs	Algorithms + sorting/binary-search.dfy	it includes something outside of the project, so its text names a place on the machine
+wilcoxjay--notes	NotLockStep.dfy	it includes something outside of the project, so its text names a place on the machine
+wilcoxjay--notes	ProducerConsumerMath.dfy	it includes something outside of the project, so its text names a place on the machine
+wilcoxjay--notes	TwoState.dfy	it includes something outside of the project, so its text names a place on the machine
+lsd-cat--tinfoil-sdk-core	verifier/core.dfy	Dafny had not ended after 40 minutes
+takehaya--bpf-ninja	tools/regionval/dafny/sim/Wrap.dfy	Dafny had not ended after 40 minutes

@@ -30,6 +30,8 @@ pub enum Look {
     Class(Ty),
     /// Where the static fields of a type begin.
     Statics(Ty),
+    /// The same for those of which each thread has its own: the word behind the beginning of what the thread has.
+    Own(Ty),
     Row(Row),
 }
 impl Look {
@@ -37,6 +39,7 @@ impl Look {
         match self {
             Look::Class(t) => format!("0 {}", t.exact()),
             Look::Statics(t) => format!("1 {}", t.exact()),
+            Look::Own(t) => format!("3 {}", t.exact()),
             Look::Row(r) => format!("2 {}", r.text()),
         }
     }
@@ -65,6 +68,8 @@ pub struct Slot {
 pub struct Statics {
     /// The word that says whether the class has been initialized. The fields come behind it, each at so many bytes.
     pub at: u32,
+    /// The word that the fields of a thread begin at, behind the beginning of what the thread has.
+    pub own: u32,
     pub fields: HashMap<&'static FDef, u32>,
 }
 
@@ -123,6 +128,11 @@ pub struct Target {
 
 /// The first word of static fields. The words before it are for null, which nothing may write to, and for flags of the runtime.
 pub const FIRST_STATIC: u32 = 4096 + 64;
+
+/// Whether each thread has its own copy of a static field.
+pub fn own(f: &FDef) -> bool {
+    !f.attributes("ThreadStaticAttribute").is_empty()
+}
 
 /// The row that a method in shared code gets.
 pub fn row_of(m: Meth) -> Option<Row> {
@@ -398,7 +408,7 @@ impl Program {
                 Op::Exactly(t) if t.0.any => v.push(Look::Class(*t)),
                 Op::NewArr(t) if t.0.any => v.push(Look::Class(Ty::array(*t))),
                 Op::Start(t) if t.0.any => v.push(Look::Statics(*t)),
-                Op::Load(p, _) | Op::Store(p, _) | Op::Addr(p) if p.base == Base::Static && p.path[0].0 .0.any => v.push(Look::Statics(p.path[0].0)),
+                Op::Load(p, _) | Op::Store(p, _) | Op::Addr(p) if p.base == Base::Static && p.path[0].0 .0.any => v.push(if own(p.path[0].1) { Look::Own(p.path[0].0) } else { Look::Statics(p.path[0].0) }),
                 Op::Delegate(t, m, virt) => {
                     if t.0.any {
                         v.push(Look::Class(*t));
@@ -515,6 +525,7 @@ impl Program {
         match l {
             Look::Class(t) => Look::Class(t.fill(c, m)),
             Look::Statics(t) => Look::Statics(t.fill(c, m)),
+            Look::Own(t) => Look::Own(t.fill(c, m)),
             Look::Row(Row::Type(t)) => Look::Row(Row::Type(t.fill(c, m))),
             Look::Row(Row::Meth(x)) => Look::Row(Row::Meth(x.fill(c, m))),
         }
@@ -536,6 +547,7 @@ impl Program {
                 table.push(match Self::fill_look(l, *r) {
                     Look::Class(t) => self.id(t),
                     Look::Statics(t) => self.statics[&t].at,
+                    Look::Own(t) => self.statics[&t].own,
                     // Where nothing leads, nobody asks for the row.
                     Look::Row(r) => self.rows.get(&r).copied().unwrap_or(0),
                 });
@@ -634,7 +646,7 @@ impl Program {
         }
         for r in self.exact_rows() {
             for l in self.looks.get(&Self::shape_row(r)).into_iter().flatten() {
-                if let Look::Statics(t) = Self::fill_look(*l, r) {
+                if let Look::Statics(t) | Look::Own(t) = Self::fill_look(*l, r) {
                     by.entry(t).or_default();
                 }
             }
@@ -649,26 +661,32 @@ impl Program {
             }
             l.sort_by_key(|f| f.row);
             l.dedup();
-            let mut s = Statics { at, fields: HashMap::new() };
-            let mut k = 8;
+            // Those of which each thread has its own are together, too: shared code only learns where they begin.
+            let from = self.local_bytes.div_ceil(8) * 2;
+            let mut s = Statics { at, own: from, fields: HashMap::new() };
+            let (mut k, mut n_own) = (8u32, 0u32);
             for f in l {
                 let ft = Step(t, f).ty();
                 let (n, align) = layout::size(ft);
-                let own = !f.attributes("ThreadStaticAttribute").is_empty();
-                let place = if own { &mut self.local_bytes } else { &mut k };
+                let own = own(f);
+                let place = if own { &mut n_own } else { &mut k };
                 *place = place.div_ceil(align) * align;
                 s.fields.insert(f, *place);
-                let at = *place / 4 + if own { 0 } else { at };
+                let at = *place / 4 + if own { from } else { at };
                 *place += n;
                 if own { &mut self.local_refs } else { &mut self.static_refs }.extend(layout::refs(ft).iter().map(|r| at + r));
+            }
+            if n_own > 0 {
+                self.local_bytes = from * 4 + n_own;
             }
             at += k.div_ceil(8) * 2;
             self.statics.insert(t, s);
         }
         for (n, t, f) in crate::natives::own_fields() {
             let f = t.tdef().unwrap().field(&f);
-            assert!(!f.attributes("ThreadStaticAttribute").is_empty(), "{n} is no field of a thread");
-            self.own_places.push((n, self.statics[&t].fields[f]));
+            assert!(own(f), "{n} is no field of a thread");
+            let s = &self.statics[&t];
+            self.own_places.push((n, s.own * 4 + s.fields[f]));
         }
         for n in crate::natives::own() {
             self.local_bytes = self.local_bytes.div_ceil(4) * 4;
@@ -794,7 +812,7 @@ impl Program {
     }
     fn place_fx(&self, p: &Place) -> u32 {
         let mut f = if self.in_memory(p) { VM } else { 0 };
-        if p.base == Base::Static && !p.path[0].1.attributes("ThreadStaticAttribute").is_empty() {
+        if p.base == Base::Static && own(p.path[0].1) {
             f |= TH | VM;
         }
         f

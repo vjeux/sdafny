@@ -1,0 +1,11 @@
+run/attr-help.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/attrHelp
+run/doofiles/Test3a.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--help
+run/git-issues/git-issue-2719.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	foobar.dll	git-issues/git-issue-2719.dfy
+run/git-issues/git-issue-3267.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	zzzz	git-issues/git-issue-3267.dfy
+run/git-issues/git-issue-3267.dfy#2	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	-zzzz	git-issues/git-issue-3267.dfy
+run/git-issues/git-issue-3267.dfy#3	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	test.d	git-issues/git-issue-3267.dfy
+run/git-issues/git-issue-3267.dfy#7	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/useBaseNameForFileName	test.d	git-issues/git-issue-3267.dfy
+run/git-issues/git-issue-3267.dfy#8	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/useBaseNameForFileName	/zzzz	git-issues/git-issue-3267.dfy
+run/git-issues/git-issue-3267.dfy#9	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/useBaseNameForFileName	-zzzz	git-issues/git-issue-3267.dfy
+run/legacy-help.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	-?
+run/new-cli-help.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	-h

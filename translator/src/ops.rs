@@ -192,8 +192,9 @@ impl Emit<'_> {
                     t[&s.0].fields[s.1]
                 };
                 let rest = Self::off(&p.path[1..]);
-                if !s.1.attributes("ThreadStaticAttribute").is_empty() {
-                    return ("th.own".into(), at + rest);
+                if crate::program::own(s.1) {
+                    let begin = if s.0 .0.any { self.row(Look::Own(s.0)) } else { t[&s.0].own.to_string() };
+                    return (format!("th.own + {begin}"), at + rest);
                 }
                 (self.statics(s.0), at + rest)
             }

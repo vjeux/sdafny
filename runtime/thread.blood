@@ -294,14 +294,14 @@ pub fn VM.pulse(vm: VM, o: u32) -> bool needs { Os } {
     vm.park.unlock(b)
     let a = vm.lockAt(o)
     let more: u32 = 0
-    if a != o + 1 { more = vm.ld(a + 3); vm.st(a + 3, 0) }
+    if a != o + 1 { more = vm.getU(a, 12); vm.putU(a, 12, 0) }
     let again = vm.ldv(a) & M_AGAIN
     if again != 0 { loop { a = vm.lockAt(o); let h = vm.ldv(a); if a == o + 1 && (h & (H_SYNC | H_HASH)) != 0 { continue }; if vm.cas(a, h, h & ~M_AGAIN) { break } } }
     let _ = th.unlock(o, vm)
     let why = th.sit(o, nanos, vm)
     th.lock(o, vm)
     if again != 0 { loop { a = vm.lockAt(o); let h = vm.ldv(a); if a == o + 1 && (h & (H_SYNC | H_HASH)) != 0 { continue }; if vm.cas(a, h, h | again) { break } } }
-    if more != 0 { vm.st(vm.lockAt(o) + 3, more) }
+    if more != 0 { vm.putU(vm.lockAt(o), 12, more) }
     why
 }
 pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {

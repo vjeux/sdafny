@@ -7,7 +7,7 @@ Two goals, in this order:
 1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
 2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
 
-**Where it stands:** `verify` and `resolve` run without .NET, but the garbage collector still frees memory that is in use in some places, which is being fixed first. Step 1 of [the steps](#steps) is done, and so are steps 3 to 5 except for what is named there. The first parts of lever 1 are in. Step 6, trying to break it, is next and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+**Where it stands:** `verify` and `resolve` run without .NET. Step 1 of [the steps](#steps) is done, and so are steps 3 to 5 except for what is named there. The first parts of lever 1 are in. Step 6, trying to break it, is under way and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
 
 ## What is in the first version
 
@@ -62,11 +62,11 @@ What C# has and Java doesn't, and how it is done:
 Each step has a test that says when it is done. The third and the fourth can be worked on side by side, because Dafny can print the Boogie program that lies between them.
 
 1. **The reference: done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Each ran twice, once with eight solvers and once with one, and everything was the same.
-2. **C# programs run: under way.** The translator, the runtime, and the library. 6,578 of 7,920 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. Still to come: the list of the others with the reasons, and random C# programs. *Done when* [.NET's own tests](tests/dotnet/README.md) do the same as with .NET or are listed with the reason why Dafny doesn't need them, random C# programs do the same, too, and the garbage collector passes with a collection at every few allocations.
-3. **Boogie: done** (88,000 lines). Of its own 688 tests, 677 give the same as with .NET: the exit code, the text without times, and the questions. In the other eleven, threads of Boogie race, and .NET's result depends on that as well. Eight of them print from several threads at once. In three, the text of a question depends on which thread is first. There, sDafny asked one question that was never seen with .NET. It differs from one of .NET's by an implication, `(=> true …)`, that .NET adds or leaves out in other runs. *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
+2. **C# programs run: under way.** The translator, the runtime, and the library. 6,603 of 8,093 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. For the garbage collector, [a program](tools/README.md) goes through all of the translated code and finds no place that uses an object which could have been freed. Still to come: the list of the other tests with the reasons, and random C# programs. *Done when* [.NET's own tests](tests/dotnet/README.md) do the same as with .NET or are listed with the reason why Dafny doesn't need them, random C# programs do the same, too, and the garbage collector passes with a collection at every few allocations.
+3. **Boogie: done** (88,000 lines). Of its own 688 tests, 676 give the same as with .NET in each run: the exit code, the text without times, and the questions. In the other twelve, the result depends on timing, with .NET as well. Eight of them print from several threads at once. In three, the text of a question depends on which thread is first. There, sDafny asked one question that was never seen with .NET. It differs from one of .NET's by an implication, `(=> true …)`, that .NET adds or leaves out in other runs. The last one has a solver that ends at once: whether Boogie prints one of two messages or waits until the time limit depends on how fast it ends. With solvers that end after 0, 10 and 40 milliseconds, .NET does all three. *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
 4. **Dafny's own part: runs** (134,000 lines): parser, resolver, translation to Boogie. It was checked through step 5; what the three options print has not been compared yet. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
 5. **`sdafny verify` as a whole: nearly done.** 3,292 of the 3,294 runs are the same. In the other two, Dafny itself crashes, and .NET's call stack is missing in what sDafny prints. *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.
-6. **Try to break it.** DafnyBench and Dafny's own tests only reach 69% of the code in Dafny's core, so this step is as large as the others. *Done when*:
+6. **Try to break it: under way.** DafnyBench and Dafny's own tests only reach 69% of the code in Dafny's core, so this step is as large as the others. So far there are 30,846 command lines with [programs from the internet](tests/corpus/README.md), Dafny's tests [with their own options](tests/own-run/README.md), and [what Dafny prints of a program](tests/prints/README.md). *Done when*:
    - every call, name and exception in the C# compiler's trees is counted and found in the Blood code, and losses that are put in on purpose are found;
    - each of the 1,164 places that report an error has a test that reaches it on both sides, or is listed as not reached;
    - Dafny's own tests are the same with the options that each of them asks for;
@@ -130,7 +130,7 @@ What comes out is the question itself, so every letter can be compared.
 - **What it needs to be correct.** Z3's search depends on the order in which its terms are made. Its library already makes them in another order than its program: 149 of 11,684 questions took another path. So each term has to be made in the order of Z3's parser. The text stays as a test: what is built directly has to be the same as what the parser makes of it.
 - **What it costs at first.** On Dafny's questions, the two ports take 10 to 25% more time than the originals. That has to be won back, also with compact data in Z3's search.
 
-**9. Build Z3 better.** With a profile of Dafny proofs, Z3 4.16.0 took 11 to 16% less time with the same search. This has to be measured again for 4.12.1.
+**9. Build Z3 better.** Compiled with a profile of Dafny proofs, Z3 4.12.1 took 9% less time on projects that were not in the profile, with the same search.
 
 **10. Remember proofs.** `dafny verify` keeps nothing between runs. If a question has the same text as one that Z3 has proved before, with the same Z3 and the same options, it is proved.
 
@@ -151,9 +151,9 @@ These are not in the plan. If one of them comes, it is an option that is off by 
 Processor time for the eight projects, 11,104 seconds today:
 
 - **Without the work that is done again for each question:** 6,900 seconds, 1.6 times as fast.
-- **With shared beginnings and a better build of Z3, too:** 5,300 seconds, 2.1 times.
-- **Goal, with Dafny's own part at a tenth of today's:** 3,600 seconds, 3.1 times.
-- **The next run after a change, with remembered proofs:** 4,000 seconds, 2.8 times; at the goal 2,200, 5 times. More than half of that is one project, Dafny4.4, where Z3 spends 69% of its time on proofs that it doesn't find. Without it, the goal is 10 times.
+- **With shared beginnings and a better build of Z3, too:** about 5,450 seconds, 2.0 times.
+- **Goal, with Dafny's own part at a tenth of today's:** about 3,700 seconds, 3.0 times.
+- **The next run after a change, with remembered proofs:** about 4,100 seconds, 2.7 times; at the goal 2,300, 4.8 times. More than half of that is one project, Dafny4.4, where Z3 spends 69% of its time on proofs that it doesn't find. Without it, the goal is 10 times.
 
 By the clock it can be more, because the work is spread over all processors. 80 AWS files in one run take 1,047 seconds today with eight solvers. At the goal it would be about 90 seconds on eight processors, if all of them are always busy.
 

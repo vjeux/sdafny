@@ -10,11 +10,11 @@ dotnet-tests net RUNTIME-SOURCES/src/tests OUT DOTNET CSC.dll ILASM LIBRARY    c
 dotnet-tests blood OUT TRANSLATOR ../../runtime LIBRARY                       builds them with Blood, and compares
 ```
 
-Names behind that (`JIT_Methodical`, `Loader`) take only the tests that begin so.
+For `net`, names behind that are directories below the tests (`JIT/Methodical`, `Loader`). For `blood`, they are how the names of the tests begin (`JIT_Methodical`).
 
-- **Which ones:** those of `src/tests` that need one file, compile here, and end well under .NET. The others are listed in `OUT/left-out.txt` with the reason: 2,745 of 10,665 projects, mostly because they need C libraries of their own or belong to a server.
+- **Which ones:** those of `src/tests` that need one file, compile here, and end well under .NET. The others are listed in `OUT/left-out.txt` with the reason: 3,277 of 11,370 projects, mostly because they need C libraries of their own or belong to a server.
 - **Several hundred in one program:** its first argument says which one runs. `stubs.cs` stands for the library xunit, of which the tests use a few classes.
-- **Where it stands:** 6,578 of 7,920 count as the same. Most of them are in all they print. A few are but for stack traces, which sDafny doesn't have yet, and where .NET prints something else each time, only the exit code was compared. Many of the others stop with a message that names what is missing. The rest are mistakes, or Blood refuses their code.
+- **Where it stands:** 6,603 of 8,093 count as the same. Most of them are in all they print. A few are but for stack traces, which sDafny doesn't have yet, and where .NET prints something else each time, only the exit code was compared. Many of the others stop with a message that names what is missing. The rest are mistakes, or Blood refuses their code.
 - **`OUT/result.txt`** has every test that isn't the same, by what happened.
 - Some print times or addresses. `net` runs all of them twice, and where .NET doesn't do the same twice, only the exit code counts.
 

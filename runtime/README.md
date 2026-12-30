@@ -7,7 +7,7 @@ It doesn't build by itself: it names things that the [translator](../translator/
 **Memory**
 
 - `heap.blood`: all objects, static fields and frames lie in one block of memory. A reference is the number of the 32-bit word where an object begins, so it takes half the room of one in .NET. The block always begins at the same address, so a pointer in the program is a real one, and the system's functions can follow it.
-- `gc.blood`, `handles.blood`: the collector. It marks, never moves an object, and works with many threads while the program stands still. `SDAFNY_STRESS=n` collects at every n-th allocation.
+- `gc.blood`, `handles.blood`: the collector. It marks, never moves an object, and works with many threads while the program stands still. What a function still needs has to be in its frame; [`roots`](../tools/README.md) checks that for all of a program, and `SDAFNY_STRESS=n` tries it out by collecting at every n-th allocation.
 - `objects.blood`, `texts.blood`, `raise.blood`: arrays, boxes, delegates, strings, and the exceptions of the runtime.
 - `thread.blood`, `start.blood`: threads, locks, and how the program starts and ends.
 

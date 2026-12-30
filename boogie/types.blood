@@ -22,14 +22,17 @@ namespace sdafny
     vm.root(sf + 2, known.r)
     // The types that the declarations without a body have, and the number of the first declaration with each.
     let at = vm.ld(known.r + 5)
+    vm.root(sf + 3, at)
     let n = vm.ld(at + 2) - 2
     let list = List { r: vm.ld(known.r + 4) }
+    vm.root(sf + 4, list.r)
     let size = list._size_(vm).to_u32()
     let next: u32 = 0
     let i: u32 = 0
     while i < size {
         th.poll(vm)
         let d = Object { r: vm.ld(list._items_(vm).r + 4 + i) }
+        vm.root(sf + 5, d.r)
         if vm.cls(d.r) == C_Implementation && Func_2_R_Boolean.Invoke_v(this.enterNode_(vm), d, vm, mut th)? {
             while next < n && vm.ld(at + 6 + next) < i { let _ = HashSet.Add_2(this.basicTypes_(vm), Object { r: vm.ld(known.r + 6 + next) }, vm, mut th)?; next += 1 }
             let _ = Absy.StdDispatch_v(Absy { r: d.r }, StandardVisitor { r: this.r }, vm, mut th)?

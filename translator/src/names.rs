@@ -211,7 +211,7 @@ impl Names {
         // How often a name occurs among the methods of a type decides whether it needs the types of its arguments.
         let mut taken: HashSet<String> = HashSet::new();
         let mut l: Vec<Fun> = all.to_vec();
-        l.sort_by_cached_key(|f| (f.meth().0.def.module.m.name.clone(), f.meth().0.def.row, f.meth().exact(), matches!(f, Fun::New(_)), matches!(f, Fun::Code(_, 0))));
+        l.sort_by_cached_key(|f| (f.meth().0.def.module.m.name.clone(), f.meth().0.def.row, f.meth().exact(), matches!(f, Fun::New(_)), matches!(f, Fun::Code(_, 0)), if let Fun::Code(_, l) = f { *l } else { 0 }));
         for f in l {
             let m = f.meth();
             let d = m.0.def;

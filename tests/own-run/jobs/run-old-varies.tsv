@@ -1,0 +1,3 @@
+run/cloudmake/CloudMake-ConsistentBuilds.legacy.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/env:0	/useBaseNameForFileName	/compileVerbose:0	/rlimit:50000000	/timeLimit:300	/allowAxioms:1	/showSnippets:0	/compile:0	/dprint:-	/autoTriggers:0	/restartProver	cloudmake/CloudMake-ConsistentBuilds.legacy.dfy
+run/logger/JsonLogger.dfy#3	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/compile:0	/verificationLogger:json	/vcsSplitOnEveryAssert	logger/JsonLogger.dfy
+run/logger/TextLogger.dfy#2	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	/compile:0	/verificationLogger:text	/vcsSplitOnEveryAssert	logger/TextLogger.dfy

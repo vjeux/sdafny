@@ -45,11 +45,11 @@ pub fn objectHadHash(o: Object, vm: VM) -> i32 { hadIdentity(o.r, vm) }
     let c = vm.cls(o.r)
     let k = fact(c, F_KIND)
     if (k & 0xff) == K_PLAIN { return Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? } }
-    let n = vm.ld(o.r + 2)
+    let n = vm.getU(o.r, 8)
     if (k & 0xff) == K_TEXT { return Object { r: newString(n.to_i32(), vm, mut th)?.r } }
     let w = arrayWords(n, fact(c, F_SIZE)).to_u32() + (multiHead((k >> K_RANK_AT) & 63) >> 2)
     let r = alloc(c, w, vm, mut th)?
-    vm.st(r + 2, n)
+    vm.putU(r, 8, n)
     published()
     Object { r: r }
 }

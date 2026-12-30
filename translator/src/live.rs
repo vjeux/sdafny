@@ -14,6 +14,8 @@ pub struct Roots {
     pub of: HashMap<V, Vec<(u32, u32)>>,
     /// Words that they take.
     pub words: u32,
+    /// For each `try`, the variables that its handlers or what comes behind them can still read.
+    pub handled: HashMap<usize, HashSet<V>>,
 }
 
 /// The variables that a statement reads, those that it gives a new value, and those that it changes.
@@ -62,7 +64,7 @@ pub fn roots(p: &Program, f: Fun, u: &Unit) -> Roots {
     let has = |v: V| !refs[v as usize].is_empty();
     let collects = |s: &Stm| (p.own_fx(s) | p.call_fx(s)) & GC != 0;
     if p.fun_fx(f) & GC == 0 {
-        return Roots { of: HashMap::new(), words: 0 };
+        return Roots { of: HashMap::new(), words: 0, handled: HashMap::new() };
     }
     let lent: Vec<V> = (0..u.vars.len() as V).filter(|v| matches!(u.vars[*v as usize].kind, VKind::Lent(_)) && has(*v)).collect();
     // The handlers that can run after a block.
@@ -248,7 +250,14 @@ pub fn roots(p: &Program, f: Fun, u: &Unit) -> Roots {
         words = words.max(k);
         of.insert(*v, l);
     }
-    Roots { of, words }
+    let handled = u.regions.iter().enumerate().filter_map(|(i, r)| match &r.part {
+        Part::Try(hs) => Some((i, hs.iter().flat_map(|h| {
+            let when = if let Part::Filter(_, w) = u.regions[*h].part { Some(u.regions[w].entry) } else { None };
+            [Some(u.regions[*h].entry), when].into_iter().flatten().flat_map(|e| live[e].iter().copied().filter(|v| caught.get(&e) != Some(v)).collect::<Vec<_>>()).collect::<Vec<_>>()
+        }).collect())),
+        _ => None,
+    }).collect();
+    Roots { of, words, handled }
 }
 fn inside(u: &Unit, mut r: usize, outer: usize) -> bool {
     loop {

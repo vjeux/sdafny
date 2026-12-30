@@ -29,7 +29,7 @@ pub const ARRAY_MOST: u64 = 2147483591
     let w = arrayWords(n.to_u32(), size)
     if w > vm.size.to_u64() { fail Ex { v: EX_MEMORY } }
     let r = alloc(cls, w.to_u32(), vm, mut th)?
-    vm.st(r + 2, n.to_u32())
+    vm.putU(r, 8, n.to_u32())
     published()
     r
 }
@@ -52,7 +52,7 @@ pub const ARRAY_MOST: u64 = 2147483591
     let w = arrayWords(n.to_u32(), size) + (extra >> 2).to_u64()
     if w > vm.size.to_u64() { fail Ex { v: EX_MEMORY } }
     let r = alloc(cls, w.to_u32(), vm, mut th)?
-    vm.st(r + 2, n.to_u32())
+    vm.putU(r, 8, n.to_u32())
     i = 0
     while i < rank {
         vm.st(r + 4 + i.to_u32(), (if low { dims[i * 2 + 1] } else { dims[i] }).to_u32())
@@ -119,7 +119,7 @@ pub const ARRAY_MOST: u64 = 2147483591
     if n > 1073741824 { died("Stack overflow.\n") }
     let w = 4 + ((n + 7) >> 3 << 1)
     let r = alloc(C_Byte_s, w.to_u32(), vm, mut th)?
-    vm.st(r + 2, n.to_u32())
+    vm.putU(r, 8, n.to_u32())
     vm.st(at, r)
     ptrTo(r, 16)
 }

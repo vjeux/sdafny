@@ -208,6 +208,9 @@ fn projects(root: &Path, parts: &[&str]) -> Vec<PathBuf> {
         }
     }
     let mut v = vec![];
+    if parts.is_empty() {
+        walk(root, &mut v);
+    }
     parts.iter().for_each(|p| walk(&root.join(p), &mut v));
     v
 }

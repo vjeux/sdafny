@@ -791,7 +791,8 @@ fn synchronized(mut u: Unit) -> Unit {
         u.vars.push(Var { ty, kind: VKind::Temp, name: String::new(), framed: false, pinned: false });
         u.vars.len() as V - 1
     };
-    let lock = temp(&mut u, Ty::object());
+    let of = if u.m.sig().this { Ty::object() } else { Ty::runtime_type() };
+    let lock = temp(&mut u, of);
     let get = if u.m.sig().this { Stm { dst: Some(lock), op: Op::Copy, args: vec![Arg::Val(Opd::Var(u.params[0]))], at: 0 } } else { Stm { dst: Some(lock), op: Op::TypeOf(u.m.0.owner), args: vec![], at: 0 } };
     let ret = u.m.sig().ret;
     let out = (!ret.is_void()).then(|| temp(&mut u, ret));
@@ -1461,7 +1462,8 @@ impl Builder {
                 let from = self.prim_of(&v).unwrap();
                 let s = unsigned(stacked(from));
                 let o = self.number(v, s);
-                let o = self.convert(o, s, Prim::R8);
+                // Not through `convert`: for all other instructions 32 bits have a sign.
+                let o = if matches!(o, Opd::Num(..)) { self.convert(o, s, Prim::R8) } else { self.make(Ty::prim(Prim::R8), Op::Conv(s, Prim::R8), vec![o]) };
                 self.push(o, Ty::prim(Prim::R8));
             }
             Il::Finite => {
@@ -1552,6 +1554,7 @@ impl Builder {
                 match natives::constant_field(s) {
                     Some(o) => self.push(o, s.ty()),
                     None if s.1.rva.is_some() => {
+                        self.start_field(s.0);
                         let o = self.make(Ty::byref(s.ty()), Op::Data(s.1), vec![]);
                         let v = self.load(Place { base: Base::Loc(o, s.ty()), path: vec![] }, s.ty(), volatile);
                         self.stack.push(v);
@@ -1566,6 +1569,7 @@ impl Builder {
             Il::StaticAddr(t) => {
                 let s = self.step_of(t);
                 if s.1.rva.is_some() {
+                    self.start_field(s.0);
                     let o = self.make(Ty::byref(s.ty()), Op::Data(s.1), vec![]);
                     self.stack.push(Val::At(Place { base: Base::Loc(o, s.ty()), path: vec![] }, s.ty()));
                 } else {
@@ -1577,7 +1581,8 @@ impl Builder {
                 let s = self.step_of(t);
                 let v = self.pop();
                 self.start_field(s.0);
-                self.store(Place { base: Base::Static, path: vec![s] }, s.ty(), v, volatile);
+                let base = if s.1.rva.is_some() { Base::Loc(self.make(Ty::byref(s.ty()), Op::Data(s.1), vec![]), s.ty()) } else { Base::Static };
+                self.store(Place { path: if base == Base::Static { vec![s] } else { vec![] }, base }, s.ty(), v, volatile);
             }
             Il::NewArr(t) => {
                 let t = self.ty(t);

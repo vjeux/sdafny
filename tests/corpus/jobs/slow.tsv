@@ -1,0 +1,309 @@
+Alan-Chen99--dafny/Source/DafnyCore/dfyconfig.toml	Alan-Chen99--dafny/Source/DafnyCore	dfyconfig.toml
+AndriFannar--TOL212M-Reasoned-Programming-2025/Week-13/Source-Code/AVL.dfy	AndriFannar--TOL212M-Reasoned-Programming-2025	--allow-warnings	Week-13/Source-Code/AVL.dfy
+ariadna-b--FourierMotzkin/darkShadow.dfy	ariadna-b--FourierMotzkin	--allow-warnings	darkShadow.dfy
+ariadna-b--FourierMotzkin/greyShadow.dfy	ariadna-b--FourierMotzkin	--allow-warnings	greyShadow.dfy
+ariadna-b--FourierMotzkin/omegaTest.dfy	ariadna-b--FourierMotzkin	--allow-warnings	omegaTest.dfy
+Atlas-Authorization--pca/formal/dafny/Wire.dfy	Atlas-Authorization--pca	--allow-warnings	formal/dafny/Wire.dfy
+aws--aws-database-encryption-sdk-dynamodb/DynamoDbEncryption/dafny/DynamoDbEncryption/src/DynamoToStruct.dfy	aws--aws-database-encryption-sdk-dynamodb	--allow-warnings	--function-syntax	3	--quantifier-syntax	3	--unicode-char:false	DynamoDbEncryption/dafny/DynamoDbEncryption/src/DynamoToStruct.dfy
+aws--aws-database-encryption-sdk-dynamodb/DynamoDbEncryption/dafny/DynamoDbItemEncryptor/src/AwsCryptographyDbEncryptionSdkDynamoDbItemEncryptorOperations.dfy	aws--aws-database-encryption-sdk-dynamodb	--allow-warnings	--function-syntax	3	--quantifier-syntax	3	--unicode-char:false	DynamoDbEncryption/dafny/DynamoDbItemEncryptor/src/AwsCryptographyDbEncryptionSdkDynamoDbItemEncryptorOperations.dfy
+aws--aws-database-encryption-sdk-dynamodb/DynamoDbEncryption/dafny/DynamoDbItemEncryptor/src/Index.dfy	aws--aws-database-encryption-sdk-dynamodb	--allow-warnings	--function-syntax	3	--quantifier-syntax	3	--unicode-char:false	DynamoDbEncryption/dafny/DynamoDbItemEncryptor/src/Index.dfy
+aws--aws-database-encryption-sdk-dynamodb/DynamoDbEncryption/dafny/StructuredEncryption/src/AwsCryptographyDbEncryptionSdkStructuredEncryptionOperations.dfy	aws--aws-database-encryption-sdk-dynamodb	--allow-warnings	--function-syntax	3	--quantifier-syntax	3	--unicode-char:false	DynamoDbEncryption/dafny/StructuredEncryption/src/AwsCryptographyDbEncryptionSdkStructuredEncryptionOperations.dfy
+aws--aws-encryption-sdk/AwsEncryptionSDK/dafny/AwsEncryptionSdk/src/AwsEncryptionSdkOperations.dfy	aws--aws-encryption-sdk	--allow-warnings	--function-syntax	3	--quantifier-syntax	3	--unicode-char:false	AwsEncryptionSDK/dafny/AwsEncryptionSdk/src/AwsEncryptionSdkOperations.dfy
+aws--aws-encryption-sdk/AwsEncryptionSDK/dafny/AwsEncryptionSdk/src/MessageBody.dfy	aws--aws-encryption-sdk	--allow-warnings	--function-syntax	3	--quantifier-syntax	3	--unicode-char:false	AwsEncryptionSDK/dafny/AwsEncryptionSdk/src/MessageBody.dfy
+benreynwar--SiLemma/dfyconfig.toml	benreynwar--SiLemma	dfyconfig.toml
+cairn-proofs--oscal-bindings-specs/formal/dafny/Api.dfy	cairn-proofs--oscal-bindings-specs	--allow-warnings	--verify-included-files	formal/dafny/Api.dfy
+cairn-proofs--oscal-bindings-specs/formal/dafny/Impl.dfy	cairn-proofs--oscal-bindings-specs	--allow-warnings	--verify-included-files	formal/dafny/Impl.dfy
+Chaintable--optimism/op-supernode/dafny-models/Interop.dfy	Chaintable--optimism	--allow-warnings	op-supernode/dafny-models/Interop.dfy
+das-g--dafny/Source/DafnyCore/dfyconfig.toml	das-g--dafny/Source/DafnyCore	dfyconfig.toml
+davidpantojasanchez--Complexity-verification/dfyconfig.toml	davidpantojasanchez--Complexity-verification	dfyconfig.toml
+elecball--dafnyutils/bench/utils/date/Impl/DateCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/date/Impl/DateCore.dfy
+elecball--dafnyutils/bench/utils/date/Impl/Date.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/date/Impl/Date.dfy
+elecball--dafnyutils/bench/utils/date/Proof/DateProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/date/Proof/DateProof.dfy
+elecball--dafnyutils/bench/utils/date/Spec/DateSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/date/Spec/DateSpec.dfy
+elecball--dafnyutils/bench/utils/dd/Impl/DdCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dd/Impl/DdCore.dfy
+elecball--dafnyutils/bench/utils/dd/Impl/Dd.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dd/Impl/Dd.dfy
+elecball--dafnyutils/bench/utils/dd/Proof/DdProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dd/Proof/DdProof.dfy
+elecball--dafnyutils/bench/utils/dd/Spec/DdSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dd/Spec/DdSpec.dfy
+elecball--dafnyutils/bench/utils/join/Impl/JoinCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/join/Impl/JoinCore.dfy
+elecball--dafnyutils/bench/utils/join/Impl/Join.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/join/Impl/Join.dfy
+elecball--dafnyutils/bench/utils/join/Impl/JoinPlanCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/join/Impl/JoinPlanCore.dfy
+elecball--dafnyutils/bench/utils/join/Proof/JoinProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/join/Proof/JoinProof.dfy
+elecball--dafnyutils/bench/utils/join/Spec/JoinSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/join/Spec/JoinSpec.dfy
+elecball--dafnyutils/bench/utils/mkfifo/Impl/MkfifoCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mkfifo/Impl/MkfifoCore.dfy
+elecball--dafnyutils/bench/utils/mkfifo/Impl/Mkfifo.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mkfifo/Impl/Mkfifo.dfy
+elecball--dafnyutils/bench/utils/mkfifo/Proof/MkfifoProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mkfifo/Proof/MkfifoProof.dfy
+elecball--dafnyutils/bench/utils/mkfifo/Spec/MkfifoSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mkfifo/Spec/MkfifoSpec.dfy
+elecball--dafnyutils/bench/utils/mv/Impl/Mv.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mv/Impl/Mv.dfy
+elecball--dafnyutils/bench/utils/paste/Impl/CliSupport.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Impl/CliSupport.dfy
+elecball--dafnyutils/bench/utils/paste/Impl/Paste.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Impl/Paste.dfy
+elecball--dafnyutils/bench/utils/paste/Proof/PasteProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Proof/PasteProof.dfy
+elecball--dafnyutils/bench/utils/paste/Spec/PasteSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Spec/PasteSpec.dfy
+elecball--dafnyutils/bench/utils/pwd/Impl/Pwd.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pwd/Impl/Pwd.dfy
+elecball--dafnyutils/bench/utils/realpath/Impl/RealpathCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/realpath/Impl/RealpathCore.dfy
+elecball--dafnyutils/bench/utils/realpath/Impl/Realpath.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/realpath/Impl/Realpath.dfy
+elecball--dafnyutils/bench/utils/realpath/Proof/RealpathPathProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/realpath/Proof/RealpathPathProof.dfy
+elecball--dafnyutils/bench/utils/realpath/Proof/RealpathProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/realpath/Proof/RealpathProof.dfy
+elecball--dafnyutils/bench/utils/realpath/Spec/RealpathSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/realpath/Spec/RealpathSpec.dfy
+elecball--dafnyutils/bench/utils/tr/Spec/TrSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tr/Spec/TrSpec.dfy
+elecball--dafnyutils/bench/utils/tsort/Impl/TsortCore.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Impl/TsortCore.dfy
+elecball--dafnyutils/bench/utils/tsort/Impl/Tsort.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Impl/Tsort.dfy
+elecball--dafnyutils/bench/utils/tsort/Proof/TsortProof.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Proof/TsortProof.dfy
+elecball--dafnyutils/bench/utils/tsort/Spec/TsortSpec.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Spec/TsortSpec.dfy
+elecball--dafnyutils/tests/core/nl_utf8_separator.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	tests/core/nl_utf8_separator.dfy
+elecball--dafnyutils/tests/core/stream_contract_admissibility.dfy	elecball--dafnyutils	--allow-warnings	--verify-included-files	tests/core/stream_contract_admissibility.dfy
+franck44--evm-dis/build/proofs/etherscan/0x1554f1be6a2277f720ef1b23da9f7d89f1b1a15a/0x1554f1be6a2277f720ef1b23da9f7d89f1b1a15a-cfg-verifier.dfy	franck44--evm-dis	--allow-warnings	--verification-time-limit	200	build/proofs/etherscan/0x1554f1be6a2277f720ef1b23da9f7d89f1b1a15a/0x1554f1be6a2277f720ef1b23da9f7d89f1b1a15a-cfg-verifier.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/invproofs/cborder_epoch.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/invproofs/cborder_epoch.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/invproofs/coh_msg_wf.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/invproofs/coh_msg_wf.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/invproofs/dirtybit_properties.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/invproofs/dirtybit_properties.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/invproofs/onmiss_onespot.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/invproofs/onmiss_onespot.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/invproofs/onmiss_private.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/invproofs/onmiss_private.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/no_op_refinement.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/no_op_refinement.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/perfinst_common_proofs.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/perfinst_common_proofs.i.dfy
+GenericMonkey--takoFormal/consistency_proof/proof/refinement/startendcb_common_proofs.i.dfy	GenericMonkey--takoFormal	--allow-warnings	consistency_proof/proof/refinement/startendcb_common_proofs.i.dfy
+gitlab.fbk.eu--gredondi--cav2025-dafnyrfi/code/Logics/PI/Code/Dafny/LineaPI/LdS/Logica/Tratta.dfy	gitlab.fbk.eu--gredondi--cav2025-dafnyrfi	--allow-warnings	code/Logics/PI/Code/Dafny/LineaPI/LdS/Logica/Tratta.dfy
+jkkms--dafnyutils/bench/algorithm/100/Algorithm100Spec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/100/Algorithm100Spec.dfy
+jkkms--dafnyutils/bench/algorithm/1/Algorithm1.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/1/Algorithm1.dfy
+jkkms--dafnyutils/bench/algorithm/1/Algorithm1TextCore.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/1/Algorithm1TextCore.dfy
+jkkms--dafnyutils/bench/algorithm/4/Algorithm4Proof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/4/Algorithm4Proof.dfy
+jkkms--dafnyutils/bench/algorithm/59/Algorithm59Proof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/59/Algorithm59Proof.dfy
+jkkms--dafnyutils/bench/algorithm/63/Algorithm63Proof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/63/Algorithm63Proof.dfy
+jkkms--dafnyutils/bench/algorithm/75/Algorithm75Proof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/75/Algorithm75Proof.dfy
+jkkms--dafnyutils/bench/core/IOContract.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/core/IOContract.dfy
+jkkms--dafnyutils/bench/utils/base64/Base64Proof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/base64/Base64Proof.dfy
+jkkms--dafnyutils/bench/utils/cat/CatSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cat/CatSpec.dfy
+jkkms--dafnyutils/bench/utils/chmod/ChmodCore.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodCore.dfy
+jkkms--dafnyutils/bench/utils/chmod/ChmodDirectoryProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodDirectoryProof.dfy
+jkkms--dafnyutils/bench/utils/chmod/ChmodModeProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodModeProof.dfy
+jkkms--dafnyutils/bench/utils/chmod/ChmodOperandCore.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodOperandCore.dfy
+jkkms--dafnyutils/bench/utils/chmod/ChmodRecursiveProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodRecursiveProof.dfy
+jkkms--dafnyutils/bench/utils/chmod/ChmodTraversalSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodTraversalSpec.dfy
+jkkms--dafnyutils/bench/utils/comm/CommSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/comm/CommSpec.dfy
+jkkms--dafnyutils/bench/utils/cp/CpSchema.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cp/CpSchema.dfy
+jkkms--dafnyutils/bench/utils/cut/CliSupport.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cut/CliSupport.dfy
+jkkms--dafnyutils/bench/utils/du/DuCore.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/du/DuCore.dfy
+jkkms--dafnyutils/bench/utils/expand/Expand.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/expand/Expand.dfy
+jkkms--dafnyutils/bench/utils/expr/ExprSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/expr/ExprSpec.dfy
+jkkms--dafnyutils/bench/utils/head/HeadProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/head/HeadProof.dfy
+jkkms--dafnyutils/bench/utils/link/LinkSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/link/LinkSpec.dfy
+jkkms--dafnyutils/bench/utils/logname/LognameProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/logname/LognameProof.dfy
+jkkms--dafnyutils/bench/utils/ls/LsNativeCore.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ls/LsNativeCore.dfy
+jkkms--dafnyutils/bench/utils/ls/LsNativeProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ls/LsNativeProof.dfy
+jkkms--dafnyutils/bench/utils/ls/LsSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ls/LsSpec.dfy
+jkkms--dafnyutils/bench/utils/nl/NlCore.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/nl/NlCore.dfy
+jkkms--dafnyutils/bench/utils/paste/PasteProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/PasteProof.dfy
+jkkms--dafnyutils/bench/utils/printf/PrintfProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printf/PrintfProof.dfy
+jkkms--dafnyutils/bench/utils/pwd/PwdEmissionSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pwd/PwdEmissionSpec.dfy
+jkkms--dafnyutils/bench/utils/pwd/PwdRecoveryIOProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pwd/PwdRecoveryIOProof.dfy
+jkkms--dafnyutils/bench/utils/readlink/ReadlinkSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/readlink/ReadlinkSpec.dfy
+jkkms--dafnyutils/bench/utils/rmdir/RmdirProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/rmdir/RmdirProof.dfy
+jkkms--dafnyutils/bench/utils/rm/RmSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/rm/RmSpec.dfy
+jkkms--dafnyutils/bench/utils/seq/SeqSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/seq/SeqSpec.dfy
+jkkms--dafnyutils/bench/utils/tee/TeeSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tee/TeeSpec.dfy
+jkkms--dafnyutils/bench/utils/truncate/TruncateProof.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/truncate/TruncateProof.dfy
+jkkms--dafnyutils/bench/utils/unlink/UnlinkSpec.dfy	jkkms--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/unlink/UnlinkSpec.dfy
+just-me---dafny-language-server/Test/LanguageServerTest/DafnyFiles/performance/pf_large5.dfy	just-me---dafny-language-server	--allow-warnings	--verification-time-limit	60	Test/LanguageServerTest/DafnyFiles/performance/pf_large5.dfy
+kjx--dahlia/dfyconfig.toml	kjx--dahlia	dfyconfig.toml
+lsd-cat--tinfoil-sdk-core/sigstore/core.dfy	lsd-cat--tinfoil-sdk-core	--allow-warnings	--verification-time-limit	120	sigstore/core.dfy
+lsd-cat--tinfoil-sdk-core/verifier/rules.dfy	lsd-cat--tinfoil-sdk-core	--allow-warnings	--verification-time-limit	120	verifier/rules.dfy
+lsd-cat--tinfoil-sdk-core/verifier/tests.dfy	lsd-cat--tinfoil-sdk-core	--allow-warnings	--verification-time-limit	120	verifier/tests.dfy
+mack-s-org--forge-lab/proposals/night-shift-20261119/orch-B/b-top/src/KeyedHash.dfy	mack-s-org--forge-lab	--allow-warnings	--resource-limit	1000000	--track-print-effects	--verification-time-limit	0	--verify-included-files	proposals/night-shift-20261119/orch-B/b-top/src/KeyedHash.dfy
+mack-s-org--forge-lab/proposals/night-shift-20261119/orch-B/b-v6bytes/src/TopV6Export.dfy	mack-s-org--forge-lab	--allow-warnings	--resource-limit	1000000	--track-print-effects	--verification-time-limit	0	--verify-included-files	proposals/night-shift-20261119/orch-B/b-v6bytes/src/TopV6Export.dfy
+mahmoudimus--MicroProxy/formal/crypto/NativeMlKem.dfy	mahmoudimus--MicroProxy	--allow-warnings	formal/crypto/NativeMlKem.dfy
+manuelcabelguen-jpg--CARTOGRAFFECT/dafny/dfyconfig.toml	manuelcabelguen-jpg--CARTOGRAFFECT/dafny	dfyconfig.toml
+mrzv--dafny-algorithms/05-Basic-Graph-Algorithms/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	05-Basic-Graph-Algorithms/Tests.dfy
+mrzv--dafny-algorithms/06-Depth-First-Search/DepthFirstTraversal.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	06-Depth-First-Search/DepthFirstTraversal.dfy
+mrzv--dafny-algorithms/06-Depth-First-Search/DirectedAcyclicGraphs.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	06-Depth-First-Search/DirectedAcyclicGraphs.dfy
+mrzv--dafny-algorithms/06-Depth-First-Search/StrongComponents.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	06-Depth-First-Search/StrongComponents.dfy
+mrzv--dafny-algorithms/06-Depth-First-Search/TarjanStrongComponents.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	06-Depth-First-Search/TarjanStrongComponents.dfy
+mrzv--dafny-algorithms/06-Depth-First-Search/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	06-Depth-First-Search/Tests.dfy
+mrzv--dafny-algorithms/07-Minimum-Spanning-Trees/Boruvka.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	07-Minimum-Spanning-Trees/Boruvka.dfy
+mrzv--dafny-algorithms/07-Minimum-Spanning-Trees/Jarnik.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	07-Minimum-Spanning-Trees/Jarnik.dfy
+mrzv--dafny-algorithms/07-Minimum-Spanning-Trees/Kruskal.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	07-Minimum-Spanning-Trees/Kruskal.dfy
+mrzv--dafny-algorithms/07-Minimum-Spanning-Trees/SpanningTreeTheory.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	07-Minimum-Spanning-Trees/SpanningTreeTheory.dfy
+mrzv--dafny-algorithms/07-Minimum-Spanning-Trees/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	07-Minimum-Spanning-Trees/Tests.dfy
+mrzv--dafny-algorithms/08-Shortest-Paths/DagShortestPaths.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	08-Shortest-Paths/DagShortestPaths.dfy
+mrzv--dafny-algorithms/08-Shortest-Paths/Dijkstra.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	08-Shortest-Paths/Dijkstra.dfy
+mrzv--dafny-algorithms/08-Shortest-Paths/Moore.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	08-Shortest-Paths/Moore.dfy
+mrzv--dafny-algorithms/08-Shortest-Paths/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	08-Shortest-Paths/Tests.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/AllPairsShortestPathTheory.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/AllPairsShortestPathTheory.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/DistanceProducts.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/DistanceProducts.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/FloydWarshall.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/FloydWarshall.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/Johnson.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/Johnson.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/RepeatedShortestPaths.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/RepeatedShortestPaths.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/Shimbel.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/Shimbel.dfy
+mrzv--dafny-algorithms/09-All-Pairs-Shortest-Paths/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	09-All-Pairs-Shortest-Paths/Tests.dfy
+mrzv--dafny-algorithms/10-Maximum-Flows-Minimum-Cuts/FattestPaths.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	10-Maximum-Flows-Minimum-Cuts/FattestPaths.dfy
+mrzv--dafny-algorithms/10-Maximum-Flows-Minimum-Cuts/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	10-Maximum-Flows-Minimum-Cuts/Tests.dfy
+mrzv--dafny-algorithms/11-Applications-of-Flows-and-Cuts/BaseballElimination.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	11-Applications-of-Flows-and-Cuts/BaseballElimination.dfy
+mrzv--dafny-algorithms/11-Applications-of-Flows-and-Cuts/DisjointPathCovers.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	11-Applications-of-Flows-and-Cuts/DisjointPathCovers.dfy
+mrzv--dafny-algorithms/11-Applications-of-Flows-and-Cuts/EdgeDisjointPaths.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	11-Applications-of-Flows-and-Cuts/EdgeDisjointPaths.dfy
+mrzv--dafny-algorithms/11-Applications-of-Flows-and-Cuts/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	11-Applications-of-Flows-and-Cuts/Tests.dfy
+mrzv--dafny-algorithms/11-Applications-of-Flows-and-Cuts/TupleSelection.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	11-Applications-of-Flows-and-Cuts/TupleSelection.dfy
+mrzv--dafny-algorithms/11-Applications-of-Flows-and-Cuts/VertexCapacities.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	11-Applications-of-Flows-and-Cuts/VertexCapacities.dfy
+mrzv--dafny-algorithms/12-NP-Hardness/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	12-NP-Hardness/Tests.dfy
+mrzv--dafny-algorithms/15-Randomized-Algorithms/RandomizedMatchingAnalysis.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	15-Randomized-Algorithms/RandomizedMatchingAnalysis.dfy
+mrzv--dafny-algorithms/15-Randomized-Algorithms/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	15-Randomized-Algorithms/Tests.dfy
+mrzv--dafny-algorithms/16-Randomized-Binary-Search-Trees/RandomBSTQuicksort.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	16-Randomized-Binary-Search-Trees/RandomBSTQuicksort.dfy
+mrzv--dafny-algorithms/16-Randomized-Binary-Search-Trees/Tests.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	16-Randomized-Binary-Search-Trees/Tests.dfy
+mrzv--dafny-algorithms/16-Randomized-Binary-Search-Trees/TreapAnalysis.dfy	mrzv--dafny-algorithms	--allow-warnings	--verify-included-files	16-Randomized-Binary-Search-Trees/TreapAnalysis.dfy
+natedanner--dafny/Source/DafnyCore/dfyconfig.toml	natedanner--dafny/Source/DafnyCore	dfyconfig.toml
+OnTheThirdDay--typespec-golang-native/packages/typespec-go/verified/dfyconfig.toml	OnTheThirdDay--typespec-golang-native/packages/typespec-go/verified	dfyconfig.toml
+prosyslab--dafnyutils/bench/algorithm/100/Algorithm100Proof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/100/Algorithm100Proof.dfy
+prosyslab--dafnyutils/bench/algorithm/1/Algorithm1.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/1/Algorithm1.dfy
+prosyslab--dafnyutils/bench/algorithm/3690/Algorithm3690.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/3690/Algorithm3690.dfy
+prosyslab--dafnyutils/bench/algorithm/38/Algorithm38Proof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/38/Algorithm38Proof.dfy
+prosyslab--dafnyutils/bench/algorithm/4004/Algorithm4004.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/4004/Algorithm4004.dfy
+prosyslab--dafnyutils/bench/algorithm/59/Algorithm59Schema.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/59/Algorithm59Schema.dfy
+prosyslab--dafnyutils/bench/algorithm/75/Algorithm75.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/75/Algorithm75.dfy
+prosyslab--dafnyutils/bench/core/CliTypes.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/core/CliTypes.dfy
+prosyslab--dafnyutils/bench/core/PathNames.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/core/PathNames.dfy
+prosyslab--dafnyutils/bench/utils/base64/Impl/Base64Core.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/base64/Impl/Base64Core.dfy
+prosyslab--dafnyutils/bench/utils/basename/Spec/BasenameSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/basename/Spec/BasenameSpec.dfy
+prosyslab--dafnyutils/bench/utils/chmod/Impl/ChmodCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/Impl/ChmodCore.dfy
+prosyslab--dafnyutils/bench/utils/comm/Impl/CommCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/comm/Impl/CommCore.dfy
+prosyslab--dafnyutils/bench/utils/cp/Spec/CpSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cp/Spec/CpSpec.dfy
+prosyslab--dafnyutils/bench/utils/cut/Impl/CutCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cut/Impl/CutCore.dfy
+prosyslab--dafnyutils/bench/utils/date/Proof/DateProof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/date/Proof/DateProof.dfy
+prosyslab--dafnyutils/bench/utils/dd/Spec/DdSchema.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dd/Spec/DdSchema.dfy
+prosyslab--dafnyutils/bench/utils/du/Impl/DuCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/du/Impl/DuCore.dfy
+prosyslab--dafnyutils/bench/utils/echo/Spec/EchoSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/echo/Spec/EchoSpec.dfy
+prosyslab--dafnyutils/bench/utils/expr/Impl/ExprCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/expr/Impl/ExprCore.dfy
+prosyslab--dafnyutils/bench/utils/factor/Spec/FactorSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/factor/Spec/FactorSpec.dfy
+prosyslab--dafnyutils/bench/utils/fold/Proof/FoldProof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/fold/Proof/FoldProof.dfy
+prosyslab--dafnyutils/bench/utils/head/Spec/HeadSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/head/Spec/HeadSpec.dfy
+prosyslab--dafnyutils/bench/utils/join/Proof/JoinPlanProof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/join/Proof/JoinPlanProof.dfy
+prosyslab--dafnyutils/bench/utils/link/Impl/LinkCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/link/Impl/LinkCore.dfy
+prosyslab--dafnyutils/bench/utils/ln/Spec/LnSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ln/Spec/LnSpec.dfy
+prosyslab--dafnyutils/bench/utils/ls/Proof/LsCalendar.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ls/Proof/LsCalendar.dfy
+prosyslab--dafnyutils/bench/utils/mkdir/Proof/MkdirProof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mkdir/Proof/MkdirProof.dfy
+prosyslab--dafnyutils/bench/utils/mkfifo/Spec/MkfifoSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mkfifo/Spec/MkfifoSpec.dfy
+prosyslab--dafnyutils/bench/utils/nl/Impl/NlCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/nl/Impl/NlCore.dfy
+prosyslab--dafnyutils/bench/utils/paste/Spec/PasteSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Spec/PasteSpec.dfy
+prosyslab--dafnyutils/bench/utils/printenv/Proof/PrintenvProof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printenv/Proof/PrintenvProof.dfy
+prosyslab--dafnyutils/bench/utils/printf/Spec/PrintfSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printf/Spec/PrintfSpec.dfy
+prosyslab--dafnyutils/bench/utils/pwd/Spec/PwdDirectorySpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pwd/Spec/PwdDirectorySpec.dfy
+prosyslab--dafnyutils/bench/utils/realpath/Impl/Realpath.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/realpath/Impl/Realpath.dfy
+prosyslab--dafnyutils/bench/utils/rmdir/Spec/RmdirSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/rmdir/Spec/RmdirSpec.dfy
+prosyslab--dafnyutils/bench/utils/rm/Impl/RmCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/rm/Impl/RmCore.dfy
+prosyslab--dafnyutils/bench/utils/stat/Impl/StatCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/stat/Impl/StatCore.dfy
+prosyslab--dafnyutils/bench/utils/sum/Spec/SumSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/sum/Spec/SumSpec.dfy
+prosyslab--dafnyutils/bench/utils/tee/Spec/TeeSchema.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tee/Spec/TeeSchema.dfy
+prosyslab--dafnyutils/bench/utils/tr/Impl/Tr.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tr/Impl/Tr.dfy
+prosyslab--dafnyutils/bench/utils/true/Spec/TrueSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/true/Spec/TrueSpec.dfy
+prosyslab--dafnyutils/bench/utils/tsort/Impl/TsortCycleCore.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Impl/TsortCycleCore.dfy
+prosyslab--dafnyutils/bench/utils/tsort/Proof/TsortGraphBuildProof.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Proof/TsortGraphBuildProof.dfy
+prosyslab--dafnyutils/bench/utils/tsort/Spec/TsortSortSpec.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tsort/Spec/TsortSortSpec.dfy
+prosyslab--dafnyutils/bench/utils/unlink/Impl/Unlink.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/unlink/Impl/Unlink.dfy
+prosyslab--dafnyutils/bench/utils/wc/Spec/WcSchema.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/wc/Spec/WcSchema.dfy
+prosyslab--dafnyutils/tests/core/guards/entry_inode.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	tests/core/guards/entry_inode.dfy
+prosyslab--dafnyutils/tests/core/guards/sampled_status.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	tests/core/guards/sampled_status.dfy
+prosyslab--dafnyutils/tests/core/working_directory_admissibility.dfy	prosyslab--dafnyutils	--allow-warnings	--verify-included-files	tests/core/working_directory_admissibility.dfy
+pschlump--pluto/verification/dafny/range_set.dfy	pschlump--pluto	--allow-warnings	verification/dafny/range_set.dfy
+robkinyon--mtg-solver/dafny/dfyconfig.toml	robkinyon--mtg-solver/dafny	dfyconfig.toml
+SeanCoek--hotstuff-formal-verification/dfyconfig.toml	SeanCoek--hotstuff-formal-verification	dfyconfig.toml
+shapoid--dafnyutils/bench/algorithm/100/Spec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/100/Spec.dfy
+shapoid--dafnyutils/bench/algorithm/1/Core.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/1/Core.dfy
+shapoid--dafnyutils/bench/algorithm/3690/Proof.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/3690/Proof.dfy
+shapoid--dafnyutils/bench/algorithm/4004/Spec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/4004/Spec.dfy
+shapoid--dafnyutils/bench/algorithm/4/Core.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/4/Core.dfy
+shapoid--dafnyutils/bench/algorithm/63/Proof.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/algorithm/63/Proof.dfy
+shapoid--dafnyutils/bench/core/BenchmarkItem.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/core/BenchmarkItem.dfy
+shapoid--dafnyutils/bench/core/IO.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/core/IO.dfy
+shapoid--dafnyutils/bench/core/WorldInsertProof.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/core/WorldInsertProof.dfy
+shapoid--dafnyutils/bench/utils/base64/Base64Core.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/base64/Base64Core.dfy
+shapoid--dafnyutils/bench/utils/basename/BasenameCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/basename/BasenameCore.dfy
+shapoid--dafnyutils/bench/utils/cat/CatCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cat/CatCore.dfy
+shapoid--dafnyutils/bench/utils/chmod/Chmod.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/Chmod.dfy
+shapoid--dafnyutils/bench/utils/chmod/ChmodRecursiveProof.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/ChmodRecursiveProof.dfy
+shapoid--dafnyutils/bench/utils/comm/Comm.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/comm/Comm.dfy
+shapoid--dafnyutils/bench/utils/comm/CommSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/comm/CommSpec.dfy
+shapoid--dafnyutils/bench/utils/csplit/CsplitSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/csplit/CsplitSpec.dfy
+shapoid--dafnyutils/bench/utils/cut/CutSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cut/CutSpec.dfy
+shapoid--dafnyutils/bench/utils/dirname/DirnameSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dirname/DirnameSpec.dfy
+shapoid--dafnyutils/bench/utils/du/DuSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/du/DuSpec.dfy
+shapoid--dafnyutils/bench/utils/echo/EchoSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/echo/EchoSpec.dfy
+shapoid--dafnyutils/bench/utils/expand/ExpandSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/expand/ExpandSpec.dfy
+shapoid--dafnyutils/bench/utils/factor/Factor.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/factor/Factor.dfy
+shapoid--dafnyutils/bench/utils/false/False.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/false/False.dfy
+shapoid--dafnyutils/bench/utils/fold/Fold.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/fold/Fold.dfy
+shapoid--dafnyutils/bench/utils/head/Head.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/head/Head.dfy
+shapoid--dafnyutils/bench/utils/head/HeadSchema.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/head/HeadSchema.dfy
+shapoid--dafnyutils/bench/utils/ln/LnSchema.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ln/LnSchema.dfy
+shapoid--dafnyutils/bench/utils/logname/LognameSchema.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/logname/LognameSchema.dfy
+shapoid--dafnyutils/bench/utils/ls/LsSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ls/LsSpec.dfy
+shapoid--dafnyutils/bench/utils/mv/MvPathProof.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mv/MvPathProof.dfy
+shapoid--dafnyutils/bench/utils/nl/Nl.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/nl/Nl.dfy
+shapoid--dafnyutils/bench/utils/paste/Paste.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Paste.dfy
+shapoid--dafnyutils/bench/utils/printenv/Printenv.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printenv/Printenv.dfy
+shapoid--dafnyutils/bench/utils/printf/Printf.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printf/Printf.dfy
+shapoid--dafnyutils/bench/utils/pwd/Pwd.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pwd/Pwd.dfy
+shapoid--dafnyutils/bench/utils/readlink/ReadlinkCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/readlink/ReadlinkCore.dfy
+shapoid--dafnyutils/bench/utils/seq/SeqCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/seq/SeqCore.dfy
+shapoid--dafnyutils/bench/utils/stat/StatCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/stat/StatCore.dfy
+shapoid--dafnyutils/bench/utils/tac/TacCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tac/TacCore.dfy
+shapoid--dafnyutils/bench/utils/tail/TailCore.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tail/TailCore.dfy
+shapoid--dafnyutils/bench/utils/tail/TailSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tail/TailSpec.dfy
+shapoid--dafnyutils/bench/utils/tee/TeeSpec.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tee/TeeSpec.dfy
+shapoid--dafnyutils/bench/utils/tr/Tr.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/tr/Tr.dfy
+shapoid--dafnyutils/bench/utils/true/True.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/true/True.dfy
+shapoid--dafnyutils/bench/utils/uniq/Uniq.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/uniq/Uniq.dfy
+shapoid--dafnyutils/bench/utils/wc/Wc.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/wc/Wc.dfy
+shapoid--dafnyutils/example/copy/Copy.dfy	shapoid--dafnyutils	--allow-warnings	--verify-included-files	example/copy/Copy.dfy
+songjoon--dafnyutils/bench/utils/csplit/Impl/CsplitCore.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/csplit/Impl/CsplitCore.dfy
+songjoon--dafnyutils/bench/utils/csplit/Proof/CsplitProof.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/csplit/Proof/CsplitProof.dfy
+songjoon--dafnyutils/bench/utils/csplit/Spec/CsplitSpec.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/csplit/Spec/CsplitSpec.dfy
+songjoon--dafnyutils/bench/utils/mv/Proof/MvProof.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mv/Proof/MvProof.dfy
+songjoon--dafnyutils/bench/utils/mv/Spec/MvPathSpec.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mv/Spec/MvPathSpec.dfy
+songjoon--dafnyutils/bench/utils/mv/Spec/MvSpec.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mv/Spec/MvSpec.dfy
+songjoon--dafnyutils/bench/utils/paste/Impl/PasteCore.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Impl/PasteCore.dfy
+songjoon--dafnyutils/bench/utils/paste/Proof/PasteProof.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Proof/PasteProof.dfy
+songjoon--dafnyutils/bench/utils/paste/Spec/PasteSpec.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Spec/PasteSpec.dfy
+songjoon--dafnyutils/bench/utils/pathchk/Impl/PathchkCore.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pathchk/Impl/PathchkCore.dfy
+songjoon--dafnyutils/bench/utils/pathchk/Impl/Pathchk.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pathchk/Impl/Pathchk.dfy
+songjoon--dafnyutils/bench/utils/pathchk/Proof/PathchkProof.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pathchk/Proof/PathchkProof.dfy
+songjoon--dafnyutils/bench/utils/pathchk/Spec/PathchkSchema.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pathchk/Spec/PathchkSchema.dfy
+songjoon--dafnyutils/bench/utils/pathchk/Spec/PathchkSpec.dfy	songjoon--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pathchk/Spec/PathchkSpec.dfy
+suhdonghwi--dafnyutils/bench/utils/base64/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/base64/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/basename/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/basename/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/cat/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cat/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/chmod/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/chmod/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/comm/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/comm/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/csplit/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/csplit/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/cut/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/cut/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/dirname/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/dirname/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/du/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/du/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/echo/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/echo/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/expand/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/expand/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/expr/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/expr/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/factor/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/factor/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/false/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/false/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/fold/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/fold/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/head/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/head/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/ln/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ln/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/logname/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/logname/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/ls/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/ls/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/mv/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/mv/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/nl/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/nl/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/paste/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/paste/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/printenv/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printenv/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/printf/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/printf/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/pwd/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/pwd/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/readlink/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/readlink/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/stat/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/stat/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/touch/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/touch/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/true/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--verify-included-files	bench/utils/true/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/uniq/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--general-newtypes	--general-traits	datatype	--type-system-refresh	--verify-included-files	bench/utils/uniq/Tests.dfy
+suhdonghwi--dafnyutils/bench/utils/wc/Tests.dfy	suhdonghwi--dafnyutils	--allow-warnings	--general-newtypes	--general-traits	datatype	--type-system-refresh	--verify-included-files	bench/utils/wc/Tests.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Bridge.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Bridge.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Calls.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Calls.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Classes.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Classes.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Sites.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Sites.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Step.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Step.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Witness2.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Witness2.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/sim/Witness.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/sim/Witness.dfy
+takehaya--bpf-ninja/tools/regionval/dafny/src/Soundness.dfy	takehaya--bpf-ninja	--allow-warnings	tools/regionval/dafny/src/Soundness.dfy
+TheoAkande--RoshanferFormal/dafny/Roshanfer.dfy	TheoAkande--RoshanferFormal	--allow-warnings	dafny/Roshanfer.dfy
+theronic--eacl/formal/dafny/IndexedForwardCompleteness.dfy	theronic--eacl	--allow-warnings	--verification-time-limit	15	formal/dafny/IndexedForwardCompleteness.dfy
+theronic--eacl/formal/dafny/IndexedRefinement.dfy	theronic--eacl	--allow-warnings	--verification-time-limit	15	formal/dafny/IndexedRefinement.dfy
+theronic--eacl/formal/dafny/IndexedReverseCompleteness.dfy	theronic--eacl	--allow-warnings	--verification-time-limit	15	formal/dafny/IndexedReverseCompleteness.dfy
+VeridiseAuditing--helioselene-dafny-proofs/dfyconfig.toml	VeridiseAuditing--helioselene-dafny-proofs	dfyconfig.toml

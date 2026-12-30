@@ -1,0 +1,1540 @@
+file	line	RUN	why
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	2	%translate cs %trargs %s --include-runtime --include-test-runner --no-verify --output %S/Output/manual/program.cs >> "%t"	the same command line as run/DafnyTests/RunAllTests/RunAllTestsOption.dfy#1
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	3	! dotnet run -v q --property WarningLevel=0 --project %S/RunAllTests.csproj >> "%t"	not `verify` or `resolve`: dotnet
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	5	! %baredafny test %args --no-verify --target:java "%s" >> "%t"	the same command line as run/DafnyTests/RunAllTests/RunAllTestsOption.dfy#4
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	6	! %baredafny test %args --no-verify --target:go "%s" >> "%t"	the same command line as run/DafnyTests/RunAllTests/RunAllTestsOption.dfy#4
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	7	! %baredafny test %args --no-verify --target:js "%s" >> "%t"	the same command line as run/DafnyTests/RunAllTests/RunAllTestsOption.dfy#4
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	8	! %baredafny test %args --no-verify --target:py "%s" >> "%t"	the same command line as run/DafnyTests/RunAllTests/RunAllTestsOption.dfy#4
+DafnyTests/RunAllTests/RunAllTestsOption.dfy	9	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+DafnyTests/TestAttribute/TestAttribute.dfy	2	! dotnet test -v:q %S/TestAttribute.csproj 2>> %t	not `verify` or `resolve`: dotnet
+DafnyTests/TestAttribute/TestAttribute.dfy	4	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+HigherOrderIntrinsicSpecification/ReadPreconditionBypass1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+HigherOrderIntrinsicSpecification/ReadPreconditionBypass2.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+HigherOrderIntrinsicSpecification/ReadPreconditionBypass3.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+HigherOrderIntrinsicSpecification/ReadPreconditionBypass4.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+Landin/Knot18.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+VSI-Benchmarks/b8.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/assume.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/expression/functionCall.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/files/defaultModuleAndIncludes/root.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/function.dfy	2	! %verify --allow-axioms:false --type-system-refresh "%s" &>> "%t"	the same command line as run/ast/function.dfy#1
+ast/function.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/functions/constantWithReveal.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/functions/ensuresReporting.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/method.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/redeclareBodyResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/redeclareBodyVerification.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/focus.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealConstants.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealFunctions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealInBlock.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealInExpression.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealMethods.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealQualified.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/reveal/revealSubsets.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/assignOrReturn.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/assignSuchThat.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/assignment.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/calls/CallByHide.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/forallStatement.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/localAssignment.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/statement/opaqueBlock.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+ast/subsetTypes/errorReporting.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+at-attributes/at-attributes-typos.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+at-attributes/at-attributes-typos0.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+auditor/IgnoredAssumptions.dfy	1	%diff "%s" "%s"	not `verify` or `resolve`: %diff
+auditor/TestAuditor.dfy	1	%audit --reads-clauses-on-methods --allow-external-contracts --report-file "%t.md" "%s"	not `verify` or `resolve`: %audit
+auditor/TestAuditor.dfy	2	%audit --reads-clauses-on-methods --allow-external-contracts --report-file "%t.md" --compare-report "%s"	not `verify` or `resolve`: %audit
+auditor/TestAuditor.dfy	3	%audit --reads-clauses-on-methods --allow-external-contracts --report-file "%t.html" "%s"	not `verify` or `resolve`: %audit
+auditor/TestAuditor.dfy	4	%audit --reads-clauses-on-methods --allow-external-contracts --report-file "%t-ietf.md" --report-format markdown-ietf "%s"	not `verify` or `resolve`: %audit
+auditor/TestAuditor.dfy	5	%audit --reads-clauses-on-methods --allow-external-contracts --use-basename-for-filename "%s" > "%t"	not `verify` or `resolve`: %audit
+auditor/TestAuditor.dfy	6	%diff "%s.md.expect" "%t.md"	not `verify` or `resolve`: %diff
+auditor/TestAuditor.dfy	7	%diff "%s.html.expect" "%t.html"	not `verify` or `resolve`: %diff
+auditor/TestAuditor.dfy	8	%diff "%s-ietf.md.expect" "%t-ietf.md"	not `verify` or `resolve`: %diff
+auditor/TestAuditor.dfy	9	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/ast.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/complicated.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/datatype-reveals.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/func-depth-fail.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/func-depth-succ.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/power.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/subset-types.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/tree-map-simple.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+autoRevealDependencies/typecasting.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+benchmarks/sequence-race/SequenceRace.dfy	5	%exits-with 3 %baredafny translate cs %args "%s" --plugin:DafnyBenchmarkingPlugin.dll > "%t"	loads another program into Dafny
+benchmarks/sequence-race/SequenceRace.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+benchmarks/sequence-race/SequenceRace.dfy	8	%baredafny translate java %args "%s" --plugin:DafnyBenchmarkingPlugin.dll	loads another program into Dafny
+benchmarks/sequence-race/SequenceRace.dfy	9	rm -rf %S/java/src/jmh	not `verify` or `resolve`: rm
+benchmarks/sequence-race/SequenceRace.dfy	10	mkdir -p %S/java/src/jmh	not `verify` or `resolve`: mkdir
+benchmarks/sequence-race/SequenceRace.dfy	11	cp -r %S/SequenceRace-java %S/java/src/jmh/java	not `verify` or `resolve`: cp
+benchmarks/sequence-race/SequenceRace.dfy	14	%S/java/gradlew jmh -p %S/java > "%t"	not `verify` or `resolve`: %S/java/gradlew
+benchmarks/sequence-race/SequenceRace.dfy	15	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+blogposts/TestGenerationNoInliningEnumerativeDefinitions.dfy	3	%baredafny generate-tests %args Block %S/TestGenerationNoInliningEnumerativeDefinitions.dfy > %t-tests.dfy	another command: generate-tests
+blogposts/TestGenerationNoInliningEnumerativeDefinitions.dfy	4	%baredafny test %args --target:cs "%t-tests.dfy" > "%t"	reads a file that another line has written
+blogposts/TestGenerationNoInliningEnumerativeDefinitions.dfy	7	%baredafny generate-tests %args Path %S/TestGenerationNoInliningEnumerativeDefinitions.dfy > %t-tests.dfy	another command: generate-tests
+blogposts/TestGenerationNoInliningEnumerativeDefinitions.dfy	8	%baredafny test %args --target:cs "%t-tests.dfy" >> "%t"	reads a file that another line has written
+blogposts/TestGenerationNoInliningEnumerativeDefinitions.dfy	18	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+blogposts/TestGenerationWithInliningQuantifiedDefinitions.dfy	2	%baredafny generate-tests %args Path %S/TestGenerationWithInliningQuantifiedDefinitions.dfy > %t-tests.dfy	another command: generate-tests
+blogposts/TestGenerationWithInliningQuantifiedDefinitions.dfy	3	%baredafny test %args --target:cs "%t-tests.dfy" > "%t"	reads a file that another line has written
+blogposts/TestGenerationWithInliningQuantifiedDefinitions.dfy	10	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+c++/extern.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+c++/functions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+c++/tuple.dfy	1	%run --target cpp --unicode-char false --input ExternDefs.h "%s" > "%t"	the same command line as run/c++/functions.dfy#1
+c++/tuple.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/allow-warnings.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/badArguments.dfy	2	%baredafny resolve '' "%s" >> "%t"	the same command line as run/cli/badArguments.dfy#1
+cli/badArguments.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/badProverPath.dfy	2	%exits-with 4 %build --solver-path=doesNotExist "%s" >> "%t"	the same command line as run/cli/badProverPath.dfy#1
+cli/badProverPath.dfy	3	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+cli/defaultTimeLimit.dfy	2	%sed 's#\d+ seconds#<redacted> seconds#g' "%t.raw" > "%t"	not `verify` or `resolve`: %sed
+cli/defaultTimeLimit.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/diagnosticsFormats.legacy.dfy	5	%sed 's#%S##g' "%t".raw > "%t.raw2"	not `verify` or `resolve`: %sed
+cli/diagnosticsFormats.legacy.dfy	9	%sed 's#////#///#g' "%t".raw2 > "%t.raw3"	not `verify` or `resolve`: %sed
+cli/diagnosticsFormats.legacy.dfy	12	%sed 's/"pos":[0-9]+,//g' "%t".raw3 > "%t"	not `verify` or `resolve`: %sed
+cli/diagnosticsFormats.legacy.dfy	13	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/errorLimit.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/fileThroughBoogie.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/help.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+cli/inputFormatAnything.dfy	1	%tobinary %s > %t.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatAnything.dfy	2	%resolve --check-source-location-consistency --input-format Binary %S/Inputs/additional.dfy --allow-warnings --stdin < %t.dbin > %t	reads a file that another line has written
+cli/inputFormatAnything.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/inputFormatBinarySearch.dfy	1	%tobinary %s > %t.assertFalse.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatBinarySearch.dfy	2	%verify --input-format Binary %S/Inputs/additional.dfy --stdin < %t.assertFalse.dbin > %t	reads a file that another line has written
+cli/inputFormatBinarySearch.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/inputFormatCollections.dfy	1	%tobinary %s > %t.assertFalse.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatCollections.dfy	2	%verify --input-format Binary --stdin < %t.assertFalse.dbin > %t	reads a file that another line has written
+cli/inputFormatCollections.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/inputFormatControlFlow.dfy	1	%tobinary %s > %t.assertFalse.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatControlFlow.dfy	2	%verify --input-format Binary --stdin < %t.assertFalse.dbin > %t	reads a file that another line has written
+cli/inputFormatControlFlow.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/inputFormatDeleteSources.dfy	1	%tobinary %s --delete-source-locations > %t.deleteSources.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatDeleteSources.dfy	2	! %verify --input-format Binary --allow-warnings --stdin < %t.deleteSources.dbin > %t	reads a file that another line has written
+cli/inputFormatDeleteSources.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/inputFormatFibonacci.dfy	1	%tobinary %s > %t.assertFalse.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatFibonacci.dfy	2	! %verify --input-format Binary %S/Inputs/additional.dfy --stdin < %t.assertFalse.dbin > %t	reads a file that another line has written
+cli/inputFormatFibonacci.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/inputFormatLibrary.dfy	1	%tobinary %s --library > %t.dbin	not `verify` or `resolve`: %tobinary
+cli/inputFormatLibrary.dfy	2	%verify --input-format Binary --allow-warnings --stdin < %t.dbin > %t	reads a file that another line has written
+cli/inputFormatLibrary.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/json-output.dfy	3	%sed 's#%S##g' "%t".raw > "%t.raw2"	not `verify` or `resolve`: %sed
+cli/json-output.dfy	7	%sed 's#////#///#g' "%t".raw2 > "%t.raw3"	not `verify` or `resolve`: %sed
+cli/json-output.dfy	10	%sed 's/"pos":[0-9]+,//g' "%t".raw3 > "%t"	not `verify` or `resolve`: %sed
+cli/json-output.dfy	11	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/libraryOption/libraryOption.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/measure-complexity.dfy	1	%exits-with 4 %baredafny measure-complexity --show-snippets false --use-basename-for-filename --isolate-assertions --worst-amount 100 "%s" > %t.raw	another command: measure-complexity
+cli/measure-complexity.dfy	2	%sed 's#\(\d+,\d+\): \d+#<redacted>#g' %t.raw > %t.raw2	not `verify` or `resolve`: %sed
+cli/measure-complexity.dfy	3	%sed 's#are \d+#are <redacted>#g' %t.raw2 > %t	not `verify` or `resolve`: %sed
+cli/measure-complexity.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/multipleBoogieArguments.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/badTypes/badTypes.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/base/Input/nested/excluded.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/base/included.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/libs/high/projectAsLibrary.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/libs/low/wrappersLib.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/libs/mid/usesLibrary.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/libs/safeMid/usesLibrary.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/noIncludes/src/input.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/noIncludes/src/moreNested/moreInput.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/noOptions/input.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/notInput.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	2	echo '1' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	4	echo '2' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	7	echo '3' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	9	! %resolve "https://github.com/dafny-lang/dafny/blob/master/web.toml" &>> %t	reads from the internet
+cli/projectFile/projectFile.dfy	10	echo '4' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	14	echo '5' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	18	echo '6' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	22	echo '7' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	26	echo '8' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	30	echo '9' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	34	echo '10' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	38	echo '11' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	43	echo '12' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	47	echo '13' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	51	echo '14' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	55	echo '15' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	56	! %baredafny format --use-basename-for-filename --check "%S/dfyconfig.toml" &>> "%t"	another command: format
+cli/projectFile/projectFile.dfy	59	echo '16' >> %t	not `verify` or `resolve`: echo
+cli/projectFile/projectFile.dfy	62	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/projectFileRun.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/projectFile/src/excluded.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/projectFile/src/input.dfy	1	echo ""	not `verify` or `resolve`: echo
+cli/proverPath.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/resolve.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/runArgument.dfy	3	%run %s --blie --2 &>> %t	the same command line as run/cli/runArgument.dfy#2
+cli/runArgument.dfy	4	%run %s -- --bla --2 &>> %t	the same command line as run/cli/runArgument.dfy#2
+cli/runArgument.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/solverLog.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cli/solverLog.dfy	3	%OutputCheck --file-to-check "log.smt2" "%s"	not `verify` or `resolve`: %OutputCheck
+cli/solverOpt.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+cli/zeroCores.dfy	2	! %baredafny verify --show-snippets:false --use-basename-for-filename --cores=earga "%s" 2>> "%t"	the same command line as run/cli/zeroCores.dfy#1
+cli/zeroCores.dfy	3	! %baredafny verify --show-snippets:false --use-basename-for-filename --cores=earga% "%s" 2>> "%t"	the same command line as run/cli/zeroCores.dfy#1
+cli/zeroCores.dfy	4	! %baredafny verify --show-snippets:false --use-basename-for-filename "%s" >> "%t"	the same command line as run/cli/zeroCores.dfy#1
+cli/zeroCores.dfy	5	! %baredafny verify --show-snippets:false --use-basename-for-filename --cores=1 "%s" >> "%t"	the same command line as run/cli/zeroCores.dfy#1
+cli/zeroCores.dfy	6	! %baredafny verify --show-snippets:false --use-basename-for-filename --cores=0% "%s" >> "%t"	the same command line as run/cli/zeroCores.dfy#1
+cli/zeroCores.dfy	7	! %baredafny verify --show-snippets:false --use-basename-for-filename --cores=50% "%s" >> "%t"	the same command line as run/cli/zeroCores.dfy#1
+cli/zeroCores.dfy	8	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cloudmake/CloudMake-CachedBuilds.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cloudmake/CloudMake-ConsistentBuilds.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+cloudmake/CloudMake-ParallelBuilds.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/BranchCoverage.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/CSharpStyling.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/CompileWithArguments.dfy	3	%run --no-verify --target:cs "%s" Csharp 1 >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	4	%run --no-verify --target:java "%s" -- Java --heya >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	5	%run --no-verify --target:js "%s" -- Javascript 2 >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	6	%run --no-verify --target py "%s" Python 1 >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	7	%run --no-verify --target go "%s" "Go go" 1 >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	8	%build --no-verify --target:cs "%s" --output:%S/Output/CompileWithArgument.dll	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	9	dotnet %S/Output/CompileWithArgument.dll "dotnet" "howdy" >> "%t"	not `verify` or `resolve`: dotnet
+comp/CompileWithArguments.dfy	10	dotnet %S/Output/CompileWithArgument.dll "dotnet" "hello" >> "%t"	not `verify` or `resolve`: dotnet
+comp/CompileWithArguments.dfy	11	dotnet %S/Output/CompileWithArgument.dll "dotnet" "aloha" >> "%t"	not `verify` or `resolve`: dotnet
+comp/CompileWithArguments.dfy	12	%build --no-verify --target:js "%s" --output=%s.js	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	13	node %s.js "javascript" 2 >> "%t"	not `verify` or `resolve`: node
+comp/CompileWithArguments.dfy	14	node %s.js "javascript" 1 >> "%t"	not `verify` or `resolve`: node
+comp/CompileWithArguments.dfy	15	node %s.js "javascript" "aloha" >> "%t"	not `verify` or `resolve`: node
+comp/CompileWithArguments.dfy	16	%build --no-verify --target:java "%s" --output:"%s.jar" >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	17	java -jar "%s.jar" Java 2 >> "%t"	not `verify` or `resolve`: java
+comp/CompileWithArguments.dfy	18	java -jar "%s.jar" Java 1 >> "%t"	not `verify` or `resolve`: java
+comp/CompileWithArguments.dfy	19	java -jar "%s.jar" Java aloha >> "%t"	not `verify` or `resolve`: java
+comp/CompileWithArguments.dfy	20	%build --no-verify --target:py "%s" >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	21	python3 %S/CompileWithArguments-py Python 2 >> "%t"	not `verify` or `resolve`: python3
+comp/CompileWithArguments.dfy	22	python3 %S/CompileWithArguments-py Python 1 >> "%t"	not `verify` or `resolve`: python3
+comp/CompileWithArguments.dfy	23	python3 %S/CompileWithArguments-py Python aloha >> "%t"	not `verify` or `resolve`: python3
+comp/CompileWithArguments.dfy	24	%build --no-verify --target:go "%s" >> "%t"	the same command line as run/comp/CompileWithArguments.dfy#2
+comp/CompileWithArguments.dfy	25	env GO111MODULE=auto GOPATH=%S/CompileWithArguments-go go run %S/CompileWithArguments-go/src/CompileWithArguments.go Go 2 >> "%t"	not `verify` or `resolve`: env
+comp/CompileWithArguments.dfy	26	env GO111MODULE=auto GOPATH=%S/CompileWithArguments-go go run %S/CompileWithArguments-go/src/CompileWithArguments.go Go 1 >> "%t"	not `verify` or `resolve`: env
+comp/CompileWithArguments.dfy	27	env GO111MODULE=auto GOPATH=%S/CompileWithArguments-go go run %S/CompileWithArguments-go/src/CompileWithArguments.go Go aloha >> "%t"	not `verify` or `resolve`: env
+comp/CompileWithArguments.dfy	28	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/CompileWithArgumentsFail.dfy	2	%exits-with 3 %run --no-verify --target cs "%s" csharp 1 >> "%t"	the same command line as run/comp/CompileWithArgumentsFail.dfy#1
+comp/CompileWithArgumentsFail.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/CompileWithArgumentsFail2.dfy	2	%exits-with 3 %run --no-verify --target cs "%s" csharp 1 >> "%t"	the same command line as run/comp/CompileWithArgumentsFail2.dfy#1
+comp/CompileWithArgumentsFail2.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/CoverageReport.dfy	6	rm -rf "%t"/execution_testing	not `verify` or `resolve`: rm
+comp/CoverageReport.dfy	8	%sed 's/<h1 hidden.*//' "%t_coverage_reports"/execution_testing/BranchCoverage.dfy_tests_actual.html > "%t_coverage_reports"/coverage_tests_actual.html	not `verify` or `resolve`: %sed
+comp/CoverageReport.dfy	9	%diff "%S/CoverageReport.dfy_tests_actual.html.expect" "%t_coverage_reports/coverage_tests_actual.html"	not `verify` or `resolve`: %diff
+comp/CoverageReport.dfy	12	%exits-with 3 %baredafny run %args -t:java --no-timestamp-for-coverage-report --coverage-report "%t_coverage_reports/execution_testing" %s > "%t"	the same command line as run/comp/CoverageReport.dfy#7
+comp/CoverageReport.dfy	13	%exits-with 3 %baredafny run %args -t:js --no-timestamp-for-coverage-report --coverage-report "%t_coverage_reports/execution_testing" %s >> "%t"	the same command line as run/comp/CoverageReport.dfy#7
+comp/CoverageReport.dfy	14	%exits-with 3 %baredafny run %args -t:go --no-timestamp-for-coverage-report --coverage-report "%t_coverage_reports/execution_testing" %s >> "%t"	the same command line as run/comp/CoverageReport.dfy#7
+comp/CoverageReport.dfy	15	%exits-with 3 %baredafny run %args -t:py --no-timestamp-for-coverage-report --coverage-report "%t_coverage_reports/execution_testing" %s >> "%t"	the same command line as run/comp/CoverageReport.dfy#7
+comp/CoverageReport.dfy	16	%exits-with 3 %baredafny run %args -t:cpp --no-timestamp-for-coverage-report --coverage-report "%t_coverage_reports/execution_testing" %s >> "%t"	the same command line as run/comp/CoverageReport.dfy#7
+comp/CoverageReport.dfy	17	%exits-with 3 %baredafny run %args -t:rs --no-timestamp-for-coverage-report --coverage-report "%t_coverage_reports/execution_testing" %s >> "%t"	the same command line as run/comp/CoverageReport.dfy#7
+comp/CoverageReport.dfy	18	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/Extern.dfy	2	%run --no-verify --target cs "%s" --input %S/Extern2.cs >> "%t"	the same command line as run/comp/Extern.dfy#1
+comp/Extern.dfy	3	%run --no-verify --target js "%s" --input %S/Extern3.js >> "%t"	the same command line as run/comp/Extern.dfy#1
+comp/Extern.dfy	4	%run --no-verify --target go "%s" --input %S/Extern4.go >> "%t"	the same command line as run/comp/Extern.dfy#1
+comp/Extern.dfy	5	%run --no-verify --target java "%s" --input %S/SingletonOptimization.java --input %S/LibClass.java --input %S/OtherClass.java --input %S/AllDafny.java --input %S/Mixed.java --input %S/AllExtern.java >> "%t"	the same command line as run/comp/Extern.dfy#1
+comp/Extern.dfy	6	%run --no-verify --target py "%s" --input %S/Extern5.py >> "%t"	the same command line as run/comp/Extern.dfy#1
+comp/Extern.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/ExternCopyFromTrait.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/ExternCtors.dfy	2	%run --target java "%s" --input %S/ExternCtors-externs/Class.java >> "%t"	the same command line as run/comp/ExternCtors.dfy#1
+comp/ExternCtors.dfy	3	%run --target py "%s" --input %S/ExternCtors-externs/Library.py >> "%t"	the same command line as run/comp/ExternCtors.dfy#1
+comp/ExternCtors.dfy	4	%run --target go "%s" --input %S/ExternCtors-externs/Library.go >> "%t"	the same command line as run/comp/ExternCtors.dfy#1
+comp/ExternCtors.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/ExternDLL.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/ExternDafnyString.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/ExternJavaString.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/ExternNestedModule.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/GoEmptyParentModules.dfy	2	%OutputCheck --file-to-check %S/GoEmptyParentModules-go/src/GoEmptyParentModules.go "%s"	not `verify` or `resolve`: %OutputCheck
+comp/JsModule.dfy	2	%run --unicode-char false --target js "%s" > "%t"	the same command line as run/c++/functions.dfy#1
+comp/JsModule.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/Libraries/consumer.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/Libraries/consumer.dfy	3	%OutputCheck "%s" --file-to-check="%S/consumer.cs"	not `verify` or `resolve`: %OutputCheck
+comp/MainMethod.dfy	4	%run --no-verify --main-method Cl.Static   --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	5	%run --no-verify --main-method Cl.Instance --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	6	%run --no-verify --main-method Tr.Static   --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	7	%run --no-verify --main-method Dt.Static   --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	8	%run --no-verify --main-method Dt.Instance --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	9	%run --no-verify --main-method Co.Static   --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	10	%run --no-verify --main-method Co.Instance --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	11	%run --no-verify --main-method Nt.Static   --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	12	%run --no-verify --main-method Nt.Instance --target cs "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	14	%run --no-verify --main-method Cl.Static   --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	15	%run --no-verify --main-method Cl.Instance --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	16	%run --no-verify --main-method Tr.Static   --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	17	%run --no-verify --main-method Dt.Static   --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	18	%run --no-verify --main-method Dt.Instance --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	19	%run --no-verify --main-method Co.Static   --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	20	%run --no-verify --main-method Co.Instance --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	21	%run --no-verify --main-method Nt.Static   --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	22	%run --no-verify --main-method Nt.Instance --target js "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	24	%run --no-verify --main-method Cl.Static   --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	25	%run --no-verify --main-method Cl.Instance --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	26	%run --no-verify --main-method Tr.Static   --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	27	%run --no-verify --main-method Dt.Static   --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	28	%run --no-verify --main-method Dt.Instance --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	29	%run --no-verify --main-method Co.Static   --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	30	%run --no-verify --main-method Co.Instance --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	31	%run --no-verify --main-method Nt.Static   --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	32	%run --no-verify --main-method Nt.Instance --target go "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	34	%run --no-verify --main-method Cl.Static   --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	35	%run --no-verify --main-method Cl.Instance --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	36	%run --no-verify --main-method Tr.Static   --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	37	%run --no-verify --main-method Dt.Static   --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	38	%run --no-verify --main-method Dt.Instance --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	39	%run --no-verify --main-method Co.Static   --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	40	%run --no-verify --main-method Co.Instance --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	41	%run --no-verify --main-method Nt.Static   --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	42	%run --no-verify --main-method Nt.Instance --target java "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	44	%run --no-verify --main-method Cl.Static   --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	45	%run --no-verify --main-method Cl.Instance --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	46	%run --no-verify --main-method Tr.Static   --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	47	%run --no-verify --main-method Dt.Static   --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	48	%run --no-verify --main-method Dt.Instance --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	49	%run --no-verify --main-method Co.Static   --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	50	%run --no-verify --main-method Co.Instance --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	51	%run --no-verify --main-method Nt.Static   --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	52	%run --no-verify --main-method Nt.Instance --target py "%s" >> "%t"	the same command line as run/comp/MainMethod.dfy#2
+comp/MainMethod.dfy	54	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/Print.dfy	4	%run --no-verify --target js "%s" >> "%t"	the same command line as run/comp/Print.dfy#3
+comp/Print.dfy	5	%run --no-verify --target go "%s" >> "%t"	the same command line as run/comp/Print.dfy#3
+comp/Print.dfy	6	%run --no-verify --target java "%s" >> "%t"	the same command line as run/comp/Print.dfy#3
+comp/Print.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/SequenceConcatOptimization.dfy	3	%baredafny test --no-verify --target=java %args "%s" >> "%t"	the same command line as run/comp/SequenceConcatOptimization.dfy#2
+comp/SequenceConcatOptimization.dfy	4	%baredafny test --no-verify --target=go %args   "%s" >> "%t"	the same command line as run/comp/SequenceConcatOptimization.dfy#2
+comp/SequenceConcatOptimization.dfy	5	%baredafny test --no-verify --target=py %args   "%s" >> "%t"	the same command line as run/comp/SequenceConcatOptimization.dfy#2
+comp/compile1quiet/CompileRunQuietly.dfy	2	dotnet %S/CompileRunQuietly.dll >> "%t"	not `verify` or `resolve`: dotnet
+comp/compile1quiet/CompileRunQuietly.dfy	4	%build --target js "%s" >> "%t"	the same command line as run/comp/compile1quiet/CompileRunQuietly.dfy#1
+comp/compile1quiet/CompileRunQuietly.dfy	5	node %S/CompileRunQuietly.js >> "%t"	not `verify` or `resolve`: node
+comp/compile1quiet/CompileRunQuietly.dfy	7	%build --target go "%s" >> "%t"	the same command line as run/comp/compile1quiet/CompileRunQuietly.dfy#1
+comp/compile1quiet/CompileRunQuietly.dfy	8	%S/CompileRunQuietly >> "%t"	not `verify` or `resolve`: %S/CompileRunQuietly
+comp/compile1quiet/CompileRunQuietly.dfy	10	%build --target java "%s" >> "%t"	the same command line as run/comp/compile1quiet/CompileRunQuietly.dfy#1
+comp/compile1quiet/CompileRunQuietly.dfy	11	java -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/CompileRunQuietly.jar CompileRunQuietly >> "%t"	not `verify` or `resolve`: java
+comp/compile1quiet/CompileRunQuietly.dfy	14	%S/CompileRunQuietly.exe >> "%t"	not `verify` or `resolve`: %S/CompileRunQuietly.exe
+comp/compile1quiet/CompileRunQuietly.dfy	16	%build --target py "%s" >> "%t"	the same command line as run/comp/compile1quiet/CompileRunQuietly.dfy#1
+comp/compile1quiet/CompileRunQuietly.dfy	17	python3 %S/CompileRunQuietly-py >> "%t"	not `verify` or `resolve`: python3
+comp/compile1quiet/CompileRunQuietly.dfy	19	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/compile1verbose/CompileAndThenRun.dfy	2	dotnet %S/CompileAndThenRun.dll >> "%t"	not `verify` or `resolve`: dotnet
+comp/compile1verbose/CompileAndThenRun.dfy	4	%build --verbose --target js "%s" >> "%t"	the same command line as run/comp/compile1verbose/CompileAndThenRun.dfy#1
+comp/compile1verbose/CompileAndThenRun.dfy	5	node %S/CompileAndThenRun.js >> "%t"	not `verify` or `resolve`: node
+comp/compile1verbose/CompileAndThenRun.dfy	7	%build --verbose --target go "%s" >> "%t"	the same command line as run/comp/compile1verbose/CompileAndThenRun.dfy#1
+comp/compile1verbose/CompileAndThenRun.dfy	8	%S/CompileAndThenRun >> "%t"	not `verify` or `resolve`: %S/CompileAndThenRun
+comp/compile1verbose/CompileAndThenRun.dfy	10	%build --verbose --target java "%s" >> "%t"	the same command line as run/comp/compile1verbose/CompileAndThenRun.dfy#1
+comp/compile1verbose/CompileAndThenRun.dfy	11	java -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/CompileAndThenRun.jar CompileAndThenRun >> "%t"	not `verify` or `resolve`: java
+comp/compile1verbose/CompileAndThenRun.dfy	14	%S/CompileAndThenRun.exe >> "%t"	not `verify` or `resolve`: %S/CompileAndThenRun.exe
+comp/compile1verbose/CompileAndThenRun.dfy	16	%build --verbose --target py "%s" >> "%t"	the same command line as run/comp/compile1verbose/CompileAndThenRun.dfy#1
+comp/compile1verbose/CompileAndThenRun.dfy	17	python3 %S/CompileAndThenRun-py >> "%t"	not `verify` or `resolve`: python3
+comp/compile1verbose/CompileAndThenRun.dfy	19	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/compile3/JustRun.dfy	4	%run --target js --verbose "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#3
+comp/compile3/JustRun.dfy	5	%run --target go --verbose "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#3
+comp/compile3/JustRun.dfy	6	%run --target java --verbose "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#3
+comp/compile3/JustRun.dfy	8	%run --target py --verbose "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#3
+comp/compile3/JustRun.dfy	10	%run --target js "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#9
+comp/compile3/JustRun.dfy	11	%run --target go "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#9
+comp/compile3/JustRun.dfy	12	%run --target java "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#9
+comp/compile3/JustRun.dfy	13	%run --target cpp --unicode-char false "%s" >> "%t"	the same command line as run/c++/functions.dfy#1
+comp/compile3/JustRun.dfy	14	%run --target py "%s" >> "%t"	the same command line as run/comp/compile3/JustRun.dfy#9
+comp/compile3/JustRun.dfy	15	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/manualcompile/ManualCompile.dfy	4	dotnet build %S/ManualCompile.csproj	not `verify` or `resolve`: dotnet
+comp/manualcompile/ManualCompile.dfy	5	dotnet %S/bin/Debug/net8.0/ManualCompile.dll >> "%t"	not `verify` or `resolve`: dotnet
+comp/manualcompile/ManualCompile.dfy	7	%translate js %trargs --verbose --include-runtime "%s" >> "%t"	the same command line as run/comp/manualcompile/ManualCompile.dfy#3
+comp/manualcompile/ManualCompile.dfy	8	node %S/ManualCompile.js >> "%t"	not `verify` or `resolve`: node
+comp/manualcompile/ManualCompile.dfy	10	%translate go %trargs --verbose --include-runtime "%s" >> "%t"	the same command line as run/comp/manualcompile/ManualCompile.dfy#3
+comp/manualcompile/ManualCompile.dfy	11	env GO111MODULE=auto GOPATH=%S/ManualCompile-go go run %S/ManualCompile-go/src/ManualCompile.go >> "%t"	not `verify` or `resolve`: env
+comp/manualcompile/ManualCompile.dfy	13	%translate java %trargs --verbose --include-runtime "%s" >> "%t"	the same command line as run/comp/manualcompile/ManualCompile.dfy#3
+comp/manualcompile/ManualCompile.dfy	14	javac %S/ManualCompile-java/ManualCompile.java %S/ManualCompile-java/**/*.java	not `verify` or `resolve`: javac
+comp/manualcompile/ManualCompile.dfy	15	java -cp %S/ManualCompile-java ManualCompile >> "%t"	not `verify` or `resolve`: java
+comp/manualcompile/ManualCompile.dfy	18	g++ -g -Wall -Wextra -Wpedantic -Wno-unused-variable -std=c++17 -I %binaryDir -o %S/ManualCompile.exe %S/ManualCompile.cpp	not `verify` or `resolve`: g++
+comp/manualcompile/ManualCompile.dfy	19	%S/ManualCompile.exe >> "%t"	not `verify` or `resolve`: %S/ManualCompile.exe
+comp/manualcompile/ManualCompile.dfy	21	%translate py %trargs --verbose "%s" --include-runtime >> "%t"	the same command line as run/comp/manualcompile/ManualCompile.dfy#3
+comp/manualcompile/ManualCompile.dfy	22	python3 %S/ManualCompile-py >> "%t"	not `verify` or `resolve`: python3
+comp/manualcompile/ManualCompile.dfy	24	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/moduleDatatypeNameCollision/moduleDatatypeNameCollision.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/outerModules/source.dfy	1	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+comp/outerModules/translateCsharp.dfy	2	%OutputCheck --file-to-check %S/output/translated.cs "%s"	not `verify` or `resolve`: %OutputCheck
+comp/outerModules/translateGo.dfy	2	%OutputCheck --file-to-check %S/output/-go/src/.go "%s"	not `verify` or `resolve`: %OutputCheck
+comp/outerModules/translateJava.dfy	2	%OutputCheck --file-to-check %S/output/myjava-java/myjava.java "%s"	not `verify` or `resolve`: %OutputCheck
+comp/outerModules/translateJs.dfy	2	%OutputCheck --file-to-check %S/output/js.js "%s"	not `verify` or `resolve`: %OutputCheck
+comp/outerModules/translatePy.dfy	2	%OutputCheck --file-to-check %S/output/-py/my_happy.py "%s"	not `verify` or `resolve`: %OutputCheck
+comp/replaceables/complex/user.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/replaceables/externErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/replaceables/replaceableExecutionErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/replaceables/replaceableResolve1Errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/replaceables/replaceableResolveErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/replaceables/resolveManyReplacement.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/arc/tokiouser.dfy	3	"%S/tokiouser-rust/cargo" run >> "%t"	not `verify` or `resolve`: %S/tokiouser-rust/cargo
+comp/rust/arc/tokiouser.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/array2d.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/arrays.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/autoinit.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/avoid_soundness_mut.dfy	2	"%S/avoid_soundness_mut-rust/cargo" run --release > "%t"	not `verify` or `resolve`: %S/avoid_soundness_mut-rust/cargo
+comp/rust/avoid_soundness_mut.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/avoid_soundness_mut.dfy	5	"%S/avoid_soundness_mut-rust/cargo" run --release > "%t"	not `verify` or `resolve`: %S/avoid_soundness_mut-rust/cargo
+comp/rust/avoid_soundness_mut.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/borrowing.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/bymethod.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/cargoreleasefailure.dfy	5	"%S/cargoreleasefailure-rust/cargo" run --release	not `verify` or `resolve`: %S/cargoreleasefailure-rust/cargo
+comp/rust/cargotest.dfy	3	%exits-with 101 "%S/cargotest-rust/cargo" test >> "%t"	not `verify` or `resolve`: %S/cargotest-rust/cargo
+comp/rust/cargotest.dfy	4	%OutputCheck --file-to-check "%t" "%S/cargotest1.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/cargotest.dfy	5	%OutputCheck --file-to-check "%t" "%S/cargotest2.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/cargotest.dfy	6	%OutputCheck --file-to-check "%t" "%S/cargotest3.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/cargotest.dfy	7	%OutputCheck --file-to-check "%S/cargotest-rust/src/cargotest.rs" "%S/cargotestoutput.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/classes-relax.dfy	3	%diff "%s.wrong.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/classes-relax.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/classes.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/classes.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/constants.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/continue.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/continue.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/conversions.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/conversions.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/datatypes-impl.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/datatypes-scoping.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/datatypes.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/datatypes.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/docstring.dfy	3	%OutputCheck --file-to-check "%S/docstring-rust/src/docstring.rs" "%S/docstring.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/docstring.dfy	4	"%S/docstring-rust/cargo" test --doc	not `verify` or `resolve`: %S/docstring-rust/cargo
+comp/rust/elephant.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/externalclasses-errors.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/externalclasses.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/lambda.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/loops.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/mapsubsets.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/methods.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/moduleordering.dfy	3	%OutputCheck --file-to-check "%S/moduleordering-rust/src/moduleordering.rs" "%s"	not `verify` or `resolve`: %OutputCheck
+comp/rust/nestedmodules.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/nestedmodules.dfy	7	%OutputCheck --file-to-check "%S/nestedmodules-rust/src/nestedmodules.rs" "%S/nestedmodules.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/newtype-set-comp.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/nomaybeplacebos.dfy	3	%OutputCheck --file-to-check "%S/nomaybeplacebos-rust/src/nomaybeplacebos.rs" "%S/nomaybeplacebos.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/operators.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/reserved-names.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/shadowing.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/01-hash.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/02-binary.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/03-methodnamed.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/04-mismatched.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/05-coerce.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/06-type-bounds.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/07-instantiated-methods.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/08-not-all-trait-items-implemented.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/small/10-type-parameter-equality.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/strings.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/strings.dfy	4	%OutputCheck --file-to-check "%S/strings-rust/src/strings.rs" "%S/strings-unicode.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/strings.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/strings.dfy	7	%OutputCheck --file-to-check "%S/strings-rust/src/strings.rs" "%S/strings-utf16.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/subsetconstraints.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/subsetconstraints.dfy	4	%OutputCheck --file-to-check "%S/subsetconstraints-rust/src/subsetconstraints.rs" "%S/subsetconstraints.check"	not `verify` or `resolve`: %OutputCheck
+comp/rust/tests.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/tests.dfy	4	%baredafny build --compile-suffix --target=rs --enforce-determinism "%s" > "%t"	the same command line as run/comp/rust/tests.dfy#2
+comp/rust/tests.dfy	5	"%S/tests-rust/cargo" run -- Hello > "%t"	not `verify` or `resolve`: %S/tests-rust/cargo
+comp/rust/tests.dfy	6	%diff "%s.main.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/traits-datatypes.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/traits.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/translate-additional/more_dafny.dfy	2	%exits-with -any %rm -f "%S/project_depending_on_dafny/src/additional_module.rs"	not `verify` or `resolve`: %rm
+comp/rust/translate-additional/more_dafny.dfy	3	%exits-with -any %rm -f "%S/project_depending_on_dafny/src/more_dafny_extern.rs"	not `verify` or `resolve`: %rm
+comp/rust/translate-additional/more_dafny.dfy	4	%mv "%S/more_dafny-rust/src/more_dafny.rs" "%S/project_depending_on_dafny/src/additional_module.rs"	not `verify` or `resolve`: %mv
+comp/rust/translate-additional/more_dafny.dfy	5	%mv "%S/more_dafny-rust/src/more_dafny_extern.rs" "%S/project_depending_on_dafny/src/more_dafny_extern.rs"	not `verify` or `resolve`: %mv
+comp/rust/translate-additional/more_dafny.dfy	6	"%S/project_depending_on_dafny/cargo" run > "%t"	not `verify` or `resolve`: %S/project_depending_on_dafny/cargo
+comp/rust/translate-additional/more_dafny.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/type-test.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/rust/type-test.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/separate-compilation/standard-libaries/user.dfy	7	%build "%S/Inputs/library.dfy" --standard-libraries=true --output %S/Outputs >> %t	the same command line as run/comp/separate-compilation/standard-libaries/user.dfy#2
+comp/separate-compilation/standard-libaries/user.dfy	9	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/separate-compilation/translation-records/DuplicateModules.dfy	5	%baredafny translate cs %args %S/Inputs/Foo.dfy --translation-record %S/Inputs/Bar-cs.dtr &>> %t	the same command line as run/comp/separate-compilation/translation-records/DuplicateModules.dfy#1
+comp/separate-compilation/translation-records/DuplicateModules.dfy	8	%exits-with 3 %baredafny translate cs %args %S/Inputs/Foo.dfy --translation-record %S/Inputs/Foo-cs.dtr &>> %t	the same command line as run/comp/separate-compilation/translation-records/DuplicateModules.dfy#1
+comp/separate-compilation/translation-records/DuplicateModules.dfy	11	%exits-with 3 %baredafny translate cs %args %S/Inputs/Foo.dfy --translation-record %S/Inputs/Bar-cs.dtr --translation-record %S/Inputs/Bar-cs.dtr &>> %t	the same command line as run/comp/separate-compilation/translation-records/DuplicateModules.dfy#1
+comp/separate-compilation/translation-records/DuplicateModules.dfy	13	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/separate-compilation/translation-records/InvalidFormat.dfy	2	%exits-with 3 %baredafny translate cs %args %s --translation-record %S/WrongDafnyVersion.dtr &>> %t	the same command line as run/comp/separate-compilation/translation-records/InvalidFormat.dfy#1
+comp/separate-compilation/translation-records/InvalidFormat.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy	9	javac -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Inputs/producer/timesTwo-java %S/Inputs/producer/timesTwo-java/**/*.java	not `verify` or `resolve`: javac
+comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy	12	javac -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Inputs/producer/timesTwo-java%{pathsep}%S/fromDafny42/usesTimesTwo-java %S/fromDafny42/usesTimesTwo-java/**/*.java	not `verify` or `resolve`: javac
+comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy	14	java -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Inputs/producer/timesTwo-java%{pathsep}%S/fromDafny42/usesTimesTwo-java usesTimesTwo > "%t"	not `verify` or `resolve`: java
+comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy	20	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+comp/separate-compilation/usesTimesTwo.dfy	6	dotnet build %S/Inputs/producer	not `verify` or `resolve`: dotnet
+comp/separate-compilation/usesTimesTwo.dfy	10	dotnet run --project %S/consumer > "%t"	not `verify` or `resolve`: dotnet
+comp/separate-compilation/usesTimesTwo.dfy	14	%baredafny translate java --output=%S/Inputs/producer/timesTwo %S/Inputs/producer/timesTwo.dfy --outer-module testproducer.dafnyinternal --translation-record-output %S/timesTwo-customName.dtr	the same command line as run/comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy#8
+comp/separate-compilation/usesTimesTwo.dfy	15	javac -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Inputs/producer/timesTwo-java %S/Inputs/producer/timesTwo-java/**/*.java	not `verify` or `resolve`: javac
+comp/separate-compilation/usesTimesTwo.dfy	18	javac -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Inputs/producer/timesTwo-java%{pathsep}%S/consumer/usesTimesTwo-java %S/consumer/usesTimesTwo-java/**/*.java	not `verify` or `resolve`: javac
+comp/separate-compilation/usesTimesTwo.dfy	20	java -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Inputs/producer/timesTwo-java%{pathsep}%S/consumer/usesTimesTwo-java usesTimesTwo >> "%t"	not `verify` or `resolve`: java
+comp/separate-compilation/usesTimesTwo.dfy	25	%baredafny translate py --output=%S/Inputs/producer/timesTwo %S/Inputs/producer/timesTwo.dfy --include-runtime	the same command line as run/comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy#8
+comp/separate-compilation/usesTimesTwo.dfy	27	%baredafny translate py --output=%S/consumer/usesTimesTwo --allow-warnings --library=%S/Inputs/producer/timesTwo.dfy %s	the same command line as run/comp/separate-compilation/usesTimesTwo.dfy#17
+comp/separate-compilation/usesTimesTwo.dfy	30	env PYTHONPATH=%S/Inputs/producer/timesTwo-py python3 %S/consumer/usesTimesTwo-py >> "%t"	not `verify` or `resolve`: env
+comp/separate-compilation/usesTimesTwo.dfy	36	%baredafny translate go --output=%S/Inputs/producer/timesTwo %S/Inputs/producer/timesTwo.dfy --include-runtime	the same command line as run/comp/separate-compilation/usesTimesTwo-oldDafnyCompatability.dfy#8
+comp/separate-compilation/usesTimesTwo.dfy	38	%baredafny translate go --output=%S/consumer/usesTimesTwo --allow-warnings --library=%S/Inputs/producer/timesTwo.dfy %s	the same command line as run/comp/separate-compilation/usesTimesTwo.dfy#17
+comp/separate-compilation/usesTimesTwo.dfy	40	env GO111MODULE=auto GOPATH=%S/Inputs/producer/timesTwo-go%{pathsep}%S/consumer/usesTimesTwo-go go run %S/consumer/usesTimesTwo-go/src/usesTimesTwo.go >> "%t"	not `verify` or `resolve`: env
+comp/separate-compilation/usesTimesTwo.dfy	46	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+concurrency/11-MutexGuard2.legacy.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+concurrency/12-MutexLifetime-long.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+concurrency/12-MutexLifetime-short.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+contract-wrappers/AllExterns.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+contract-wrappers/AllExterns.dfy	3	%OutputCheck --file-to-check "%S/AllExterns.cs" "%s"	not `verify` or `resolve`: %OutputCheck
+contract-wrappers/RefineContract.dfy	2	%exits-with 3 %run "%s" --input "%S/AbstractExtern2.cs" --allow-external-contracts --test-assumptions Externs >> %t	the same command line as run/contract-wrappers/RefineContract.dfy#1
+contract-wrappers/RefineContract.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+contract-wrappers/TestedExterns.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+contract-wrappers/TestedExterns.legacy.dfy	3	%OutputCheck --file-to-check "%S/TestedExterns.legacy.cs" "%s"	not `verify` or `resolve`: %OutputCheck
+dafny0/AllLiteralsAxiom.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Array.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ArrayElementInit.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ArrayElementInitERR.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ArrayElementInitResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/AsIs-SimplifiedExpanded-Resolve.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/AsIs-Verify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Assigned.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/AssumptionVariables0.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/AssumptionVariables1.dfy	1	%verify --relax-definite-assignment --boogie=/print:%t.bprint --print="%t.print" "%s" > "%t"	--boogie writes into the directory of the tests, or reads what another line has written there
+dafny0/AssumptionVariables1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Basics.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/BigOrdinals.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/BitvectorResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/BoundedPolymorphismVerification.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ByMethodResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Calculations.dfy	2	%resolve --allow-axioms "%t.dprint.dfy" >> "%t"	reads a file that another line has written
+dafny0/Calculations.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/CoResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Compilation.legacy.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/CompilationErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Comprehensions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ComprehensionsNewSyntax.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Computations.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ConcurrentAttribute.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ConstantErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ControlStructures.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DafnyLib.dfy	1	echo Compiled elsewhere	not `verify` or `resolve`: echo
+dafny0/DafnyLibClient.dfy	10	%dafny /spillTargetCode:1 /compile:3 "%s" %binaryDir/DafnyRuntime.dll %S/Output/DafnyLib.dll >> "%t"	needs files of a built Dafny
+dafny0/DafnyLibClient.dfy	11	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DatatypeUpdate.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Datatypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DecreasesTo2.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DecreasesTo4.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Definedness.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DefiniteAssignment.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DiamondImports.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DirtyLoops.dfy	2	%resolve "%t.dprint.dfy" --allow-warnings >> "%t"	reads a file that another line has written
+dafny0/DirtyLoops.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/DisplayExpressions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/EqualityTypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/EqualityTypesModuleExports.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ErrorsInRelatedModules.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ForLoops-Resolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ForallCompilation.legacy.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ForallStmt.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ForbidNondeterminism.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ForbidNondeterminismResolve.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Fuel.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GeneralNewtypeExtends.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GeneralNewtypeMemberResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GeneralNewtypeMemberVerify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GeneralNewtypeMemberVerifyReal.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GeneralNewtypeResolution.dfy	2	%exits-with 2 %build --type-system-refresh --general-traits datatype --general-newtypes true "%s" >> "%t"	the same command line as run/dafny0/GeneralNewtypeResolution.dfy#1
+dafny0/GeneralNewtypeResolution.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GeneralNewtypeVerify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GhostAllocations-Resolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GhostAutoInit.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GhostDatatypeConstructors-Resolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GhostDatatypeConstructors-Verification.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GhostGuards.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/GhostPrint.dfy	2	%resolve "%t.dprint.dfy" > "%t"	reads a file that another line has written
+dafny0/GhostPrint.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ImplicitTypeParamPrint.dfy	3	%resolve --print-mode Serialization --rprint "%t1.dfy" "%t.dfy"	reads a file that another line has written
+dafny0/ImplicitTypeParamPrint.dfy	4	%run --print-mode Serialization --rprint "%t2.dfy" "%t1.dfy" > "%t"	reads a file that another line has written
+dafny0/ImplicitTypeParamPrint.dfy	5	%diff "%t1.dfy" "%t2.dfy"	not `verify` or `resolve`: %diff
+dafny0/ImplicitTypeParamPrint.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/InSetComprehension.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Include.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Includee.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Input/IncludesTuples.dfy	1	echo Input for Stdin.dfy	not `verify` or `resolve`: echo
+dafny0/Inverses.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/IteratorResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Iterators.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/JavaUseRuntimeLib.dfy	2	java -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/Output/DafnyConsole.jar DafnyConsole >> "%t"	not `verify` or `resolve`: java
+dafny0/JavaUseRuntimeLib.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/LabeledAsserts.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/LabeledAssertsResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/LetExpr.dfy	2	%resolve --allow-warnings --allow-axioms --allow-deprecation "%t.print.dfy" >> "%t"	reads a file that another line has written
+dafny0/LetExpr.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/LhsDuplicates.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/LiberalEquality.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/MapMergeSubtraction.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Maps.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Matrix-OOB.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/MiscTypeInferenceTests.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ModuleExport.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ModuleInsertion.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Modules0.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Modules1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/MultiDimArray.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/MultiSets.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/NatTypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/NativeTypeResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/NestedMatch.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Newtypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/NewtypesResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/NoTypeArgs.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/NonZeroInitialization.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OlderVerification.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OnDemandResolutionCycle.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OnDemandResolutionOrdering.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OpaqueConstants.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OpaqueFunctions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OpaqueTypeWithMembers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/OpaqueTypeWithMembersE.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/PrecedenceLinter.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/PrettyPrinting.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/PrettyPrinting.dfy	4	%diff "%s.expect" "%t.refresh"	not `verify` or `resolve`: %diff
+dafny0/PrintEffects.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/PrintEffectsResolution.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/QuantificationNewSyntaxResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ReadsOnMethods-EnabledResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ReadsOnMethods-Resolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ReadsOnMethods.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ReadsOnMethods_Printing.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/RealCompare.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/RealTypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Refinement.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ResultInTypeNewtype.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ResultInTypeSubsetType.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ReturnErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ReturnTests.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/RlimitMultiplier.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/RuntimeTypeTests1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/RuntimeTypeTests2.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ScientificNotationErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/SharedDestructors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/SharedDestructorsResolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/ShowSnippets.dfy	7	%sed 's/^.*[\/\\]//' "%t".raw > "%t"	not `verify` or `resolve`: %sed
+dafny0/ShowSnippets.dfy	8	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Simple.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Simple.dfy	4	%diff "%s.expect" "%t.refresh"	not `verify` or `resolve`: %diff
+dafny0/Skeletons.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/SmallTests.dfy	2	%resolve --allow-axioms --allow-warnings "%t.dprint.dfy" >> "%t"	reads a file that another line has written
+dafny0/SmallTests.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/SplitExpr.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Stdin.dfy	1	%exits-with 0 %stdin "module A{}" %baredafny verify --show-snippets:false --stdin > "%t"	reads from the standard input
+dafny0/Stdin.dfy	2	%exits-with 4 %stdin "method a() { assert false; }" %baredafny verify --show-snippets:false --stdin >> "%t"	reads from the standard input
+dafny0/Stdin.dfy	3	%exits-with 0 %stdin "" %baredafny verify --allow-warnings --show-snippets:false --stdin >> "%t"	reads from the standard input
+dafny0/Stdin.dfy	9	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/SubsetTypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/SubsetTypesERR.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Superposition.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Tooltips.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TranslationCases.dfy	3	%OutputCheck --file-to-check "%t" "%S/TranslationCasesTranslate.check"	not `verify` or `resolve`: %OutputCheck
+dafny0/TranslationCases.dfy	5	%baredafny run  %args --log-level verbose --no-verify "%s" > "%t"	the same command line as run/dafny0/TranslationCases.dfy#2
+dafny0/TranslationCases.dfy	6	%OutputCheck --file-to-check "%t" "%S/TranslationCasesNoTranslation.check"	not `verify` or `resolve`: %OutputCheck
+dafny0/TranslationCases.dfy	9	%OutputCheck --file-to-check "%t" "%S/TranslationCasesTranslate.check"	not `verify` or `resolve`: %OutputCheck
+dafny0/TranslationCases.dfy	12	%OutputCheck --file-to-check "%t" "%S/TranslationCasesTranslate.check"	not `verify` or `resolve`: %OutputCheck
+dafny0/TranslationCases.dfy	14	%baredafny run  %args --log-level verbose --no-verify --sprint:file.bpl "%s" > "%t"	the same command line as run/dafny0/TranslationCases.dfy#11
+dafny0/TranslationCases.dfy	15	%OutputCheck --file-to-check "%t" "%S/TranslationCasesTranslate.check"	not `verify` or `resolve`: %OutputCheck
+dafny0/TriggerInPredicate.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Twostate-Functions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/Twostate-Verification.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeAdjustments.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeConstraints.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeConstraintsRefresh.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeInferenceRefresh.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeInferenceRefreshErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeInferenceSubsetTypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeInstantiations.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeParameters.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeSynonyms.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/TypeTests.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/UserSpecifiedTypeParameters.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/formatting.dfy	1	%baredafny format --print "%s" > "%t"	another command: format
+dafny0/formatting.dfy	2	%diff "%s" "%t"	not `verify` or `resolve`: %diff
+dafny0/formatting1-2.dfy	1	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+dafny0/formatting1-3.dfy	1	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+dafny0/formatting1.dfy	1	%baredafny format --use-basename-for-filename --print --verbose=true "%s" "%S/formatting1-2.dfy" "%S/formatting1-3.dfy" > "%t"	another command: format
+dafny0/formatting1.dfy	2	%baredafny format --use-basename-for-filename --print --verbose=false "%s" "%S/formatting1-2.dfy" "%S/formatting1-3.dfy" >> "%t"	another command: format
+dafny0/formatting1.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/formatting2.dfy	1	%exits-with 1 %baredafny format --use-basename-for-filename --print "%S/unexisting.dfy" > "%t.raw"	another command: format
+dafny0/formatting2.dfy	2	%sed 's#%S##g' "%t.raw" > "%t"	not `verify` or `resolve`: %sed
+dafny0/formatting2.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/formattingStdin.dfy	1	%exits-with 1 %baredafny format --stdin 2> "%t"	another command: format
+dafny0/formattingStdin.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/formattingcheckfails.dfy	1	%exits-with 5 %baredafny format --use-basename-for-filename --check "%s" > "%t"	another command: format
+dafny0/formattingcheckfails.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/formattingchecksucceeds.dfy	1	%baredafny format --check "%s" > "%t"	another command: format
+dafny0/formattingchecksucceeds.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/formattinginclude.dfy	1	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+dafny0/incompatibleAttributes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots0.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots1.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots2.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots3.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots4.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots5.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots6.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots7.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots8.run.legacy.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny0/snapshots/Snapshots9.run.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny1/Induction.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny1/InductionOptions.legacy.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny1/ListCopy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny1/Rippling.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny1/Substitution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny2/COST-verif-comp-2011-4-FloydCycleDetect.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny2/Z-BirthdayBook.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny3/Filter.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny3/InfiniteTrees.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny3/WideTrees.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/ACL2-extractor.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug100.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug117.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug120.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug124.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug125more.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug128.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug133.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug142.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug144.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug145.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug146.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug162.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug166.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug168.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug170.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug62.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug72.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug73.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Bug88.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/GHC-MergeSort.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Juggernaut.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Lucas-down.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Lucas-up.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/NipkowKlein-chapter3.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/NipkowKlein-chapter7.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/OpaqueBug.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Regression0.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Regression11.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Regression12.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Regression15.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/Regression20.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue129.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue143.transcript	1	%server "%s" > "%t"	not `verify` or `resolve`: %server
+dafny4/git-issue143.transcript	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue147.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue149.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue158.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue167.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue182.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue20.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue228.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue23.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue250.dfy	11	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue281.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue29.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue3.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue42.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue59.legacy.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue63.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue67.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue70.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue75.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue90.dfy	1	%testDafnyForEachResolver --expect-exit-code 2 "%s"	the same command line as run/dafny0/NestedPatterns.dfy#1.refresh
+dafny4/git-issue98.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/git-issue99.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/parse-errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafny4/parse-errors2.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafnydoc/doc0/Doc.dfy	1	%baredafny doc "%S"/doc.toml	another command: doc
+dafnydoc/doc0/Doc.dfy	2	%diff "%S"/documentation/index.html "%S"/docs-expected/index.html	not `verify` or `resolve`: %diff
+dafnydoc/doc0/Doc.dfy	3	%diff "%S"/documentation/__95.html "%S"/docs-expected/__95.html	not `verify` or `resolve`: %diff
+dafnydoc/doc0/Doc.dfy	4	%diff "%S"/documentation/styles.css "%S"/docs-expected/styles.css	not `verify` or `resolve`: %diff
+dafnydoc/doc1/TestDafnyDoc.dfy	1	%baredafny doc --use-basename-for-filename "%s" > "%t"	another command: doc
+dafnydoc/doc1/TestDafnyDoc.dfy	2	%diff "%S"/docs-expected/index.html ./docs/index.html	not `verify` or `resolve`: %diff
+dafnydoc/doc1/TestDafnyDoc.dfy	3	%diff "%S"/docs-expected/TestModule_214638566.html ./docs/TestModule_214638566.html	not `verify` or `resolve`: %diff
+dafnydoc/doc2/Test.dfy	1	rm -rf "%S/docs2"	not `verify` or `resolve`: rm
+dafnydoc/doc2/Test.dfy	2	%baredafny doc --use-basename-for-filename --program-name=TestProgram --output:"%S/docs2" "%s" > "%t"	another command: doc
+dafnydoc/doc2/Test.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+dafnydoc/doc2/Test.dfy	4	%diff "%S/docs2/index.html" "%S/docs-expected/index.html"	not `verify` or `resolve`: %diff
+dafnydoc/doc2/Test.dfy	5	%diff "%S/docs2/__95.html" "%S/docs-expected/__95.html"	not `verify` or `resolve`: %diff
+dafnydoc/doc2/Test.dfy	6	%diff "%S/docs2/Test_13716.html" "%S/docs-expected/Test_13716.html"	not `verify` or `resolve`: %diff
+dafnydoc/doc4/Test.dfy	1	%baredafny doc --use-basename-for-filename --verbose "%s" > "%t"	another command: doc
+dafnydoc/doc4/Test.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/Test1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/Test2.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/Test3.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/Test4.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/Test5.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/allowWarningsDoo.dfy	2	! %stdin "method Bar() { }" %resolve --stdin %S/Output/allowWarnings.doo &>> %t	reads from the standard input
+doofiles/allowWarningsDoo.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/semanticOptions.dfy	3	%resolve %t3.doo --function-syntax:3 &>> %t	reads a file that another line has written
+doofiles/semanticOptions.dfy	4	%resolve %t4.doo --function-syntax:3 &>> %t	reads a file that another line has written
+doofiles/semanticOptions.dfy	5	%resolve %t3.doo --function-syntax:4 &>> %t	reads a file that another line has written
+doofiles/semanticOptions.dfy	6	%resolve %t4.doo --function-syntax:4 &>> %t	reads a file that another line has written
+doofiles/semanticOptions.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/standardLibraryOptionMismatch.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/useGeneratesUnderscoreVariables.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+doofiles/useReadsOnMethodsLibrary.dfy	2	%resolve %s --library "%S/Output/readsOnMethodsLibrary.doo" >> "%t"	--library writes into the directory of the tests, or reads what another line has written there
+doofiles/useReadsOnMethodsLibrary.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/Simple_compiler/Compiler.dfy	1	cp %S/Simple.g4 %S/csharp/Simple.g4	not `verify` or `resolve`: cp
+examples/Simple_compiler/Compiler.dfy	3	dotnet run --project %S/csharp/SimpleCompiler.csproj -- %S/example_input.calc > "%t"	not `verify` or `resolve`: dotnet
+examples/Simple_compiler/Compiler.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/AST.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/EliminateMulZero.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/Equiv.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/Induction.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/Interp.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/Pure.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/PureNoInductionPrinciple.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/Utils.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/induction-principle-code/VarUnchanged.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/parser_combinators.dfy	321	%run --no-verify "%s" "((()))" "((()))no" "((())" >> "%t"	the same command line as run/examples/parser_combinators.dfy#320
+examples/parser_combinators.dfy	322	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+examples/parser_combinators_error.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exceptions/TestAttributeErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+expectations/Expect.dfy	2	! %baredafny run %args --target=go "%s" >> "%t"	the same command line as run/expectations/Expect.dfy#1
+expectations/Expect.dfy	3	! %baredafny run %args --target=java "%s" >> "%t"	the same command line as run/expectations/Expect.dfy#1
+expectations/Expect.dfy	4	! %baredafny run %args --target=js "%s" >> "%t"	the same command line as run/expectations/Expect.dfy#1
+expectations/Expect.dfy	5	! %baredafny run %args --target=py "%s" >> "%t"	the same command line as run/expectations/Expect.dfy#1
+expectations/Expect.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+expectations/ExpectAndExceptions.dfy	2	! %run --target go "%s" >> "%t"	the same command line as run/expectations/ExpectAndExceptions.dfy#1
+expectations/ExpectAndExceptions.dfy	3	! %run --target java "%s" >> "%t"	the same command line as run/expectations/ExpectAndExceptions.dfy#1
+expectations/ExpectAndExceptions.dfy	4	! %run --target js "%s" >> "%t"	the same command line as run/expectations/ExpectAndExceptions.dfy#1
+expectations/ExpectAndExceptions.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+expectations/ExpectWithMessage.dfy	2	! %run --target go "%s" >> "%t"	the same command line as run/expectations/ExpectWithMessage.dfy#1
+expectations/ExpectWithMessage.dfy	3	! %run --target java "%s" >> "%t"	the same command line as run/expectations/ExpectWithMessage.dfy#1
+expectations/ExpectWithMessage.dfy	4	! %run --target js "%s" >> "%t"	the same command line as run/expectations/ExpectWithMessage.dfy#1
+expectations/ExpectWithMessage.dfy	5	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+expectations/ExpectWithNonStringMessage.dfy	2	! %run --no-verify --target cs "%s" >> "%t"	the same command line as run/expectations/ExpectWithNonStringMessage.dfy#1
+expectations/ExpectWithNonStringMessage.dfy	3	! %run --no-verify --target go "%s" >> "%t"	the same command line as run/expectations/ExpectWithNonStringMessage.dfy#1
+expectations/ExpectWithNonStringMessage.dfy	4	! %run --no-verify --target java "%s" >> "%t"	the same command line as run/expectations/ExpectWithNonStringMessage.dfy#1
+expectations/ExpectWithNonStringMessage.dfy	5	! %run --no-verify --target js "%s" >> "%t"	the same command line as run/expectations/ExpectWithNonStringMessage.dfy#1
+expectations/ExpectWithNonStringMessage.dfy	6	! %run --no-verify --target py "%s" >> "%t"	the same command line as run/expectations/ExpectWithNonStringMessage.dfy#1
+expectations/ExpectWithNonStringMessage.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/AggregateImport.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/DatatypeExport.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/DefaultExport.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/ExportImport.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/ExportRefinement.dfy	3	%build --print-mode Serialization --print:"%t2.dfy" "%t1.dfy" &> "%t"	reads a file that another line has written
+exports/ExportRefinement.dfy	4	%run --print-mode Serialization --print:"%t3.dfy" "%t2.dfy" &>> "%t"	reads a file that another line has written
+exports/ExportRefinement.dfy	5	%diff "%t2.dfy" "%t3.dfy"	not `verify` or `resolve`: %diff
+exports/ExportRefinement.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/ExportResolve.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/ExportVerify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/OpaqueTypes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/SubModuleDefaultExport.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+exports/xrefine1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/BoundedInts.dfy	1	%diff "%s" "%s"	not `verify` or `resolve`: %diff
+git-issues/PR4715Test.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-032-errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1005.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1016.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1016a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1074.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1094.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1109.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1111.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1129.dfy	3	%exits-with 3 %run --no-verify --target cs "%s" > "%t".abyss	the same command line as run/git-issues/git-issue-1129.dfy#2
+git-issues/git-issue-1129.dfy	4	%exits-with 3 %run --no-verify --target java "%s" > "%t".abyss	the same command line as run/git-issues/git-issue-1129.dfy#2
+git-issues/git-issue-1129.dfy	5	%run --no-verify --target js "%s" > "%t".abyss	the same command line as run/git-issues/git-issue-1129.dfy#2
+git-issues/git-issue-1129.dfy	6	%exits-with 3 %run --no-verify --target go "%s" > "%t".abyss	the same command line as run/git-issues/git-issue-1129.dfy#2
+git-issues/git-issue-1129.dfy	7	%exits-with 3 %run --no-verify --target cpp "%s" > "%t".abyss	the same command line as run/git-issues/git-issue-1129.dfy#2
+git-issues/git-issue-1129.dfy	8	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1151-more.dfy	3	%exits-with 3 %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-1151-more.dfy#2
+git-issues/git-issue-1151-more.dfy	4	%exits-with 3 %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-1151-more.dfy#2
+git-issues/git-issue-1151-more.dfy	5	%exits-with 3 %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-1151-more.dfy#2
+git-issues/git-issue-1151-more.dfy	6	%exits-with 3 %run --no-verify --unicode-char false --target cpp "%s" >> "%t"	the same command line as run/c++/functions.dfy#1
+git-issues/git-issue-1151-more.dfy	7	%exits-with 3 %run --no-verify --target py "%s" >> "%t"	the same command line as run/git-issues/git-issue-1151-more.dfy#2
+git-issues/git-issue-1151-more.dfy	8	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1151.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1172.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1180a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1180b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1199.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1207.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1212.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1229.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1248.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1256.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1309.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1373.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1377.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1419.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1564-3.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1564-3to4.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1564-4.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1564-eag.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1564.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1604c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1618.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1619.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1637.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1665.dfy	3	%diff "%s.expect" "%t".raw.dfy	not `verify` or `resolve`: %diff
+git-issues/git-issue-1665.dfy	9	%verify  --relax-definite-assignment "%t".raw.dfy > "%t".2	reads a file that another line has written
+git-issues/git-issue-1665.dfy	12	%diff "%t".1 "%t".2	not `verify` or `resolve`: %diff
+git-issues/git-issue-1676.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1700.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1731.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1761.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1762.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-179.dfy	4	%run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-179.dfy#3
+git-issues/git-issue-179.dfy	5	%run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-179.dfy#3
+git-issues/git-issue-179.dfy	6	%run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-179.dfy#3
+git-issues/git-issue-179.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-181.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1838.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1887.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1957.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1958.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1963c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1966.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1992.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-1996.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-19a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-19c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2026.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2068.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2071.dfy	2	javac -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/git-issue-2071-java %S/git-issue-2071-java/git_issue_2071.java %S/git-issue-2071-java/*/*.java >> "%t"	not `verify` or `resolve`: javac
+git-issues/git-issue-2071.dfy	3	java -ea -cp %binaryDir/DafnyRuntime.jar%{pathsep}%S/git-issue-2071-java git_issue_2071 >> "%t"	not `verify` or `resolve`: java
+git-issues/git-issue-2071.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2074.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2106.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2111.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2134.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2139.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2197.dfy	2	%sed 's/^.*[\/\\]//' "%t".raw > "%t"	not `verify` or `resolve`: %sed
+git-issues/git-issue-2197.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2200.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2211.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2211a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2266.dfy	2	%boogie "%t.bpl" > "%t"	not `verify` or `resolve`: %boogie
+git-issues/git-issue-2266.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-227.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2429.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2477.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2496.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2507.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2550.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2597-resolution.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2605.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2640.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2690.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2693.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2719.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2726.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2748.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-276.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-276a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-276b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-276c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-276r.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-276v.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-277.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2813.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+git-issues/git-issue-2827a/A.dfy	2	java -jar "%S/A.jar" >>  "%t"	not `verify` or `resolve`: java
+git-issues/git-issue-2827a/A.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2827b/B.dfy	2	java -cp "%S"/B.jar org.D >> "%t"	not `verify` or `resolve`: java
+git-issues/git-issue-2827b/B.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2827c/A.dfy	2	java -jar "%S/Q.jar" >>  "%t"	not `verify` or `resolve`: java
+git-issues/git-issue-2827c/A.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2827d/A.dfy	2	java -jar "%S/zzz/Q.jar" >>  "%t"	not `verify` or `resolve`: java
+git-issues/git-issue-2827d/A.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2828.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2829.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2829b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2830.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-283a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-283e.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-283g.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2843.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2852.dfy	3	%run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-2852.dfy#2
+git-issues/git-issue-2852.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2885.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-289.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-289b.dfy	1	echo ""	not `verify` or `resolve`: echo
+git-issues/git-issue-2956a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2959.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2959a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-2959b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3059.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3095.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3125.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3187.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3187a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3187b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3187c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3187d.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3221.dfy	2	%baredafny test --methods-to-test='q' "%s" >> "%t"	the same command line as run/git-issues/git-issue-3221.dfy#1
+git-issues/git-issue-3221.dfy	3	%baredafny test --methods-to-test='m' "%s" >> "%t"	the same command line as run/git-issues/git-issue-3221.dfy#1
+git-issues/git-issue-3221.dfy	4	%baredafny test --methods-to-test='M.*' "%s" >> "%t"	the same command line as run/git-issues/git-issue-3221.dfy#1
+git-issues/git-issue-3221.dfy	5	%baredafny test --methods-to-test='^.$' "%s" >> "%t"	the same command line as run/git-issues/git-issue-3221.dfy#1
+git-issues/git-issue-3221.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3267.dfy	10	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3273.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3288a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3288b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3288c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3294.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3304.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3304b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3358.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3366.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3370.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3377.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3382.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3411.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-343.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3451/git-issue-3451.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3451/git-issue-3451a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3461.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3461b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3472.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3475.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3482.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3496.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3497.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3513/git-issue-3513.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3549b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-356-errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3571.dfy	7	%verify --cores:2 --cores:1  "%s" >> "%t"	the same command line as run/git-issues/git-issue-3571.dfy#4
+git-issues/git-issue-3571.dfy	10	! %verify --solver-path x --solver-path y  "%s"	the same command line as run/git-issues/git-issue-3571.dfy#4
+git-issues/git-issue-3571.dfy	13	%translate cs %trargs --output x --output y  "%s" >> "%t"	the same command line as run/git-issues/git-issue-3571.dfy#4
+git-issues/git-issue-3571.dfy	14	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3572.dfy	1	%exits-with 1 %baredafny verify --solver-plugin x test.dfy 2> "%t"	loads another program into Dafny
+git-issues/git-issue-3572.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3606.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3607.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3719.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3719a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3719b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3744.dfy	3	%baredafny run "%s" >> "%t"	the same command line as run/git-issues/git-issue-3744.dfy#2
+git-issues/git-issue-3744.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3757.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3757a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3792.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3804.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3804a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3804b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3804c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3804d.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3839/git-issue-3839a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3839/git-issue-3839b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3839/git-issue-3839c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3839/git-issue-3839d.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3855.dfy	2	%sed 's/after [0-9]+ seconds/after <redacted> seconds/' %t.raw > "%t"	not `verify` or `resolve`: %sed
+git-issues/git-issue-3855.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3868a.dfy	2	%OutputCheck --file-to-check %S/git-issue-3868a-java/_System/__default.java "%s"	not `verify` or `resolve`: %OutputCheck
+git-issues/git-issue-3868b.dfy	2	%OutputCheck --file-to-check %S/git-issue-3868b-java/_System/__default.java "%s"	not `verify` or `resolve`: %OutputCheck
+git-issues/git-issue-3918.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3921.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3922.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3955.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3962.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-3995.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4000.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-401.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-401a.dfy	2	! %verify --solver-option="PROVER_PATH=Output/binz/z3" "%s" > "%t"	--solver-option writes into the directory of the tests, or reads what another line has written there
+git-issues/git-issue-401a.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-403.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4048.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4055.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4056.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4074.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4131.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4139-main.dfy	1	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+git-issues/git-issue-4139.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4162.dfy	3	%run --target cs --build M "%s" >> "%t"	the same command line as run/git-issues/git-issue-4162.dfy#2
+git-issues/git-issue-4162.dfy	4	%run --target java --build M "%s" >> "%t"	the same command line as run/git-issues/git-issue-4162.dfy#2
+git-issues/git-issue-4162.dfy	5	%run --target js --build M "%s" >> "%t"	the same command line as run/git-issues/git-issue-4162.dfy#2
+git-issues/git-issue-4162.dfy	6	%run --target go --build M "%s" >> "%t"	the same command line as run/git-issues/git-issue-4162.dfy#2
+git-issues/git-issue-4162.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4176.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4188.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4202.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4205.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4205a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4224.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4261.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4272.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4298.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4394.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-442.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-446e.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4471/git-issue-4471b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-448.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-452b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4724.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4768.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4787.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4812.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4823.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-484.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4844.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4939a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-4939b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-495.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5017c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-505.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5136.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5184/git-issue-5184.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5262.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5331.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5365.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5369.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-555.dfy	2	! %run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-555.dfy#1
+git-issues/git-issue-555.dfy	3	! %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-555.dfy#1
+git-issues/git-issue-555.dfy	4	! %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-555.dfy#1
+git-issues/git-issue-555.dfy	5	! %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-555.dfy#1
+git-issues/git-issue-555.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5570.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5586.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5637.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5644.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5719.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5726a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5726b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5730/git-issue-5730-include.dfy	1	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+git-issues/git-issue-5730/git-issue-5730.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5873.dfy	2	%boogie "%t.bpl" > "%t"	not `verify` or `resolve`: %boogie
+git-issues/git-issue-5873.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-590.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5972a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-5972c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6014.dfy	4	%OutputCheck --file-to-check "%S/git-issue-6014.cs" "%s"	not `verify` or `resolve`: %OutputCheck
+git-issues/git-issue-6038.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6043.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-611.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6164.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6210.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6212.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-623.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6317a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6317b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-6329.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-633.dfy	4	%run --no-verify --target js "%s" --input %S/git-issue-633A.dfy >> "%t"	the same command line as run/git-issues/git-issue-633.dfy#3
+git-issues/git-issue-633.dfy	5	%run --no-verify --target go "%s" --input %S/git-issue-633A.dfy >> "%t"	the same command line as run/git-issues/git-issue-633.dfy#3
+git-issues/git-issue-633.dfy	6	%run --no-verify --target java "%s" --input %S/git-issue-633A.dfy  >> "%t"	the same command line as run/git-issues/git-issue-633.dfy#3
+git-issues/git-issue-633.dfy	7	%run --no-verify --target py "%s" --input %S/git-issue-633A.dfy  >> "%t"	the same command line as run/git-issues/git-issue-633.dfy#3
+git-issues/git-issue-633.dfy	8	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-633A.dfy	1	echo ""	not `verify` or `resolve`: echo
+git-issues/git-issue-643.dfy	2	! %run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-643.dfy#1
+git-issues/git-issue-643.dfy	3	! %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-643.dfy#1
+git-issues/git-issue-643.dfy	4	! %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-643.dfy#1
+git-issues/git-issue-643.dfy	5	! %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-643.dfy#1
+git-issues/git-issue-643.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-643a.dfy	2	! %run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-643a.dfy#1
+git-issues/git-issue-643a.dfy	3	! %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-643a.dfy#1
+git-issues/git-issue-643a.dfy	4	! %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-643a.dfy#1
+git-issues/git-issue-643a.dfy	5	! %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-643a.dfy#1
+git-issues/git-issue-643a.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-645.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-663.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-666.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-668.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-686a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-697c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-697h.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-750.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-755.dfy	3	%run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-755.dfy#2
+git-issues/git-issue-755.dfy	4	%run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-755.dfy#2
+git-issues/git-issue-755.dfy	5	%run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-755.dfy#2
+git-issues/git-issue-755.dfy	6	%run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-755.dfy#2
+git-issues/git-issue-755.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-757.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-779.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-817b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-817c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-817d.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-847.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-851.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-852.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-854.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-856.dfy	2	! %run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-856.dfy#1
+git-issues/git-issue-856.dfy	3	%exits-with 3 %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-856.dfy#1
+git-issues/git-issue-856.dfy	4	! %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-856.dfy#1
+git-issues/git-issue-856.dfy	5	! %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-856.dfy#1
+git-issues/git-issue-856.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-859a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-859b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-859c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-885.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-889a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-889b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-907.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-930.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-936.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-944.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-945.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-950.dfy	2	%verify "%s" %S/git-issue-950.dfy >> "%t"	the same command line as run/git-issues/git-issue-950.dfy#1
+git-issues/git-issue-950.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-958.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-968.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-968a.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-970b.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-977.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-Main.dfy	2	%exits-with 3 %run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main.dfy#1
+git-issues/git-issue-Main.dfy	3	%exits-with 3 %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main.dfy#1
+git-issues/git-issue-Main.dfy	4	%exits-with 3 %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main.dfy#1
+git-issues/git-issue-Main.dfy	5	%exits-with 3 %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main.dfy#1
+git-issues/git-issue-Main.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-Main0.dfy	3	%run --no-verify --target cs --main-method A.B.Main "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	4	%run --no-verify --target js --main-method A.B.Main "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	5	%run --no-verify --target go --main-method A.B.Main "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	6	%run --no-verify --target js --main-method A.B.Main "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	7	%run --no-verify --target cs --main-method A.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	8	%run --no-verify --target js --main-method A.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	9	%run --no-verify --target go --main-method A.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	10	%run --no-verify --target java --main-method A.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main0.dfy#2
+git-issues/git-issue-Main0.dfy	11	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-Main2.dfy	2	%exits-with 3 %run --no-verify --target cs "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main2.dfy#1
+git-issues/git-issue-Main2.dfy	3	%exits-with 3 %run --no-verify --target js "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main2.dfy#1
+git-issues/git-issue-Main2.dfy	4	%exits-with 3 %run --no-verify --target go "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main2.dfy#1
+git-issues/git-issue-Main2.dfy	5	%exits-with 3 %run --no-verify --target java "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main2.dfy#1
+git-issues/git-issue-Main2.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue-Main4.dfy	3	%run --no-verify --target cs --main-method A.AA.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	4	%run --no-verify --target js --main-method A.AA.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	5	%run --no-verify --target go --main-method A.AA.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	6	%run --no-verify --target java --main-method A.AA.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	7	%run --no-verify --target cs --main-method B.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	8	%run --no-verify --target js --main-method B.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	9	%run --no-verify --target go --main-method B.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	10	%run --no-verify --target java --main-method B.C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	11	%run --no-verify --target cs --main-method B.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	12	%run --no-verify --target js --main-method B.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	13	%run --no-verify --target go --main-method B.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	14	%run --no-verify --target java --main-method B.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	15	%run --no-verify --target cs --main-method Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	16	%run --no-verify --target js --main-method Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	17	%run --no-verify --target go --main-method Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	18	%run --no-verify --target java --main-method Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	19	%run --no-verify --target cs --main-method C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	20	%run --no-verify --target js --main-method C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	21	%run --no-verify --target go --main-method C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	22	%run --no-verify --target java --main-method C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	23	%exits-with 3 %run --no-verify --target cs --main-method X "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	24	%exits-with 3 %run --no-verify --target js --main-method X "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	25	%exits-with 3 %run --no-verify --target go --main-method X "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-Main4.dfy	26	%exits-with 3 %run --no-verify --target java --main-method X "%s" >> "%t"	the same command line as run/git-issues/git-issue-Main4.dfy#2
+git-issues/git-issue-MainE.dfy	4	%exits-with 3 %run --no-verify --main-method B.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	5	%run --no-verify --main-method C.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	6	%exits-with 3 %run --no-verify --main-method D.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	7	%run --no-verify --main-method E.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	8	%run --no-verify --main-method G.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	9	%exits-with 3 %run --no-verify --main-method H.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	10	%run --no-verify --main-method I.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	11	%exits-with 3 %run --no-verify --main-method J.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	12	%exits-with 3 %run --no-verify --main-method K.Test "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	14	%run --no-verify --main-method=-      "%s" &>> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	15	%exits-with 3 %run --no-verify --main-method Tr.Instance "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	16	%exits-with 3 %run --no-verify --main-method Opaque.Static   "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	17	%exits-with 3 %run --no-verify --main-method Opaque.Instance "%s" >> "%t"	the same command line as run/git-issues/git-issue-MainE.dfy#3
+git-issues/git-issue-MainE.dfy	18	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/git-issue1495.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-2174.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-2563.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-2574.dfy	2	%sed 's/^.*[\/\\]//' "%t".raw > "%t"	not `verify` or `resolve`: %sed
+git-issues/github-issue-2574.dfy	3	%diff %s.expect %t	not `verify` or `resolve`: %diff
+git-issues/github-issue-2989.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-305-a.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-305-b.dfy	2	%diff "%s".expect "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-305-c.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-3484.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-3615.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-3658.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-3797.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-3860.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-4004.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-4017.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-4144.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+git-issues/github-issue-4804.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+gomodule/multimodule/DerivedModule.dfy	2	%cp -rf "%S/go.mod" "%S/test3-go/go.mod"	not `verify` or `resolve`: %cp
+gomodule/multimodule/DerivedModule.dfy	3	%cp -rf "%S/go.sum" "%S/test3-go/go.sum"	not `verify` or `resolve`: %cp
+gomodule/multimodule/DerivedModule.dfy	4	%cp -rf "%S/../../../../../../../../../DafnyRuntime/DafnyRuntimeGo-gomod" "%S"	not `verify` or `resolve`: %cp
+gomodule/multimodule/DerivedModule.dfy	5	%cp -rf "%S/DafnyModule1" "%S/test3-go/"	not `verify` or `resolve`: %cp
+gomodule/multimodule/DerivedModule.dfy	6	go run -C %S/test3-go/ test3.go > %t	not `verify` or `resolve`: go
+gomodule/multimodule/DerivedModule.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+gomodule/multimodule/dafnysource/helloworld.dfy	2	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+gomodule/publishedruntime/helloworld.dfy	11	%cp -rf "%S/go.mod" "%S/test-go/go.mod"	not `verify` or `resolve`: %cp
+gomodule/publishedruntime/helloworld.dfy	12	%cp -rf "%S/go.sum" "%S/test-go/go.sum"	not `verify` or `resolve`: %cp
+gomodule/publishedruntime/helloworld.dfy	13	go run -C %S/test-go/ test.go > %t	not `verify` or `resolve`: go
+gomodule/publishedruntime/helloworld.dfy	14	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+gomodule/singlemodule/dafnysource/helloworld.dfy	2	%cp -rf "%S/go.mod" "%S/test-go/go.mod"	not `verify` or `resolve`: %cp
+gomodule/singlemodule/dafnysource/helloworld.dfy	3	%cp -rf "%S/go.sum" "%S/test-go/go.sum"	not `verify` or `resolve`: %cp
+gomodule/singlemodule/dafnysource/helloworld.dfy	4	%cp -rf "%S/../../../../../../../../../../DafnyRuntime/DafnyRuntimeGo-gomod" "%S"	not `verify` or `resolve`: %cp
+gomodule/singlemodule/dafnysource/helloworld.dfy	5	go run -C %S/test-go/ test.go > %t	not `verify` or `resolve`: go
+gomodule/singlemodule/dafnysource/helloworld.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/Apply.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/ArrowTypeOptimizations.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/Classes.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/Consequence.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/Folding.legacy.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/ReadsReadsOnMethods.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/ResolveError.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/Types.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+hofs/Underspecified.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+irondafny0/inheritreqs0.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+irondafny0/inheritreqs1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+irondafny0/opened_workaround.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+irondafny0/optimize0.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+lambdas/MatrixAssoc.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+lambdas/StateMonad.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+linters/constructorCaseWithoutParentheses.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+logger/ByProofRefactoring.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+logger/CSVLogger.dfy	1	%exits-with 4 %baredafny verify --log-format:csv";"LogFileName="%t.csv" "%s" > %t	--log-format writes into the directory of the tests, or reads what another line has written there
+logger/CSVLogger.dfy	2	%OutputCheck --file-to-check "%t.csv" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/CoverageReport.dfy	3	rm -rf "%t"/coverage_verification	not `verify` or `resolve`: rm
+logger/CoverageReport.dfy	4	%verify --allow-axioms --verify-included-files --no-timestamp-for-coverage-report --verification-coverage-report "%t/coverage_verification" %s	--verification-coverage-report writes into the directory of the tests, or reads what another line has written there
+logger/CoverageReport.dfy	5	%sed 's/<h1 hidden.*//' "%t"/coverage_verification/ProofDependencies.dfy_verification.html > "%t"/coverage_verification_actual.html	not `verify` or `resolve`: %sed
+logger/CoverageReport.dfy	6	%diff "%S/ProofDependencies.dfy_verification.html.expect" "%t/coverage_verification_actual.html"	not `verify` or `resolve`: %diff
+logger/CoverageReport.dfy	8	rm -rf "%t"/coverage_testing	not `verify` or `resolve`: rm
+logger/CoverageReport.dfy	9	%baredafny generate-tests Block --allow-axioms --no-timestamp-for-coverage-report --expected-coverage-report "%t/coverage_testing" %s	another command: generate-tests
+logger/CoverageReport.dfy	10	%sed 's/<h1 hidden.*//' "%t"/coverage_testing/ProofDependencies.dfy_tests_expected.html > "%t"/coverage_testing_actual.html	not `verify` or `resolve`: %sed
+logger/CoverageReport.dfy	11	%diff "%S/ProofDependencies.dfy_tests_expected.html.expect" "%t/coverage_testing_actual.html"	not `verify` or `resolve`: %diff
+logger/CoverageReport.dfy	13	rm -rf "%t"/coverage_combined	not `verify` or `resolve`: rm
+logger/CoverageReport.dfy	14	%baredafny merge-coverage-reports --no-timestamp-for-coverage-report "%t"/coverage_combined "%t"/coverage_testing "%t"/coverage_verification	another command: merge-coverage-reports
+logger/CoverageReport.dfy	15	%sed 's/<h1 hidden.*//' "%t"/coverage_combined/ProofDependencies.dfy_combined.html > "%t"/coverage_combined.html	not `verify` or `resolve`: %sed
+logger/CoverageReport.dfy	16	%diff "%S/ProofDependencies.dfy_combined.html.expect" "%t/coverage_combined.html"	not `verify` or `resolve`: %diff
+logger/CoverageReport.dfy	18	rm -rf "%t"/coverage_combined	not `verify` or `resolve`: rm
+logger/CoverageReport.dfy	19	%baredafny merge-coverage-reports --only-label NotCovered --no-timestamp-for-coverage-report "%t"/coverage_combined_limited "%t"/coverage_testing "%t"/coverage_verification	another command: merge-coverage-reports
+logger/CoverageReport.dfy	20	%sed 's/<h1 hidden.*//' "%t"/coverage_combined_limited/ProofDependencies.dfy_combined.html > "%t"/coverage_combined_limited.html	not `verify` or `resolve`: %sed
+logger/CoverageReport.dfy	21	%diff "%S/ProofDependencies.dfy_combined_limited.html.expect" "%t/coverage_combined_limited.html"	not `verify` or `resolve`: %diff
+logger/FunctionHidingRefactoring.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+logger/JsonLogger.dfy	4	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/MultipleLoggers.dfy	1	%exits-with 4 %baredafny verify --log-format:text --log-format:csv";"LogFileName="%t.csv" "%s" > "%t"	--log-format writes into the directory of the tests, or reads what another line has written there
+logger/MultipleLoggers.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/MultipleLoggers.dfy	5	%diff "%t.csv" "%t.csv"	not `verify` or `resolve`: %diff
+logger/NoProofDependenciesOnError.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/ProofDependencies.dfy	1	%diff "%s" "%s"	not `verify` or `resolve`: %diff
+logger/ProofDependencyLogging.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/ProofDependencyWarnings.dfy	2	%diff "%s.expect" "%t.new"	not `verify` or `resolve`: %diff
+logger/ProofDependencyWarnings.dfy	5	%diff "%s.expect2" "%t.old"	not `verify` or `resolve`: %diff
+logger/ResCountXML.dfy	2	%OutputCheck --file-to-check "%t.xml" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/TextLogger.dfy	3	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/TextLoggerBatch.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/TripleDescription.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/VerboseName.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+logger/VerificationLogger.dfy	1	%exits-with 4 %baredafny measure-complexity --mutations=3 --random-seed=1 --log-format:trx";"LogFileName="%t.trx" "%s"	another command: measure-complexity
+logger/VerificationLogger.dfy	2	%OutputCheck --file-to-check "%t.trx" "%s"	not `verify` or `resolve`: %OutputCheck
+metatests/ConsistentWhenSupported.dfy	5	%exits-with 0 %run --no-verify --target cs "%s" >> "%t"	the same command line as run/metatests/ConsistentWhenSupported.dfy#4
+metatests/ConsistentWhenSupported.dfy	6	%exits-with 0 %run --no-verify --target js "%s" >> "%t"	the same command line as run/metatests/ConsistentWhenSupported.dfy#4
+metatests/ConsistentWhenSupported.dfy	7	%exits-with 0 %run --no-verify --target go "%s" >> "%t"	the same command line as run/metatests/ConsistentWhenSupported.dfy#4
+metatests/ConsistentWhenSupported.dfy	8	%exits-with 3 %run --no-verify --target java "%s" >> "%t"	the same command line as run/metatests/ConsistentWhenSupported.dfy#4
+metatests/ConsistentWhenSupported.dfy	9	%exits-with 3 %run --no-verify --target cpp "%s" >> "%t"	the same command line as run/metatests/ConsistentWhenSupported.dfy#4
+metatests/ConsistentWhenSupported.dfy	10	%exits-with 0 %run --no-verify --target py "%s" >> "%t"	the same command line as run/metatests/ConsistentWhenSupported.dfy#4
+metatests/ConsistentWhenSupported.dfy	11	%diff "%s.oldway.expect" "%t"	not `verify` or `resolve`: %diff
+metatests/InconsistentCompilerBehavior.dfy	5	%diff "%s.testdafny.expect" "%t"	not `verify` or `resolve`: %diff
+metatests/StdLibsOffByDefaultInTests.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+metatests/TestBeyondVerifierExpect.dfy	5	%diff "%s.testdafny.expect" "%t"	not `verify` or `resolve`: %diff
+metatests/TestDoesNotVerify.dfy	2	%diff "%s.testdafny.expect" "%t"	not `verify` or `resolve`: %diff
+metatests/TestMissingVerifierExpect.dfy	2	%diff "%s.testdafny.expect" "%t"	not `verify` or `resolve`: %diff
+metatests/TestWrongVerifierExpect.dfy	2	%diff "%s.testdafny.expect" "%t"	not `verify` or `resolve`: %diff
+name with space/run.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+new-cli-help.dfy	2	%baredafny --help > "%t_X"	the same command line as run/doofiles/Test3a.dfy#1
+new-cli-help.dfy	3	%diff "%t" "%t_X"	not `verify` or `resolve`: %diff
+newtype/aliases.dfy	2	%diff "%s.expect" %t	not `verify` or `resolve`: %diff
+patterns/OrPatternErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+patterns/PatternMatchingErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+patterns/abstractModuleAndMatchFlattening.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+patterns/constructorInsteadOfTuple.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+patterns/nested.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+printing/ModulePrint.dfy	3	%resolve --print-mode Serialization --print:"%t1.dfy" "%t.dfy" >> "%t"	reads a file that another line has written
+printing/ModulePrint.dfy	4	%run --print-mode Serialization --print:"%t2.dfy" "%t1.dfy" >> "%t"	reads a file that another line has written
+printing/ModulePrint.dfy	7	%diff "%t1.dfy" "%t2.dfy" >> "%t"	not `verify` or `resolve`: %diff
+printing/ModulePrint.dfy	8	! %diff "%t.dfy" "%t3.dfy" >> "%t"	not `verify` or `resolve`: %diff
+printing/ModulePrint.dfy	9	! %diff "%t.dfy" "%t4.dfy" >> "%t"	not `verify` or `resolve`: %diff
+printing/ModulePrint.dfy	10	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/alternative-is-complete.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/array-init-empty.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/array-init-size-valid.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/assignment-shrinks.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/calc-step.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/char-overflow-non-unicode.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/char-overflow-unicode.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/char-underflow-non-unicode.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/char-underflow-unicode.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/comprehension-no-alias.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/concurrent-frame-empty.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/conversion-fit.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/conversion-is-natural.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/conversion-positive.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/conversion-satisfies-constraints.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/definite-assignment.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/destructor-valid.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/distinct-lhs.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/ensures-stronger.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/for-range-assignable.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/for-range-bounds-valid.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/forall-lhs-unique.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/forall-postcondition.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/frame-dereference-non-null.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/function-contract-override.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/indices-in-domain.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/is-allocated.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/is-integer.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/loop-invariant.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/match-is-complete.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/modifiable.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/modify-frame-subset.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/non-negative.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/non-null.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/not-ghost-variant.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/ordinal-subtraction-is-natural.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/ordinal-subtraction-underflow.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/pattern-shape-is-valid.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/precondition-satisfied.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/prefix-equality-limit.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/read-frame-subset.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/requires-weaker.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/shift-lower-bound.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/shift-upper-bound.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/subrange-check-no-type-system-refresh.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/subrange-check.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/trait-decreases.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/trait-frame.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/valid-constructor-names.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/witness-check.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+proof-obligation-desc/yield-ensures.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+pythonmodule/multimodule/DerivedModule.dfy	2	%exits-with -any %rm -rf "%S/PythonModule2"	not `verify` or `resolve`: %rm
+pythonmodule/multimodule/DerivedModule.dfy	3	%mv "%S/PythonModule2-py" "%S/PythonModule2"	not `verify` or `resolve`: %mv
+pythonmodule/multimodule/DerivedModule.dfy	4	pip3 install "%S"	not `verify` or `resolve`: pip3
+pythonmodule/multimodule/DerivedModule.dfy	5	%S/python3 PythonModule2/ > %t	not `verify` or `resolve`: %S/python3
+pythonmodule/multimodule/DerivedModule.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+pythonmodule/multimodule/dafnysource/helloworld.dfy	2	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+pythonmodule/nestedmodule/SomeTestModule.dfy	1	pip3 install "%S"	not `verify` or `resolve`: pip3
+pythonmodule/nestedmodule/SomeTestModule.dfy	3	%S/python3 SomeTestModule-py/ > %t	not `verify` or `resolve`: %S/python3
+pythonmodule/nestedmodule/SomeTestModule.dfy	4	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+pythonmodule/nestedmodule/dafnysource/SomeNestedModule.dfy	2	echo 'lit should ignore this file'	not `verify` or `resolve`: echo
+pythonmodule/singlemodule/dafnysource/helloworld.dfy	2	%exits-with -any %rm -rf "%S/PythonModule1"	not `verify` or `resolve`: %rm
+pythonmodule/singlemodule/dafnysource/helloworld.dfy	3	%mv "%S/PythonModule1-py/" "%S/PythonModule1"	not `verify` or `resolve`: %mv
+pythonmodule/singlemodule/dafnysource/helloworld.dfy	4	pip3 install "%S"	not `verify` or `resolve`: pip3
+pythonmodule/singlemodule/dafnysource/helloworld.dfy	5	%S/python3 PythonModule1/ > %t	not `verify` or `resolve`: %S/python3
+pythonmodule/singlemodule/dafnysource/helloworld.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+referrers/localsmemorylocation-errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+referrers/localsmemorylocation-resolutionerrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+referrers/localsmemorylocation.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+referrers/memorylocations-errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+referrers/memorylocations-resolutionerrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+referrers/memorylocations.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+separate-verification/app.dfy	12	%baredafny build %args -t:lib --no-verify %S/Inputs/wrappers.dfy	the same command line as run/separate-verification/app.dfy#3
+separate-verification/app.dfy	13	%baredafny build %args -t:lib --no-verify %S/Inputs/seq.dfy --library %S/Inputs/wrappers.doo >> %t	the same command line as run/separate-verification/app.dfy#4
+separate-verification/app.dfy	26	! %baredafny build %args -t:lib %S/Inputs/seq.dfy --library %S/Inputs/wrappers.doo >> %t	the same command line as run/separate-verification/app.dfy#4
+separate-verification/app.dfy	28	%baredafny build %args -t:lib --no-verify %S/Inputs/wrappers.dfy	the same command line as run/separate-verification/app.dfy#3
+separate-verification/app.dfy	29	! %baredafny build %args -t:lib %S/Inputs/seq.dfy --library %S/Inputs/wrappers.doo >> %t	the same command line as run/separate-verification/app.dfy#4
+separate-verification/app.dfy	31	%diff "%s.expect" %t	not `verify` or `resolve`: %diff
+separate-verification/assumptions.dfy	4	%diff "%s.expect" %t	not `verify` or `resolve`: %diff
+server/counterexample_commandline.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+server/counterexample_none.transcript	1	%server "%s" > "%t"	not `verify` or `resolve`: %server
+server/counterexample_none.transcript	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+server/marshal.transcript	1	%server "%s" > "%t"	not `verify` or `resolve`: %server
+server/marshal.transcript	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+server/minimal.transcript	1	%server "%s" > "%t"	not `verify` or `resolve`: %server
+server/minimal.transcript	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+server/symbols.transcript	1	%server "%s" /deprecation:0 > "%t"	not `verify` or `resolve`: %server
+server/symbols.transcript	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+server/unmarshal.transcript	1	%server "%s" > "%t"	not `verify` or `resolve`: %server
+server/unmarshal.transcript	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+stdlibs/StandardLibraries_Errors.dfy	15	%exits-with 1 %baredafny format --standard-libraries "%s" 2>> "%t"	another command: format
+stdlibs/StandardLibraries_Errors.dfy	16	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/GeneralTraits.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/GeneralTraitsVerify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/NonReferenceTraits.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/NonReferenceTraitsVerify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitCompileErrors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitExtend.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitOverride1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitOverride2.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitPolymorphism.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitResolution1.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitSpecsOverride0.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitUsingParentMembers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitVariance.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+traits/TraitVerify.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/auto-triggers-fix-an-issue-listed-in-the-ironclad-notebook.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/constructors-cause-matching-loops.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/emptyTrigger.dfy	2	! %run "%s" >> "%t"	the same command line as run/triggers/emptyTrigger.dfy#1
+triggers/emptyTrigger.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/function-applications-are-triggers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/large-quantifiers-dont-break-dafny.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/let-expressions.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/loop-detection-is-not-too-strict.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/loop-detection-looks-at-ranges-too.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/loop-detection-messages--unit-tests.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/looping-is-hard-to-decide-modulo-equality.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/matrix-accesses-are-triggers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/nested-quantifiers-all-get-triggers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/old-is-a-special-case-for-triggers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/redundancy-detection-is-bidirectional.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/regression-tests.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/set-construction-is-a-good-trigger.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/some-proofs-only-work-without-autoTriggers.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/some-terms-do-not-look-like-the-triggers-they-match.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/splitting-picks-the-right-tokens.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/splitting-triggers-recovers-expressivity.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/splitting-triggers-yields-better-precondition-related-errors.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/suppressing-warnings-behaves-properly.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/triggers-prevent-some-inlining.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/useless-triggers-are-removed.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+triggers/wf-checks-use-the-original-quantifier.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy	3	! %baredafny test %args --allow-deprecation --unicode-char false --no-verify --target:java "%s" >> "%t"	the same command line as run/unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy#2
+unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy	4	! %baredafny test %args --allow-deprecation --unicode-char false --no-verify --target:go "%s" >> "%t"	the same command line as run/unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy#2
+unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy	5	! %baredafny test %args --allow-deprecation --unicode-char false --no-verify --target:js "%s" >> "%t"	the same command line as run/unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy#2
+unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy	6	! %baredafny test %args --allow-deprecation --unicode-char false --no-verify --target:py "%s" >> "%t"	the same command line as run/unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy#2
+unicodecharsFalse/DafnyTests/RunAllTestsOption.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/comp/CompileWithArguments.dfy	7	%baredafny run %args --allow-deprecation --unicode-char false --no-verify --target:java "%s" -- Java --heya >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#5
+unicodecharsFalse/comp/CompileWithArguments.dfy	8	%baredafny run %args --allow-deprecation --unicode-char false --no-verify --target:js "%s" -- Javascript 2 >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#5
+unicodecharsFalse/comp/CompileWithArguments.dfy	9	%run --no-verify --allow-deprecation --unicode-char false --target py "%s" Python 1 >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/CompileWithArguments.dfy	10	%run --no-verify --allow-deprecation --unicode-char false --target go "%s" "Go go" 1 >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/CompileWithArguments.dfy	12	dotnet %S/Output/CompileWithArgument.dll "dotnet" "howdy" >> "%t"	not `verify` or `resolve`: dotnet
+unicodecharsFalse/comp/CompileWithArguments.dfy	13	dotnet %S/Output/CompileWithArgument.dll "dotnet" "hello" >> "%t"	not `verify` or `resolve`: dotnet
+unicodecharsFalse/comp/CompileWithArguments.dfy	14	dotnet %S/Output/CompileWithArgument.dll "dotnet" "aloha" >> "%t"	not `verify` or `resolve`: dotnet
+unicodecharsFalse/comp/CompileWithArguments.dfy	15	%baredafny build %args --allow-deprecation --unicode-char false --no-verify --target:js "%s" --output=%s.js	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#11
+unicodecharsFalse/comp/CompileWithArguments.dfy	16	node %s.js "javascript" 2 >> "%t"	not `verify` or `resolve`: node
+unicodecharsFalse/comp/CompileWithArguments.dfy	17	node %s.js "javascript" 1 >> "%t"	not `verify` or `resolve`: node
+unicodecharsFalse/comp/CompileWithArguments.dfy	18	node %s.js "javascript" "aloha" >> "%t"	not `verify` or `resolve`: node
+unicodecharsFalse/comp/CompileWithArguments.dfy	20	%s.exe "cpp" 2 >> "%t"	not `verify` or `resolve`: %s.exe
+unicodecharsFalse/comp/CompileWithArguments.dfy	21	%s.exe "cpp" 1 >> "%t"	not `verify` or `resolve`: %s.exe
+unicodecharsFalse/comp/CompileWithArguments.dfy	22	%s.exe "cpp" "aloha" >> "%t"	not `verify` or `resolve`: %s.exe
+unicodecharsFalse/comp/CompileWithArguments.dfy	23	%baredafny build %args --allow-deprecation --unicode-char false --no-verify --target:java "%s" --output:"%s.jar" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#11
+unicodecharsFalse/comp/CompileWithArguments.dfy	24	java -jar "%s.jar" Java 2 >> "%t"	not `verify` or `resolve`: java
+unicodecharsFalse/comp/CompileWithArguments.dfy	25	java -jar "%s.jar" Java 1 >> "%t"	not `verify` or `resolve`: java
+unicodecharsFalse/comp/CompileWithArguments.dfy	26	java -jar "%s.jar" Java aloha >> "%t"	not `verify` or `resolve`: java
+unicodecharsFalse/comp/CompileWithArguments.dfy	27	%baredafny build %args --allow-deprecation --unicode-char false --no-verify --target:py "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#11
+unicodecharsFalse/comp/CompileWithArguments.dfy	28	python3 %S/CompileWithArguments-py Python 2 >> "%t"	not `verify` or `resolve`: python3
+unicodecharsFalse/comp/CompileWithArguments.dfy	29	python3 %S/CompileWithArguments-py Python 1 >> "%t"	not `verify` or `resolve`: python3
+unicodecharsFalse/comp/CompileWithArguments.dfy	30	python3 %S/CompileWithArguments-py Python aloha >> "%t"	not `verify` or `resolve`: python3
+unicodecharsFalse/comp/CompileWithArguments.dfy	31	%baredafny build %args --allow-deprecation --unicode-char false --no-verify --target:go "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#11
+unicodecharsFalse/comp/CompileWithArguments.dfy	32	env GO111MODULE=auto GOPATH=%S/CompileWithArguments-go go run %S/CompileWithArguments-go/src/CompileWithArguments.go Go 2 >> "%t"	not `verify` or `resolve`: env
+unicodecharsFalse/comp/CompileWithArguments.dfy	33	env GO111MODULE=auto GOPATH=%S/CompileWithArguments-go go run %S/CompileWithArguments-go/src/CompileWithArguments.go Go 1 >> "%t"	not `verify` or `resolve`: env
+unicodecharsFalse/comp/CompileWithArguments.dfy	34	env GO111MODULE=auto GOPATH=%S/CompileWithArguments-go go run %S/CompileWithArguments-go/src/CompileWithArguments.go Go aloha >> "%t"	not `verify` or `resolve`: env
+unicodecharsFalse/comp/CompileWithArguments.dfy	35	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/comp/ExternDafnyString.dfy	1	%run --allow-deprecation --unicode-char false --target java "%s" --input %S/ExternDafnyString.java > "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/ExternDafnyString.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/comp/ExternJavaString.dfy	1	%run --allow-deprecation --unicode-char false --target java "%s" --input %S/Conversions.java --input %S/ExternJavaString.java > "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/ExternJavaString.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/comp/Print.dfy	3	%run --no-verify --allow-deprecation --unicode-char false --target cs "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/Print.dfy	4	%run --no-verify --allow-deprecation --unicode-char false --target js "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/Print.dfy	5	%run --no-verify --allow-deprecation --unicode-char false --target go "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/comp/Print.dfy	6	%run --no-verify --allow-deprecation --unicode-char false --target java "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/Expect.dfy	2	! %baredafny run --target=go --allow-deprecation --unicode-char false %args "%s" >> "%t"	the same command line as run/unicodecharsFalse/expectations/Expect.dfy#1
+unicodecharsFalse/expectations/Expect.dfy	3	! %baredafny run --target=java --allow-deprecation --unicode-char false %args "%s" >> "%t"	the same command line as run/unicodecharsFalse/expectations/Expect.dfy#1
+unicodecharsFalse/expectations/Expect.dfy	4	! %baredafny run --target=js --allow-deprecation --unicode-char false %args "%s" >> "%t"	the same command line as run/unicodecharsFalse/expectations/Expect.dfy#1
+unicodecharsFalse/expectations/Expect.dfy	5	! %baredafny run --target=py --allow-deprecation --unicode-char false %args "%s" >> "%t"	the same command line as run/unicodecharsFalse/expectations/Expect.dfy#1
+unicodecharsFalse/expectations/Expect.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/expectations/ExpectAndExceptions.dfy	1	! %run --target cs --allow-deprecation --unicode-char false "%s" > "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectAndExceptions.dfy	2	! %run --target go --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectAndExceptions.dfy	3	! %run --target java --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectAndExceptions.dfy	4	! %run --target js --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectAndExceptions.dfy	5	! %run --target py --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectAndExceptions.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/expectations/ExpectWithMessage.dfy	1	! %run --target cs --allow-deprecation --unicode-char false "%s" > "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithMessage.dfy	2	! %run --target go --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithMessage.dfy	3	! %run --target java --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithMessage.dfy	4	! %run --target js --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithMessage.dfy	5	! %run --target py --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithMessage.dfy	6	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+unicodecharsFalse/expectations/ExpectWithNonStringMessage.dfy	2	! %run --no-verify --target cs --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithNonStringMessage.dfy	3	! %run --no-verify --target go --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithNonStringMessage.dfy	4	! %run --no-verify --target java --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithNonStringMessage.dfy	5	! %run --no-verify --target js "--allow-deprecation --unicode-char %s" >> "%t"	the same command line as run/git-issues/git-issue-590.dfy#2
+unicodecharsFalse/expectations/ExpectWithNonStringMessage.dfy	6	! %run --no-verify --target py --allow-deprecation --unicode-char false "%s" >> "%t"	the same command line as run/unicodecharsFalse/comp/CompileWithArguments.dfy#6
+unicodecharsFalse/expectations/ExpectWithNonStringMessage.dfy	7	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+vacid0/LazyInitArray.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+vacid0/SparseArray.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/constructorFresh.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/filter-symbol.dfy	8	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/filter.dfy	19	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/issue4894.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/nonLinearArithmetic.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/outOfResourceAndIsolateAssertions.dfy	2	%sed 's#\(time.*\)#<redacted>#g' %t.raw > %t	not `verify` or `resolve`: %sed
+verification/outOfResourceAndIsolateAssertions.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/progress.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/proofDivision/isolateAllAssertions.dfy	2	%sed 's#\(time.*\)#<redacted>#g' %t.raw > %t	not `verify` or `resolve`: %sed
+verification/proofDivision/isolateAllAssertions.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/proofDivision/isolateAssertionOrJump.dfy	2	%sed 's#\(time.*\)#<redacted>#g' %t.raw > %t	not `verify` or `resolve`: %sed
+verification/proofDivision/isolateAssertionOrJump.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/proofDivision/isolatePaths.dfy	2	%sed 's#\(time.*\)#<redacted>#g' %t.raw > %t	not `verify` or `resolve`: %sed
+verification/proofDivision/isolatePaths.dfy	3	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+verification/relaxAssignmentEnforceDeterminism.dfy	2	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+vstte2012/Combinators.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+wishlist/GoModule.dfy	3	%OutputCheck --file-to-check "%t" "%s"	not `verify` or `resolve`: %OutputCheck
+wishlist/git-issue-6158.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+wishlist/granted/useless-casts-in-decreases-clauses.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
+wishlist/naked-function-in-recursive-setting.dfy	2	%diff "%s.expect" "%t"	not `verify` or `resolve`: %diff
