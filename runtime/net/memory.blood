@@ -1,0 +1,106 @@
+namespace sdafny
+
+// Memory: what .NET's library leaves to its runtime, or does in blocks that only help machine code.
+
+/// .NET: System.Buffer.__Memmove(System.Byte*,System.Byte*,System.UIntPtr)
+pub fn memMove(to: u64, from: u64, n: u64, vm: VM) needs { Os } fails { Ex } { vm.move_(to, from, n)? }
+/// .NET: System.Buffer.Memmove(System.Byte&,System.Byte&,System.UIntPtr)
+@inline(always) pub fn memMoveAt(to: Loc, from: Loc, n: u64, vm: VM) needs { Os } fails { Ex } { vm.move_(to.ptr(), from.ptr(), n)? }
+/// .NET: System.Buffer.__BulkMoveWithWriteBarrier(System.Byte&,System.Byte&,System.UIntPtr)
+/// .NET: System.Buffer.BulkMoveWithWriteBarrier(System.Byte&,System.Byte&,System.UIntPtr)
+@inline(always) pub fn moveReferences(to: Loc, from: Loc, n: u64, vm: VM) needs { Os } { vm.moveRefs(to.ptr(), from.ptr(), n >> 2) }
+/// .NET: System.Buffer.__ZeroMemory(System.Void*,System.UIntPtr)
+pub fn memClear(to: u64, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to, 0, n)? }
+/// .NET: System.SpanHelpers.ClearWithoutReferences(System.Byte&,System.UIntPtr)
+@inline(always) pub fn memClearAt(to: Loc, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to.ptr(), 0, n)? }
+/// .NET: System.SpanHelpers.ClearWithReferences(System.IntPtr&,System.UIntPtr)
+@inline(always) @overflow(wrap) pub fn refsClearAt(to: Loc, n: u64, vm: VM) needs { Os } fails { Ex } { vm.set_(to.ptr(), 0, n * 8)? }
+
+// ---------------------------------------------------------------- one step for all threads
+
+/// The word that an address leads to.
+@inline(always) @overflow(wrap) fn wordAt(a: Loc) -> u32 { a.o + (a.k.to_u32() >> 2) }
+@inline(always) pub fn VM.swapIf(vm: VM, a: u32, old: u32, new: u32) -> u32 { let m: [std.sync.Atomic<u32>] = vm.mem.view_of(); assert m.len() == WHOLE; let (had, _) = m[a].compare_exchange(old, new, std.sync.Ordering.SeqCst, std.sync.Ordering.SeqCst); had }
+@inline(always) @overflow(wrap) fn pairAt(a: Loc) -> u64 { a.b() >> 3 }
+/// .NET: System.Threading.Interlocked.CompareExchange(System.Int32&,System.Int32,System.Int32)
+@inline(always) pub fn casI(a: Loc, new: i32, old: i32, vm: VM) -> i32 fails { Ex } { if a.o == 0 { fail nullRef() }; vm.swapIf(wordAt(a), old.to_u32(), new.to_u32()).to_i32() }
+/// .NET: System.Threading.Interlocked.CompareExchange(System.Object&,System.Object,System.Object)
+@inline(always) pub fn casL(a: Loc, new: Object, old: Object, vm: VM) -> Object fails { Ex } { if a.o == 0 { fail nullRef() }; published(); Object { r: vm.swapIf(wordAt(a), old.r, new.r) } }
+/// .NET: System.Threading.Interlocked.CompareExchange(System.Int64&,System.Int64,System.Int64)
+@inline(always) pub fn casJ(a: Loc, new: i64, old: i64, vm: VM) -> i64 fails { Ex } { if a.o == 0 { fail nullRef() }; let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); let (had, _) = m[pairAt(a)].compare_exchange(old.to_u64(), new.to_u64(), std.sync.Ordering.SeqCst, std.sync.Ordering.SeqCst); had.to_i64() }
+/// .NET: System.Threading.Interlocked.Exchange(System.Int32&,System.Int32)
+@inline(always) pub fn swapI(a: Loc, new: i32, vm: VM) -> i32 fails { Ex } { if a.o == 0 { fail nullRef() }; let m: [std.sync.Atomic<u32>] = vm.mem.view_of(); assert m.len() == WHOLE; m[wordAt(a)].swap(new.to_u32(), std.sync.Ordering.SeqCst).to_i32() }
+/// .NET: System.Threading.Interlocked.Exchange(System.Object&,System.Object)
+@inline(always) pub fn swapL(a: Loc, new: Object, vm: VM) -> Object fails { Ex } { if a.o == 0 { fail nullRef() }; let m: [std.sync.Atomic<u32>] = vm.mem.view_of(); assert m.len() == WHOLE; Object { r: m[wordAt(a)].swap(new.r, std.sync.Ordering.SeqCst) } }
+/// .NET: System.Threading.Interlocked.Exchange(System.Int64&,System.Int64)
+@inline(always) pub fn swapJ(a: Loc, new: i64, vm: VM) -> i64 fails { Ex } { if a.o == 0 { fail nullRef() }; let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); m[pairAt(a)].swap(new.to_u64(), std.sync.Ordering.SeqCst).to_i64() }
+/// .NET: System.Threading.Interlocked.ExchangeAdd(System.Int32&,System.Int32)
+@inline(always) pub fn addI(a: Loc, d: i32, vm: VM) -> i32 fails { Ex } { if a.o == 0 { fail nullRef() }; vm.add(wordAt(a), d.to_u32()).to_i32() }
+/// .NET: System.Threading.Interlocked.ExchangeAdd(System.Int64&,System.Int64)
+@inline(always) pub fn addJ(a: Loc, d: i64, vm: VM) -> i64 fails { Ex } { if a.o == 0 { fail nullRef() }; let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); m[pairAt(a)].fetch_add(d.to_u64(), std.sync.Ordering.SeqCst).to_i64() }
+/// .NET: System.Threading.Interlocked.MemoryBarrier()
+pub fn fullFence() { std.sync.fence(std.sync.Ordering.SeqCst) }
+
+// ---------------------------------------------------------------- the collector
+
+/// .NET: System.GC._Collect(System.Int32,System.Int32)
+pub fn gcCollect(generation: i32, mode: i32, vm: VM, mut th: Th) needs { Os } { th.collect(vm) }
+/// .NET: System.GC._CollectionCount(System.Int32,System.Int32)
+pub fn gcCount(generation: i32, special: i32, vm: VM) -> i32 { vm.ldv(G_ROUNDS).to_i32() }
+/// .NET: System.GC.GetMaxGeneration()
+pub fn gcMaxGeneration() -> i32 { 2 }
+/// .NET: System.GC.GetGeneration(System.Object)
+pub fn gcGeneration(o: Object) -> i32 { 0 }
+/// .NET: System.GC._SuppressFinalize(System.Object)
+/// .NET: System.GC._ReRegisterForFinalize(System.Object)
+pub fn gcNoFinalizer(o: Object) {}
+/// .NET: System.GC._WaitForPendingFinalizers()
+pub fn gcWait() {}
+/// Bytes of objects that the last collection has found, and what was used up since then.
+/// .NET: System.GC.GetTotalMemory()
+@overflow(wrap) pub fn gcTotal(vm: VM) -> i64 { ((vm.ld(G_ALIVE).to_u64() + vm.ld(G_SPENT).to_u64()) * LINE.to_u64() * 4).to_i64() }
+/// .NET: System.GC._AddMemoryPressure(System.UInt64)
+/// .NET: System.GC._RemoveMemoryPressure(System.UInt64)
+pub fn gcPressure(n: u64) {}
+// names: System.GCMemoryInfoData
+// place: INFO_HIGH System.GCMemoryInfoData._highMemoryLoadThresholdBytes
+// place: INFO_MOST System.GCMemoryInfoData._totalAvailableMemoryBytes
+// place: INFO_LOAD System.GCMemoryInfoData._memoryLoadBytes
+// place: INFO_HEAP System.GCMemoryInfoData._heapSizeBytes
+// place: INFO_HAS System.GCMemoryInfoData._totalCommittedBytes
+/// How much memory there is, and how much the heap has. Nothing here is ever short of memory in the eyes of the library, which only wants to know when to give up what it keeps for later.
+/// .NET: System.GC.GetMemoryInfo(System.GCMemoryInfoData,System.Int32)
+@overflow(wrap) pub fn gcInfo(d: GCMemoryInfoData, kind: i32, vm: VM) needs { Os } {
+    let most = Os.physical().to_i64()
+    vm.putJ(d.r, INFO_MOST, most)
+    vm.putJ(d.r, INFO_HIGH, most / 10 * 9)
+    vm.putJ(d.r, INFO_LOAD, gcTotal(vm))
+    vm.putJ(d.r, INFO_HEAP, gcTotal(vm))
+    vm.putJ(d.r, INFO_HAS, gcTotal(vm))
+}
+/// .NET: System.GC.AllocateNewArray(System.IntPtr,System.Int32,System.GC+GC_ALLOC_FLAGS)
+@overflow(wrap) pub fn gcNewArray(t: i64, n: i32, flags: i32, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { let c = classAt(t); Arr { r: newArr(c, n.to_i64(), fact(c, F_SIZE), vm, mut th)? } }
+
+// ---------------------------------------------------------------- handles
+
+/// .NET: System.Runtime.InteropServices.GCHandle.InternalAlloc(System.Object,System.Runtime.InteropServices.GCHandleType)
+pub fn handleAlloc(o: Object, kind: i32, vm: VM) -> i64 fails { Ex } { newHandle(o.r, kind.to_u32(), 0, vm)? }
+/// .NET: System.Runtime.InteropServices.GCHandle.InternalFree(System.IntPtr)
+/// .NET: System.Runtime.DependentHandle.InternalFree(System.IntPtr)
+pub fn handleFree(h: i64, vm: VM) { freeHandle(h, vm) }
+/// .NET: System.Runtime.InteropServices.GCHandle.InternalSet(System.IntPtr,System.Object)
+pub fn handleSet(h: i64, o: Object, vm: VM) { published(); vm.stv(slotOf(h), o.r) }
+/// .NET: System.Runtime.InteropServices.GCHandle.InternalCompareExchange(System.IntPtr,System.Object,System.Object)
+pub fn handleCas(h: i64, new: Object, old: Object, vm: VM) -> Object { published(); Object { r: vm.swapIf(slotOf(h), old.r, new.r) } }
+/// .NET: System.Runtime.DependentHandle.InternalInitialize(System.Object,System.Object)
+pub fn pairAlloc(o: Object, second: Object, vm: VM) -> i64 fails { Ex } { newHandle(o.r, HANDLE_PAIR, second.r, vm)? }
+/// .NET: System.Runtime.DependentHandle.InternalGetTarget(System.IntPtr)
+pub fn pairFirst(h: i64, vm: VM) -> Object { Object { r: vm.ldv(slotOf(h)) } }
+/// .NET: System.Runtime.DependentHandle.InternalGetDependent(System.IntPtr)
+@overflow(wrap) pub fn pairSecond(h: i64, vm: VM) -> Object { Object { r: vm.ldv(slotOf(h) + 2) } }
+/// .NET: System.Runtime.DependentHandle.InternalGetTargetAndDependent(System.IntPtr,System.Object&)
+@overflow(wrap) pub fn pairBoth(h: i64, mut second: Object, vm: VM) -> Object { second = Object { r: vm.ldv(slotOf(h) + 2) }; Object { r: vm.ldv(slotOf(h)) } }
+/// .NET: System.Runtime.DependentHandle.InternalSetTargetToNull(System.IntPtr)
+pub fn pairEmpty(h: i64, vm: VM) { vm.stv(slotOf(h), 0) }
+/// .NET: System.Runtime.DependentHandle.InternalSetDependent(System.IntPtr,System.Object)
+@overflow(wrap) pub fn pairSet(h: i64, second: Object, vm: VM) { vm.stv(slotOf(h) + 2, second.r) }

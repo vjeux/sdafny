@@ -1,0 +1,37 @@
+namespace sdafny
+
+// The system calls the program when a child process ends, for signals, and when another program has changed the terminal. .NET lets it call the library's methods. Here a function in C passes each call on to a thread of the runtime, waits for it, and gives the system the answer: see `native/memory.c`.
+
+/// The method for each kind of call, by its number in `gen/callbacks.blood`.
+const CALL_CHILD: u32 = 0
+const CALL_TERMINAL: u32 = 1
+const CALL_DELAYED: u32 = 2
+const CALL_SIGNAL: u32 = 3
+
+@overflow(wrap) fn listen(kind: u32, f: u64, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    vm.stv(G_CALLS + kind, f.to_u32())
+    if vm.cas(G_CALLS + 4, 0, 1) { if vm.newThread(0, true, 0, mut th) == 0 { fail Ex { v: EX_MEMORY } } }
+    Os.listen(kind.to_i32())
+}
+/// .NET: libSystem.Native!SystemNative_RegisterForSigChld
+pub fn callForChild(f: u64, vm: VM, mut th: Th) needs { Os } fails { Ex } { listen(CALL_CHILD, f, vm, mut th)? }
+/// .NET: libSystem.Native!SystemNative_SetTerminalInvalidationHandler
+pub fn callForTerminal(f: u64, vm: VM, mut th: Th) needs { Os } fails { Ex } { listen(CALL_TERMINAL, f, vm, mut th)? }
+/// .NET: libSystem.Native!SystemNative_SetDelayedSigChildConsoleConfigurationHandler
+pub fn callForDelayed(f: u64, vm: VM, mut th: Th) needs { Os } fails { Ex } { listen(CALL_DELAYED, f, vm, mut th)? }
+/// .NET: libSystem.Native!SystemNative_SetPosixSignalHandler
+pub fn callForSignal(f: u64, vm: VM, mut th: Th) needs { Os } fails { Ex } { listen(CALL_SIGNAL, f, vm, mut th)? }
+
+/// What the thread for such calls does, as long as the program runs.
+pub fn answerCalls(vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(6, vm)
+    vm.box(sf, FRAME_PLAIN + 4)
+    let q = ptrTo(sf + 2, 0)
+    loop {
+        th.outside(vm)
+        Os.next_call(q)
+        th.inside(vm)
+        let r = callBack(vm.ldv(G_CALLS + vm.ld(sf + 2)), vm.ld(sf + 3).to_i32(), vm.ld(sf + 4).to_i32(), vm, mut th)?
+        Os.answer(r)
+    }
+}

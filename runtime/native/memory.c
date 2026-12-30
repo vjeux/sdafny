@@ -1,14 +1,26 @@
 // The memory of the heap, and what Blood cannot say about it: large pieces at once, and parts of words. All numbers are
 // positions in the heap. The Blood side is in memory.blood.
 #define _GNU_SOURCE
+// What .NET's C sources get instead, see below: these names stand for others in all files.
+#undef malloc
+#undef calloc
+#undef realloc
+#undef free
+#undef strdup
+#undef realpath
+#undef strerror_r
+#undef opendir
+#undef readdir
+#undef closedir
+#undef aligned_alloc
+#undef malloc_usable_size
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#if defined(__x86_64__)
-#include <xmmintrin.h>
-#endif
 
 enum { PAGE = 65536 }; // at least a page, on all machines
+/// Where the heap begins: the same as `BASE` in heap.blood. No system puts anything there by itself.
+#define BASE ((char *) 0x200000000000)
 /// The heap: addresses for more than the program uses, and memory for a part of them.
 static char *heap;
 static size_t whole;
@@ -16,25 +28,25 @@ static size_t whole;
 typedef struct { void *at; size_t n; } View;
 
 #if !defined(_WIN32)
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <pthread.h>
-#include <signal.h>
+#include <sched.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
-#if defined(__APPLE__)
-#include <libkern/OSCacheControl.h>
-extern int stla_linux_signal(int s), stla_own_signal(int s); // system.c
-#endif
 
 /// A block of addresses. The system gives memory for a part of it when that is used first, and does not compare its size with the
 /// memory that there is: without this, Linux refuses blocks as large as the machine's memory if there is no swap space.
-static char *block(size_t bytes, int access) {
-  char *p = mmap(0, bytes + PAGE, access, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-  if (p == MAP_FAILED || mprotect(p, PAGE, PROT_READ | PROT_WRITE)) return 0;
-  return p + PAGE;
+static char *block(char *at, size_t bytes, int access) {
+  char *p = mmap(at, bytes, access, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (p == MAP_FAILED) return 0;
+  if (p == at) return p;
+  munmap(p, bytes);
+  return 0;
 }
 
 /// Takes the memory of a part away, but not its addresses.
@@ -47,37 +59,29 @@ static void forget(char *p, size_t bytes) {
 #endif
 }
 
-// The heap's array has room for any index that the program can compute, so that no access needs a check, and gets memory only for the part that is used. The program looks at the same memory as numbers with 32 and with 64 bits (`mem` and `wide` in
-// runtime/heap.blood).
-
-/// A block of addresses outside of the heap; 0 if there is none. A page of it gets memory, with zeros, when somebody uses it first.
-size_t stla_block(size_t bytes) { void *p = mmap(0, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); return p == MAP_FAILED ? 0 : (size_t) p; }
-/// Gives a whole block back.
-void stla_leave(size_t at, size_t bytes) { munmap((void *) at, bytes); }
-/// Gives the memory of a part of a block back, and keeps its addresses: whoever uses it again finds zeros. Both numbers are multiples of 65536.
-void stla_drop(size_t at, size_t bytes) { forget((char *) at, bytes); }
+// The heap's array has room for any index that the program can compute, so that no access needs a check, and gets memory only for the part that is used. The program looks at the same memory as numbers with 8, 16, 32 and 64 bits (`byte`, `half`, `mem` and `wide` in runtime/heap.blood).
 
 // The remainders of numbers with a point. The C library has a new version of these two since 2.38, which leaves `errno` alone; the results are the same, because they are always exact. With the old ones the program also runs where the C library is
 // older, from 2.34 on.
 #if defined(__x86_64__) && defined(__GLIBC__)
-__asm__(".symver stla_fmod, fmod@GLIBC_2.2.5\n.symver stla_fmodf, fmodf@GLIBC_2.2.5");
-extern double stla_fmod(double, double);
-extern float stla_fmodf(float, float);
-__attribute__((visibility("hidden"))) double fmod(double a, double b) { return stla_fmod(a, b); }
-__attribute__((visibility("hidden"))) float fmodf(float a, float b) { return stla_fmodf(a, b); }
+__asm__(".symver sd_fmod, fmod@GLIBC_2.2.5\n.symver sd_fmodf, fmodf@GLIBC_2.2.5");
+extern double sd_fmod(double, double);
+extern float sd_fmodf(float, float);
+__attribute__((visibility("hidden"))) double fmod(double a, double b) { return sd_fmod(a, b); }
+__attribute__((visibility("hidden"))) float fmodf(float a, float b) { return sd_fmodf(a, b); }
 #endif
 
 /// Takes the addresses for the heap, of which the program uses the first `bytes`. Where the system limits addresses (`ulimit -v`), it
 /// takes no more than these. Then a wrong index, which only a mistake in the runtime could make, is not sure to stop the program.
-int stla_reserve(size_t most, size_t bytes) {
-  heap = block(whole = most, PROT_NONE);
-  if (!heap) heap = block(whole = (bytes + PAGE - 1) & -(size_t) PAGE, PROT_NONE);
+int sd_reserve(size_t most, size_t bytes) {
+  heap = block(BASE, whole = most, PROT_NONE);
+  if (!heap) heap = block(BASE, whole = (bytes + PAGE - 1) & -(size_t) PAGE, PROT_NONE);
   return heap ? 0 : -1;
 }
 /// Gives memory behind the part that the program uses. Both numbers are multiples of a page.
-int stla_extend(size_t at, size_t bytes) { return at + bytes <= whole ? mprotect(heap + at, bytes, PROT_READ | PROT_WRITE) : -1; }
+int sd_extend(size_t at, size_t bytes) { return at + bytes <= whole ? mprotect(heap + at, bytes, PROT_READ | PROT_WRITE) : -1; }
 /// Takes memory back that the program does not need. If the system refuses, the program has more than it should, and nothing else changes.
-void stla_give_back(size_t at, size_t bytes) { forget(heap + at, bytes); }
+void sd_give_back(size_t at, size_t bytes) { forget(heap + at, bytes); }
 
 /// The native stack of threads that start from now on. Blood asks for 8 MiB for each, and it asks this function, which stands in front of the one of the
 /// C library.
@@ -88,298 +92,194 @@ int pthread_attr_setstacksize(pthread_attr_t *a, size_t n) {
   n = n < stacks ? stacks : n;
   return real(a, (n + PAGE - 1) & -(size_t) PAGE); // some systems refuse a part of a page
 }
-void stla_stacks(size_t bytes) { stacks = bytes; }
-
-/// Java ignores two signals: who writes to a pipe or a socket that nobody reads any more, or more into a file than the system allows (`ulimit -f`), gets an
-/// error and goes on. With a function that does nothing, programs that this one starts do not inherit that, as with Java.
-static void quiet(int s) { (void) s; }
-void stla_pipes(void) {
-  struct sigaction a;
-  memset(&a, 0, sizeof a);
-  a.sa_handler = quiet;
-  a.sa_flags = SA_RESTART;
-  sigemptyset(&a.sa_mask);
-  sigaction(SIGPIPE, &a, 0);
-  sigaction(SIGXFSZ, &a, 0);
-}
-
-/// Signals that the program hears of. A signal can come at any place, so all it does is to write its number into a pipe, and a thread waits at the other end.
-#if defined(__APPLE__)
-#define LINUX(s) stla_linux_signal(s)
-#else
-#define LINUX(s) s
-#endif
-static int hear[2] = {-1, -1};
-static void heard(int s) { int e = errno; unsigned char b = (unsigned char) LINUX(s); ssize_t n = write(hear[1], &b, 1); (void) n; errno = e; }
-int stla_signal_set(int s, int kind) {
-  struct sigaction a, old;
-#if defined(__APPLE__)
-  s = stla_own_signal(s);
-#endif
-  if (sigaction(s, 0, &old)) return -1;
-  if (kind >= 0) {
-    if (kind == 2 && hear[0] < 0) {
-      // Not in the place of an input or output that is closed.
-      int p[2];
-      if (pipe(p)) return -1;
-      hear[1] = fcntl(p[1], F_DUPFD_CLOEXEC, 3);
-      hear[0] = fcntl(p[0], F_DUPFD_CLOEXEC, 3);
-      close(p[0]);
-      close(p[1]);
-    }
-    memset(&a, 0, sizeof a);
-    a.sa_handler = kind == 0 ? SIG_DFL : kind == 1 ? SIG_IGN : kind == 2 ? heard : quiet;
-    a.sa_flags = SA_RESTART;
-    sigfillset(&a.sa_mask);
-    if (sigaction(s, &a, 0)) return -1;
-  }
-  return old.sa_handler == SIG_DFL ? 0 : old.sa_handler == SIG_IGN ? 1 : old.sa_handler == heard ? 2 : 3;
-}
-int stla_signal_next(void) {
-  unsigned char b;
-  for (;;) {
-    ssize_t n = read(hear[0], &b, 1);
-    if (n == 1) return b;
-    if (n == 0 || errno != EINTR) return -1;
-  }
-}
+void sd_stacks(size_t bytes) { stacks = bytes; }
 
 /// How many addresses the program may use; 0 if there is no limit.
-size_t stla_limit(void) { struct rlimit l; return getrlimit(RLIMIT_AS, &l) || l.rlim_cur == RLIM_INFINITY ? 0 : l.rlim_cur; }
+size_t sd_limit(void) { struct rlimit l; return getrlimit(RLIMIT_AS, &l) || l.rlim_cur == RLIM_INFINITY ? 0 : l.rlim_cur; }
 
-/// How much of a block the system gives: all of it, unless it was told to count addresses as memory.
-size_t stla_fits(size_t bytes) {
-  for (size_t n = bytes; n > PAGE; n /= 2) {
-    char *p = block(n, PROT_READ | PROT_WRITE);
-    if (p) { munmap(p - PAGE, n + PAGE); return n == bytes ? n : n / 2; }
+int sd_errno(void) { return errno; }
+void sd_errno_set(int e) { errno = e; }
+
+/// Processors that the program may use.
+int sd_processors(void) {
+#if defined(__linux__)
+  cpu_set_t s;
+  if (!sched_getaffinity(0, sizeof s, &s)) return CPU_COUNT(&s);
+#endif
+  long n = sysconf(_SC_NPROCESSORS_ONLN);
+  return n > 0 ? (int) n : 1;
+}
+
+// Memory for .NET's C sources. The program looks at what they give it, so it has to lie in the heap's block: these functions stand there for the ones of the C library with the same names. Sizes are powers of two, and what is freed is kept for the next one of the same size.
+enum { SIZES = 30, HEAD = 16, NATIVE = 1 << 29 };
+#define NATIVE_AT (BASE + 0xf6000000ull * 4)
+typedef struct Free { struct Free *next; } Free;
+static pthread_mutex_t native = PTHREAD_MUTEX_INITIALIZER;
+static Free *given[SIZES];
+static size_t used, ready;
+/// In front of each piece stands its size as a power of two, and behind that how far it is from its beginning.
+static size_t *head(void *p) { return (size_t *) ((char *) p - HEAD); }
+void *sd_malloc(size_t n) {
+  int k = 5;
+  while (k < SIZES && (size_t) 1 << k < n + HEAD) k++;
+  if (k == SIZES) { errno = ENOMEM; return 0; }
+  size_t bytes = (size_t) 1 << k;
+  pthread_mutex_lock(&native);
+  char *p = (char *) given[k];
+  if (p) given[k] = given[k]->next;
+  else if (used + bytes <= NATIVE) {
+    size_t more = used + bytes <= ready ? 0 : (used + bytes - ready + PAGE * 16 - 1) & -(size_t) (PAGE * 16);
+    if (!more || !mprotect(NATIVE_AT + ready, more, PROT_READ | PROT_WRITE)) p = NATIVE_AT + used, used += bytes, ready += more;
   }
-  return PAGE;
+  pthread_mutex_unlock(&native);
+  if (!p) { errno = ENOMEM; return 0; }
+  *(size_t *) p = (size_t) k | HEAD << 8;
+  return p + HEAD;
+}
+size_t sd_malloc_size(void *p) { return p ? ((size_t) 1 << (*head(p) & 255)) - (*head(p) >> 8) : 0; }
+void sd_free(void *p) {
+  if (!p) return;
+  if ((char *) p < NATIVE_AT || (char *) p >= NATIVE_AT + NATIVE) { free(p); return; }
+  size_t h = *head(p);
+  Free *f = (Free *) ((char *) p - (h >> 8));
+  pthread_mutex_lock(&native);
+  f->next = given[h & 255];
+  given[h & 255] = f;
+  pthread_mutex_unlock(&native);
+}
+void *sd_calloc(size_t n, size_t size) {
+  if (size && n > NATIVE / size) { errno = ENOMEM; return 0; }
+  void *p = sd_malloc(n * size);
+  return p ? memset(p, 0, n * size) : 0;
+}
+void *sd_realloc(void *p, size_t n) {
+  size_t has = sd_malloc_size(p);
+  if (p && n <= has) return p;
+  void *q = sd_malloc(n);
+  if (!q) return 0;
+  if (p) memcpy(q, p, has);
+  sd_free(p);
+  return q;
+}
+void *sd_aligned_alloc(size_t to, size_t n) {
+  if (to <= HEAD) return sd_malloc(n);
+  char *p = sd_malloc(n + to);
+  if (!p) return 0;
+  char *q = (char *) (((size_t) p + to - 1) & -to);
+  if (q != p) *head(q) = (*head(p) & 255) | (size_t) (q - p + HEAD) << 8;
+  return q;
+}
+char *sd_strdup(const char *s) { size_t n = strlen(s) + 1; char *p = sd_malloc(n); return p ? memcpy(p, s, n) : 0; }
+/// The caller gives no place for the answer, so the C library takes memory for it.
+char *sd_realpath(const char *path, char *to) {
+  char *r = realpath(path, to);
+  if (to || !r) return r;
+  char *p = sd_strdup(r);
+  free(r);
+  return p;
+}
+char *sd_strerror_r(int e, char *to, size_t n) {
+#if defined(__GLIBC__)
+  char *r = strerror_r(e, to, n);
+  if (r != to && n) { strncpy(to, r, n - 1); to[n - 1] = 0; }
+#else
+  strerror_r(e, to, n);
+#endif
+  return to;
+}
+/// A directory with room for the entry that was read last.
+typedef struct { DIR *real; struct dirent entry; } Dir;
+DIR *sd_opendir(const char *path) {
+  DIR *real = opendir(path);
+  Dir *d = real ? sd_malloc(sizeof(Dir)) : 0;
+  if (d) d->real = real; else if (real) closedir(real);
+  return (DIR *) d;
+}
+struct dirent *sd_readdir(DIR *dir) {
+  Dir *d = (Dir *) dir;
+  struct dirent *e = readdir(d->real);
+  return e ? memcpy(&d->entry, e, e->d_reclen < sizeof *e ? e->d_reclen : sizeof *e) : 0;
+}
+int sd_closedir(DIR *dir) { DIR *real = ((Dir *) dir)->real; sd_free(dir); return closedir(real); }
+
+// Calls from the system, one at a time: the kind and two numbers. A thread of the program takes them.
+static pthread_mutex_t one_call = PTHREAD_MUTEX_INITIALIZER, calls = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t called = PTHREAD_COND_INITIALIZER, answered = PTHREAD_COND_INITIALIZER;
+static int call[3], reply, state; // 0: nothing, 1: there is a call, 2: there is a reply
+static int ask(int kind, int a, int b) {
+  pthread_mutex_lock(&one_call);
+  pthread_mutex_lock(&calls);
+  call[0] = kind; call[1] = a; call[2] = b;
+  state = 1;
+  pthread_cond_signal(&called);
+  while (state != 2) pthread_cond_wait(&answered, &calls);
+  int r = reply;
+  state = 0;
+  pthread_mutex_unlock(&calls);
+  pthread_mutex_unlock(&one_call);
+  return r;
+}
+void sd_next_call(int *to) {
+  pthread_mutex_lock(&calls);
+  while (state != 1) pthread_cond_wait(&called, &calls);
+  memcpy(to, call, sizeof call);
+  state = 3;
+  pthread_mutex_unlock(&calls);
+}
+void sd_answer(int r) {
+  pthread_mutex_lock(&calls);
+  reply = r;
+  state = 2;
+  pthread_cond_signal(&answered);
+  pthread_mutex_unlock(&calls);
+}
+static int32_t on_child(int32_t all, int32_t console) { return ask(0, all, console); }
+static void on_terminal(void) { ask(1, 0, 0); }
+static void on_delayed(void) { ask(2, 0, 0); }
+static int32_t on_signal(int32_t code, int32_t signal) { return ask(3, code, signal); }
+extern void SystemNative_RegisterForSigChld(int32_t (*)(int32_t, int32_t));
+extern void SystemNative_SetTerminalInvalidationHandler(void (*)(void));
+extern void SystemNative_SetDelayedSigChildConsoleConfigurationHandler(void (*)(void));
+extern void SystemNative_SetPosixSignalHandler(int32_t (*)(int32_t, int32_t));
+void sd_listen(int kind) {
+  if (kind == 0) SystemNative_RegisterForSigChld(on_child);
+  if (kind == 1) SystemNative_SetTerminalInvalidationHandler(on_terminal);
+  if (kind == 2) SystemNative_SetDelayedSigChildConsoleConfigurationHandler(on_delayed);
+  if (kind == 3) SystemNative_SetPosixSignalHandler(on_signal);
 }
 
 /// Gives the first bytes of the heap memory.
-int stla_commit(size_t bytes) { return mprotect(heap, bytes, PROT_READ | PROT_WRITE); }
-
-/// The processor that generated code is for: 1 for x86-64, 2 for ARM with 64 bits, 0 for others, which have none.
-int32_t stla_processor(void) {
-#if defined(__x86_64__)
-  return 1;
-#elif defined(__aarch64__)
-  return 2;
-#else
-  return 0;
-#endif
-}
-
-/// Code that the program has made. A page can be written or run, never both at once. An ARM processor reads instructions through a cache of their own, which doesn't notice that something was written, so it has to be told.
-size_t stla_code(const uint8_t *code, size_t n) {
-#if defined(__APPLE__) && defined(__aarch64__)
-  // A Mac with an ARM processor only has pages for this if they are marked as such. Then each thread for itself can either write all of them or run them, and all threads begin with the second. So the others go on with their code while this one writes.
-  char *p = mmap(0, n, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_JIT, -1, 0);
-  if (p == MAP_FAILED) return 0;
-  pthread_jit_write_protect_np(0);
-  memcpy(p, code, n);
-  pthread_jit_write_protect_np(1);
-  sys_icache_invalidate(p, n);
-  return (size_t) p;
-#elif defined(__x86_64__) || defined(__aarch64__)
-  char *p = mmap(0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (p == MAP_FAILED) return 0;
-  memcpy(p, code, n);
-  __builtin___clear_cache(p, p + n);
-  if (mprotect(p, n, PROT_READ | PROT_EXEC)) { munmap(p, n); return 0; }
-  return (size_t) p;
-#else
-  return 0;
-#endif
-}
-void stla_code_free(size_t at, size_t n) { munmap((void *) at, n); }
-/// Runs generated code. Another thread can have written it. On ARM this one may have read what stood there before, long ago, and only forgets that when it is told: the caller has got the address after the code was complete, and `isb` comes after that.
-uint64_t stla_enter(size_t at, uint64_t *regs, uint64_t *out, uint64_t *table) {
-#if defined(__aarch64__)
-  __asm__ volatile("isb" : : : "memory");
-#endif
-  return ((uint64_t (*)(uint64_t *, uint64_t *, uint64_t *)) at)(regs, out, table);
-}
+int sd_commit(size_t bytes) { return mprotect(heap, bytes, PROT_READ | PROT_WRITE); }
+/// From now on nothing can write to the first bytes, where the object with the number 0 would be: a check for null that is missing ends the program and does not go unnoticed.
+int sd_shield(void) { return mprotect(heap, 16384, PROT_READ); }
 
 #else
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-
-// Windows counts memory as soon as somebody may use it, and gives no more than there is, together with its page file. So nothing has memory at the start. A thread that touches a place without it gets here (`touched`), and goes on when it has some:
-// that is what Linux and macOS do by themselves. Places that nobody may use, because `stla_commit` and `stla_extend` have not named them, stay an error, as there.
-enum { PIECE = 1 << 20, UNIT = 1 << 15 }; // how much comes at once, and the unit of `named`: a block of the collector
-static size_t rounded(size_t n, size_t to) { return (n + to - 1) & -to; }
-static unsigned char *named; // a bit for each unit of the heap
-/// The blocks outside of the heap, in no order; a place with the address 0 is free. Whoever looks for one while others come and go only has to find those that are there all the time.
-static struct Blocks { struct { size_t at, n; } of[500]; struct Blocks *next; } blocks;
-static SRWLOCK coming = SRWLOCK_INIT;
-static size_t least(size_t a, size_t b) { return a < b ? a : b; }
-static int may(size_t at) { return __atomic_load_n(&named[at / UNIT / 8], __ATOMIC_ACQUIRE) >> (at / UNIT % 8) & 1; }
-static void lost(size_t n) {
-  char m[] = "#\n# There is insufficient memory to continue.\n# Windows did not give           more bytes.\n", *p = strstr(m, "           more") + 10;
-  for (; n > 0; n /= 10) *--p = (char) ('0' + n % 10);
-  DWORD w;
-  WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), m, sizeof m - 1, &w, 0);
-  TerminateProcess(GetCurrentProcess(), 1);
-}
-static LONG CALLBACK touched(EXCEPTION_POINTERS *e) {
-  const EXCEPTION_RECORD *r = e->ExceptionRecord;
-  if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2 || r->ExceptionInformation[0] > 1) return EXCEPTION_CONTINUE_SEARCH;
-  size_t a = r->ExceptionInformation[1], at = a - (size_t) heap, from, n;
-  if (at < whole) {
-    if (!may(at)) return EXCEPTION_CONTINUE_SEARCH;
-    // The part of the piece around this place that may be used.
-    for (from = at & -(size_t) UNIT; from % PIECE != 0 && may(from - UNIT); from -= UNIT);
-    for (n = UNIT; (from + n) % PIECE != 0 && from + n < whole && may(from + n); n += UNIT);
-    from += (size_t) heap;
-  } else {
-    size_t b = 0;
-    from = n = 0;
-    for (struct Blocks *l = &blocks; l && !b; l = __atomic_load_n(&l->next, __ATOMIC_ACQUIRE))
-      for (int i = 0; i < 500 && !b; i++) { from = __atomic_load_n(&l->of[i].at, __ATOMIC_ACQUIRE); n = l->of[i].n; if (from && a - from < n) b = from; }
-    if (!b) return EXCEPTION_CONTINUE_SEARCH;
-    from = a - (a - b) % PIECE;
-    n = least(PIECE, b + n - from);
-  }
-  if (!VirtualAlloc((void *) from, n, MEM_COMMIT, PAGE_READWRITE)) lost(n);
-  return EXCEPTION_CONTINUE_EXECUTION;
-}
-
-int stla_reserve(size_t most, size_t bytes) {
-  heap = VirtualAlloc(0, whole = most, MEM_RESERVE, PAGE_READWRITE);
-  if (!heap) heap = VirtualAlloc(0, whole = rounded(bytes, PAGE), MEM_RESERVE, PAGE_READWRITE);
-  named = heap ? VirtualAlloc(0, whole / UNIT / 8 + 1, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) : 0;
-  return named && AddVectoredExceptionHandler(1, touched) ? 0 : -1;
-}
-/// Names a part of the heap that may be used from now on.
-int stla_extend(size_t at, size_t bytes) {
-  if (at + bytes > whole) return -1;
-  for (size_t u = at / UNIT, z = rounded(at + bytes, UNIT) / UNIT; u < z; u++) __atomic_fetch_or(&named[u / 8], (unsigned char) (1 << u % 8), __ATOMIC_RELEASE);
-  return 0;
-}
-int stla_commit(size_t bytes) { return stla_extend(0, bytes); }
-/// The next one who touches it gets new memory, with zeros.
-void stla_give_back(size_t at, size_t bytes) { VirtualFree(heap + at, bytes, MEM_DECOMMIT); }
-size_t stla_block(size_t bytes) {
-  size_t p = (size_t) VirtualAlloc(0, bytes, MEM_RESERVE, PAGE_READWRITE);
-  if (!p) return 0;
-  AcquireSRWLockExclusive(&coming);
-  struct Blocks *l = &blocks;
-  int i = 0;
-  while (l->of[i].at) {
-    if (++i < 500) continue;
-    i = 0;
-    if (!l->next) __atomic_store_n(&l->next, VirtualAlloc(0, sizeof *l, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE), __ATOMIC_RELEASE);
-    l = l->next;
-    if (!l) break;
-  }
-  if (l) { l->of[i].n = bytes; __atomic_store_n(&l->of[i].at, p, __ATOMIC_RELEASE); }
-  ReleaseSRWLockExclusive(&coming);
-  if (!l) { VirtualFree((void *) p, 0, MEM_RELEASE); return 0; }
-  return p;
-}
-void stla_leave(size_t at, size_t bytes) {
-  AcquireSRWLockExclusive(&coming);
-  for (struct Blocks *l = &blocks; l; l = l->next) for (int i = 0; i < 500; i++) if (l->of[i].at == at) __atomic_store_n(&l->of[i].at, 0, __ATOMIC_RELEASE);
-  ReleaseSRWLockExclusive(&coming);
-  VirtualFree((void *) at, 0, MEM_RELEASE);
-}
-void stla_drop(size_t at, size_t bytes) { VirtualFree((void *) at, bytes, MEM_DECOMMIT); }
-size_t stla_limit(void) { return 0; }
-size_t stla_fits(size_t bytes) {
-  for (size_t n = bytes; n > PAGE; n /= 2) { void *p = VirtualAlloc(0, n, MEM_RESERVE, PAGE_READWRITE); if (p) { VirtualFree(p, 0, MEM_RELEASE); return n == bytes ? n : n / 2; } }
-  return PAGE;
-}
-
-/// The native stack of threads that start from now on: addresses, which get memory when the stack grows. Blood asks this function for 8 MiB for each, because it stands in front of the one of the system.
-static size_t stacks;
-void stla_stacks(size_t bytes) { stacks = bytes; }
-HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, void *x, DWORD flags, DWORD *id) __asm__("CreateThread");
-HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, void *x, DWORD flags, DWORD *id) {
-  return CreateRemoteThread(GetCurrentProcess(), a, stack < stacks ? rounded(stacks, PAGE) : stack, f, x, flags | STACK_SIZE_PARAM_IS_A_RESERVATION, id);
-}
-
-int32_t stla_processor(void) {
-#if defined(__x86_64__)
-  return 1;
-#else
-  return 0;
-#endif
-}
-size_t stla_code(const uint8_t *code, size_t n) {
-  DWORD old;
-  char *p = VirtualAlloc(0, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-  if (!p) return 0;
-  memcpy(p, code, n);
-  if (!VirtualProtect(p, n, PAGE_EXECUTE_READ, &old)) { VirtualFree(p, 0, MEM_RELEASE); return 0; }
-  FlushInstructionCache(GetCurrentProcess(), p, n);
-  return (size_t) p;
-}
-void stla_code_free(size_t at, size_t n) { (void) n; VirtualFree((void *) at, 0, MEM_RELEASE); }
-#if defined(__x86_64__)
-/// Runs generated code, which is written for the calls of Linux: the three arguments come in rdi, rsi and rdx. Windows has them in other registers, and wants rdi, rsi and xmm6 to xmm15 back as they were. The code uses no vector registers, so
-/// two are enough.
-__attribute__((naked)) uint64_t stla_enter(size_t at, uint64_t *regs, uint64_t *out, uint64_t *table) {
-  __asm__(".seh_proc stla_enter\n pushq %rdi\n .seh_pushreg %rdi\n pushq %rsi\n .seh_pushreg %rsi\n subq $8, %rsp\n .seh_stackalloc 8\n .seh_endprologue\n"
-          " movq %rdx, %rdi\n movq %r8, %rsi\n movq %r9, %rdx\n callq *%rcx\n addq $8, %rsp\n popq %rsi\n popq %rdi\n retq\n .seh_endproc");
-}
-#else
-uint64_t stla_enter(size_t at, uint64_t *regs, uint64_t *out, uint64_t *table) { return 0; }
-#endif
+#error "The version for Windows is not written yet."
 #endif
 
-size_t stla_heap(void) { return (size_t) heap; }
-/// A view of memory, as Blood has it: the address and `n` elements. That of the heap, or of a new block outside of it with so many bytes, as numbers with 64 bits.
-const View *stla_view(size_t bytes, size_t n) {
+/// A view of the heap, as Blood has it: the address and `n` elements.
+const View *sd_view(size_t n) {
   static View v;
-  v.at = bytes ? (void *) stla_block(bytes) : heap;
-  v.n = !v.at ? 0 : bytes ? bytes / 8 : n;
+  v.at = heap;
+  v.n = n;
   return &v;
 }
 
-/// The first 12 bits of 1 / x. Java's functions begin with this instruction, and some of their results depend on what the processor makes of it.
-uint32_t stla_reciprocal(uint32_t x) {
-  union { uint32_t i; float f; } u = {x};
-#if defined(__x86_64__)
-  __m128 v = _mm_rcp_ss(_mm_set_ss(u.f));
-  _mm_store_ss(&u.f, v);
-#else
-  u.f = __builtin_rintf(4096 / u.f) / 4096;
-#endif
-  return u.i;
-}
-
-#include "times.h"
-
 /// Sets words to 0 that no other thread knows.
-void stla_clear(size_t at, size_t n) { memset((uint32_t *) heap + at, 0, n * 4); }
+void sd_clear(size_t at, size_t n) { memset((uint32_t *) heap + at, 0, n * 4); }
+/// Copies words of the program into the heap.
+void sd_words(size_t to, const uint32_t *from, size_t n) { memcpy((uint32_t *) heap + to, from, n * 4); }
+/// Bytes of the heap, by their addresses. The ranges may overlap.
+void sd_move(void *to, const void *from, size_t n) { memmove(to, from, n); }
+void sd_set(void *to, uint32_t v, size_t n) { memset(to, (int) v, n); }
 
-/// The system reads a file right into the heap, or writes from it: `at` counts bytes. The array is alive as long as somebody waits for that, and nothing in the heap ever moves.
-int64_t stla_read(int fd, void *b, size_t n), stla_write(int fd, const void *b, size_t n); // system.c, windows.c
-static void *room_at(size_t at, size_t n) {
-#if defined(_WIN32)
-  // Windows does not ask `touched` for a page without memory, the call would fail.
-  for (size_t i = at & ~(size_t) 4095; i < at + n; i += 4096) (void) *(volatile char *) (heap + i);
-#endif
-  return heap + at;
-}
-int64_t stla_read_in(int fd, size_t at, size_t n) { return stla_read(fd, room_at(at, n), n); }
-int64_t stla_write_from(int fd, size_t at, size_t n) { return stla_write(fd, room_at(at, n), n); }
-/// Bytes from outside of the heap.
-void stla_put_bytes(size_t at, const void *b, size_t n) { memcpy(room_at(at, n), b, n); }
-
-// Java promises that an element of an array is read and written as a whole, and that its neighbors stay as they are, whatever
-// other threads do at the same time. So a byte or a char is written on its own, and copies never split a char or a word. The C
-// library's memmove does not promise that. What these functions do is what the processor does for one instruction: it does not
-// tear an element that lies at a multiple of its size.
-void stla_put8(size_t at, uint32_t v) { __atomic_store_n((uint8_t *) heap + at, (uint8_t) v, __ATOMIC_RELAXED); }
-void stla_put16(size_t at, uint32_t v) { __atomic_store_n((uint16_t *) heap + at, (uint16_t) v, __ATOMIC_RELAXED); }
-
+// .NET promises that a reference is read and written as a whole, whatever other threads do at the same time, and the C library's memmove does not promise that. What this one does is what the processor does for one instruction: it does not tear an element that
+// lies at a multiple of its size.
 #define MOVE(k) typedef T P(k) __attribute__((vector_size(k), aligned(sizeof(T)), may_alias));
 #define ONE(k, at) *(P(k) *) (a + (at)) = *(const P(k) *) (b + (at))
 #define COPY(name) \
-__attribute__((no_builtin)) void name(size_t to, size_t from, size_t n) { \
-  T *a = (T *) heap + to; const T *b = (const T *) heap + from; \
+__attribute__((no_builtin)) void name(void *to, const void *from, size_t n) { \
+  T *a = to; const T *b = from; \
   size_t i = 0; \
   if (to - from >= n) { /* what is read does not begin before the target and end in it */ \
     for (; n - i >= 32 / sizeof(T); i += 32 / sizeof(T)) ONE(32, i); \
@@ -394,28 +294,25 @@ __attribute__((no_builtin)) void name(size_t to, size_t from, size_t n) { \
   } \
 }
 
-/// Copies elements of an array. The two ranges may overlap.
-#define T uint32_t
+typedef uint32_t T __attribute__((may_alias));
 #define P(k) words##k
-MOVE(32) MOVE(16) MOVE(8) COPY(stla_copy32)
-#undef T
-#undef P
-#define T uint16_t
-#define P(k) chars##k
-MOVE(32) MOVE(16) MOVE(8) COPY(stla_copy16)
-void stla_copy8(size_t to, size_t from, size_t n) { memmove(heap + to, heap + from, n); }
+MOVE(32) MOVE(16) MOVE(8) COPY(sd_words_at)
+/// Copies references: `n` counts them. The ranges may overlap.
+void sd_move_refs(void *to, const void *from, size_t n) { sd_words_at(to, from, n); }
 
-// The same for blocks outside of the heap, by their addresses. Two threads may use one word at the same time: each of them sees it as somebody has written it, and nothing in between.
-uint64_t stla_get64(size_t at) { return __atomic_load_n((uint64_t *) at, __ATOMIC_RELAXED); }
-void stla_put64(size_t at, uint64_t v) { __atomic_store_n((uint64_t *) at, v, __ATOMIC_RELAXED); }
-uint32_t stla_get32(size_t at) { return __atomic_load_n((uint32_t *) at, __ATOMIC_RELAXED); }
-void stla_put32(size_t at, uint32_t v) { __atomic_store_n((uint32_t *) at, v, __ATOMIC_RELAXED); }
-/// Copies words of 64 bits that nobody else writes at the same time, and gives many of them one value.
-void stla_move(size_t to, size_t from, size_t n) { memmove((void *) to, (const void *) from, n * 8); }
-void stla_fill(size_t at, size_t n, uint64_t v) { uint64_t *p = (uint64_t *) at; for (size_t i = 0; i < n; i++) p[i] = v; }
-
-/// Copies words of the program into the heap.
-void stla_words(size_t to, const uint32_t *from, size_t n) { memcpy((uint32_t *) heap + to, from, n * 4); }
+/// What the runtime says by itself.
+int64_t sd_write(int fd, const void *b, size_t n) { return write(fd, b, n); }
+const void *sd_memchr(const void *b, int c, size_t n) { return memchr(b, c, n); }
+/// The time of day (0), or since some moment (1), in nanoseconds.
+int64_t sd_clock(int id) {
+  struct timespec t;
+  clock_gettime(id ? CLOCK_MONOTONIC : CLOCK_REALTIME, &t);
+  return t.tv_sec * 1000000000ll + t.tv_nsec;
+}
+/// Bytes of the machine's memory.
+uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
+void sd_exit(int code) { _exit(code); }
+void sd_abort(void) { abort(); }
 
 // ---------------------------------------------------------------- the processor
 
@@ -424,7 +321,7 @@ void stla_words(size_t to, const uint32_t *from, size_t n) { memcpy((uint32_t *)
 __attribute__((constructor(101), target("arch=x86-64"), noinline)) static void old(void) {
   __builtin_cpu_init();
   if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("fma")) return;
-  static const char m[] = "sTLA+ needs a processor with AVX2 (Intel since 2013, AMD since 2015), and this one does not have it.\n";
+  static const char m[] = "sDafny needs a processor with AVX2 (Intel since 2013, AMD since 2015), and this one does not have it.\n";
 #if defined(_WIN32)
   DWORD w;
   WriteFile(GetStdHandle(STD_ERROR_HANDLE), m, sizeof m - 1, &w, 0);
@@ -439,7 +336,7 @@ __attribute__((constructor(101), target("arch=x86-64"), noinline)) static void o
 __attribute__((constructor(101), target("arch=armv8-a"), noinline)) static void old(void) {
   unsigned long h = getauxval(AT_HWCAP);
   if ((h & (1UL << 8)) && (h & (1UL << 20))) return; // HWCAP_ATOMICS, HWCAP_ASIMDDP
-  static const char m[] = "sTLA+ needs a processor with ARMv8.2, such as a Raspberry Pi 5 or an AWS Graviton2, and this one is older.\n";
+  static const char m[] = "sDafny needs a processor with ARMv8.2, such as a Raspberry Pi 5 or an AWS Graviton2, and this one is older.\n";
   if (write(2, m, sizeof m - 1)) {}
   _exit(1);
 }

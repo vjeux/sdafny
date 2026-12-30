@@ -1,0 +1,149 @@
+namespace sdafny
+
+// Events, semaphores and mutexes: what `WaitHandle` stands for. .NET asks its copy of the Windows functions for them.
+
+/// A handle is four times the number of the first of four words: what it is (0 if it is free), how often it can be passed, the most that this can be or the thread that has it, and how often that one has entered. A free one has the next free one there.
+pub const EVENT_MOST: u32 = 262144
+const E_FREE: u32 = 0
+/// Only one thread passes, or all do until somebody closes it.
+const E_AUTO: u32 = 1
+const E_MANUAL: u32 = 2
+const E_SEMAPHORE: u32 = 3
+const E_MUTEX: u32 = 4
+/// All threads that wait for one of these stand in the queue for this place, which no object has. Its lock is that for all of them.
+const EVENTS: u32 = 24
+
+// What waiting gives.
+const TIMED_OUT: i32 = 0x102
+const FAILED: i32 = -1
+// Numbers of errors, as in Windows.
+const NOT_OWNER: u32 = 288
+const TOO_MANY: u32 = 298
+
+@overflow(wrap) fn newEvent(kind: u32, n: u32, most: u32, vm: VM) -> i64 fails { Ex } {
+    let b = bucket(EVENTS)
+    vm.park.lock(b)
+    let a = vm.ld(G_EVENT_FREE)
+    if a != 0 { vm.st(G_EVENT_FREE, vm.ld(a + 3)) } else {
+        let k = vm.ld(G_EVENT_END)
+        if k >= EVENT_MOST { vm.park.unlock(b); fail Ex { v: EX_MEMORY } }
+        vm.st(G_EVENT_END, k + 1)
+        a = WAITABLES + k * 4
+    }
+    vm.st(a, kind)
+    vm.st(a + 1, n)
+    vm.st(a + 2, most)
+    vm.st(a + 3, 0)
+    vm.park.unlock(b)
+    a.to_i64() * 4
+}
+/// .NET: QCall!CloseHandle
+@overflow(wrap) pub fn eventClose(h: i64, vm: VM) -> i32 {
+    let a = (h >> 2).to_u32()
+    let b = bucket(EVENTS)
+    vm.park.lock(b)
+    vm.st(a, E_FREE)
+    vm.st(a + 3, vm.ld(G_EVENT_FREE))
+    vm.st(G_EVENT_FREE, a)
+    vm.park.unlock(b)
+    1
+}
+fn VM.passable(vm: VM, a: u32, id: u32) -> bool { if vm.ld(a) == E_MUTEX { vm.ld(a + 2) == 0 || vm.ld(a + 2) == id } else { vm.ld(a + 1) != 0 } }
+@overflow(wrap) fn VM.pass(vm: VM, a: u32, id: u32) {
+    let k = vm.ld(a)
+    if k == E_AUTO { vm.st(a + 1, 0) }
+    if k == E_SEMAPHORE { vm.st(a + 1, vm.ld(a + 1) - 1) }
+    if k == E_MUTEX { vm.st(a + 2, id); vm.st(a + 3, vm.ld(a + 3) + 1) }
+}
+/// Whether a thread that waits for these can go on: then it passes, and this is the number of the handle that let it. -1 if not.
+@overflow(wrap) fn VM.tryPass(vm: VM, list: u64, n: u32, all: bool, id: u32) -> i32 fails { Ex } {
+    let i: u32 = 0
+    if !all {
+        while i < n { let a = (vm.getJodd(list + i.to_u64() * 8)? >> 2).to_u32(); if vm.passable(a, id) { vm.pass(a, id); return i.to_i32() }; i += 1 }
+        return -1
+    }
+    while i < n { if !vm.passable((vm.getJodd(list + i.to_u64() * 8)? >> 2).to_u32(), id) { return -1 }; i += 1 }
+    i = 0
+    while i < n { vm.pass((vm.getJodd(list + i.to_u64() * 8)? >> 2).to_u32(), id); i += 1 }
+    0
+}
+/// Lets those go on for whom something has changed, in the order in which they came. The queue is locked.
+fn VM.wakeEvents(vm: VM) needs { Os } fails { Ex } {
+    let w = vm.waiting(EVENTS, W_EVENT, 0)
+    while w != 0 {
+        let next = vm.waiting(EVENTS, W_EVENT, w)
+        let n = vm.t(w, T_MANY)
+        let r = vm.tryPass(BASE + (vm.t(w, T_LIST).to_u64() << 3), n & 0x7fffffff, (n >> 31) != 0, w)?
+        if r >= 0 { vm.setT(w, T_PASSED, r.to_u32()); vm.remove(w, W_CALLED); vm.release(w) }
+        w = next
+    }
+}
+/// Waits for one of the handles at an address, or for all of them.
+@overflow(wrap) fn Th.waitFor(mut th: Th, list: u64, n: u32, all: bool, ms: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    let b = bucket(EVENTS)
+    vm.park.lock(b)
+    let r = vm.tryPass(list, n, all, th.id)?
+    if r >= 0 || ms == 0 { vm.park.unlock(b); return if r >= 0 { r } else { TIMED_OUT } }
+    vm.setT(th.id, T_LIST, ((list - BASE) >> 3).to_u32())
+    vm.setT(th.id, T_MANY, n | (if all { 0x80000000 } else { 0 }))
+    vm.join(th.id, EVENTS, W_EVENT)
+    if vm.t(th.id, T_INTERRUPT) != 0 { vm.remove(th.id, W_STOPPED); vm.release(th.id) }
+    vm.park.unlock(b)
+    let why = th.sit(EVENTS, if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm)
+    if why == W_STOPPED { fail interrupted(vm, mut th) }
+    if why == W_CALLED { vm.t(th.id, T_PASSED).to_i32() } else { TIMED_OUT }
+}
+/// .NET: System.Threading.WaitHandle.WaitOneCore(System.IntPtr,System.Int32)
+@overflow(wrap) pub fn waitOne(h: i64, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.box(sf, FRAME_PLAIN + 2)
+    vm.putJ(sf + 2, 0, h)
+    leave(th.waitFor(ptrTo(sf + 2, 0), 1, false, ms, vm)?, sf, mut th)
+}
+/// .NET: QCall!WaitHandle_CorWaitOnePrioritizedNative
+pub fn waitOneFirst(h: i64, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } { waitOne(h, ms, vm, mut th)? }
+/// .NET: System.Threading.WaitHandle.WaitMultipleIgnoringSyncContext(System.IntPtr*,System.Int32,System.Boolean,System.Int32)
+pub fn waitSome(list: u64, n: i32, all: bool, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } { th.waitFor(list, n.to_u32(), all, ms, vm)? }
+/// .NET: System.Threading.WaitHandle.SignalAndWaitNative(System.IntPtr,System.IntPtr,System.Int32)
+pub fn signalAndWait(h: i64, other: i64, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    let a = (h >> 2).to_u32()
+    if vm.ld(a) == E_MUTEX { if eventMutexLeave(h, vm, mut th)? == 0 { return NOT_OWNER.to_i32() } } else if vm.ld(a) == E_SEMAPHORE { let _ = eventRelease(h, 1, 0, vm, mut th)? } else { let _ = eventSet(h, vm)? }
+    waitOne(other, ms, vm, mut th)?
+}
+
+fn noNames(name: u64, vm: VM) needs { Os } { if name != 0 { missing("events, semaphores and mutexes with a name") } }
+/// .NET: QCall!CreateEventExW
+pub fn eventNew(security: i64, name: u64, flags: u32, access: u32, vm: VM, mut th: Th) -> i64 needs { Os } fails { Ex } { noNames(name, vm); vm.setT(th.id, T_ERRNO, 0); newEvent(if (flags & 1) != 0 { E_MANUAL } else { E_AUTO }, (flags >> 1) & 1, 1, vm)? }
+/// .NET: QCall!SetEvent
+pub fn eventSet(h: i64, vm: VM) -> i32 needs { Os } fails { Ex } { let b = bucket(EVENTS); vm.park.lock(b); vm.st((h >> 2).to_u32() + 1, 1); vm.wakeEvents()?; vm.park.unlock(b); 1 }
+/// .NET: QCall!ResetEvent
+pub fn eventReset(h: i64, vm: VM) -> i32 { let b = bucket(EVENTS); vm.park.lock(b); vm.st((h >> 2).to_u32() + 1, 0); vm.park.unlock(b); 1 }
+/// .NET: QCall!CreateSemaphoreExW
+pub fn eventSemaphore(security: i64, n: i32, most: i32, name: u64, flags: u32, access: u32, vm: VM, mut th: Th) -> i64 needs { Os } fails { Ex } { noNames(name, vm); vm.setT(th.id, T_ERRNO, 0); newEvent(E_SEMAPHORE, n.to_u32(), most.to_u32(), vm)? }
+/// .NET: QCall!ReleaseSemaphore
+@overflow(wrap) pub fn eventRelease(h: i64, n: i32, before: u64, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    let a = (h >> 2).to_u32()
+    let b = bucket(EVENTS)
+    vm.park.lock(b)
+    let had = vm.ld(a + 1)
+    if before != 0 { vm.putIodd(before, had.to_i32())? }
+    if had.to_u64() + n.to_u64() > vm.ld(a + 2).to_u64() { vm.park.unlock(b); vm.setT(th.id, T_ERRNO, TOO_MANY); return 0 }
+    vm.st(a + 1, had + n.to_u32())
+    vm.wakeEvents()?
+    vm.park.unlock(b)
+    1
+}
+/// .NET: QCall!CreateMutexExW
+pub fn eventMutex(security: i64, name: u64, flags: u32, access: u32, vm: VM, mut th: Th) -> i64 needs { Os } fails { Ex } { noNames(name, vm); vm.setT(th.id, T_ERRNO, 0); let h = newEvent(E_MUTEX, 0, 0, vm)?; if (flags & 1) != 0 { let _ = waitOne(h, -1, vm, mut th)? }; h }
+/// .NET: QCall!ReleaseMutex
+@overflow(wrap) pub fn eventMutexLeave(h: i64, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    let a = (h >> 2).to_u32()
+    let b = bucket(EVENTS)
+    vm.park.lock(b)
+    if vm.ld(a + 2) != th.id { vm.park.unlock(b); vm.setT(th.id, T_ERRNO, NOT_OWNER); return 0 }
+    let left = vm.ld(a + 3) - 1
+    vm.st(a + 3, left)
+    if left == 0 { vm.st(a + 2, 0); vm.wakeEvents()? }
+    vm.park.unlock(b)
+    1
+}

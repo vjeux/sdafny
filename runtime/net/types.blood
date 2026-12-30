@@ -1,0 +1,160 @@
+namespace sdafny
+
+// names: System.Runtime.CompilerServices.QCallTypeHandle
+// names: System.Runtime.CompilerServices.ObjectHandleOnStack
+// names: System.Runtime.CompilerServices.StringHandleOnStack
+// names: System.Array
+
+// Types as objects. Each class of the program has one in front of the heap, and its handle stands for .NET's address of the class.
+
+// What .NET's files call the kinds of types.
+/// .NET: System.RuntimeTypeHandle.GetCorElementType(System.RuntimeType)
+pub fn typeKind(t: RuntimeType) -> u8 { ((fact(classIn(t.r), F_KIND) >> K_ELEMENT_AT) & 0xff).to_u8() }
+/// .NET: System.Enum.InternalGetCorElementType(System.Runtime.CompilerServices.MethodTable*)
+pub fn enumKind(t: u64) -> u8 { ((fact(classAt(t.to_i64()), F_KIND) >> K_ELEMENT_AT) & 0xff).to_u8() }
+@inline(always) fn typeOrNull(c: u32) -> RuntimeType { if c == 0 { RuntimeType.null } else { typeOf(c) } }
+/// .NET: System.RuntimeTypeHandle.GetElementType(System.RuntimeType)
+pub fn typeElement(t: RuntimeType) -> RuntimeType { typeOrNull(fact(classIn(t.r), F_ELEM)) }
+/// .NET: System.RuntimeTypeHandle.GetBaseType(System.RuntimeType)
+pub fn typeBase(t: RuntimeType) -> RuntimeType { typeOrNull(fact(classIn(t.r), F_SUPER)) }
+/// .NET: System.RuntimeTypeHandle.GetArrayRank(System.RuntimeType)
+pub fn typeRank(t: RuntimeType) -> i32 { let r = (fact(classIn(t.r), F_KIND) >> K_RANK_AT) & 63; if r == 0 { 1 } else { r.to_i32() } }
+/// .NET: System.RuntimeTypeHandle.IsInterface(System.RuntimeType)
+pub fn typeIsInterface(t: RuntimeType) -> bool { (fact(classIn(t.r), F_KIND) & K_INTERFACE) != 0 }
+/// .NET: System.RuntimeTypeHandle.IsValueType(System.RuntimeType)
+pub fn typeIsValue(t: RuntimeType) -> bool { (fact(classIn(t.r), F_KIND) & K_VALUE) != 0 }
+/// .NET: System.RuntimeTypeHandle.IsGenericVariable(System.RuntimeType)
+pub fn typeIsVariable(t: RuntimeType) -> bool { false }
+/// .NET: System.RuntimeTypeHandle.ContainsGenericVariables(System.RuntimeType)
+pub fn typeIsOpen(t: RuntimeType) -> bool { (fact(classIn(t.r), F_KIND) & K_DEFINITION) != 0 }
+/// .NET: System.RuntimeTypeHandle.CanCastTo(System.RuntimeType,System.RuntimeType)
+pub fn typeFits(t: RuntimeType, to: RuntimeType) -> bool { sub(classIn(t.r), classIn(to.r)) }
+/// .NET: System.RuntimeTypeHandle.IsInstanceOfType(System.RuntimeType,System.Object)
+pub fn typeHas(t: RuntimeType, o: Object, vm: VM) -> bool { vm.isA(o.r, classIn(t.r)) }
+/// .NET: System.RuntimeTypeHandle.IsEquivalentTo(System.RuntimeType,System.RuntimeType)
+pub fn typeSame(a: RuntimeType, b: RuntimeType) -> bool { a.r == b.r }
+/// .NET: System.RuntimeTypeHandle.GetAttributes(System.RuntimeType)
+@overflow(wrap) pub fn typeFlags(t: RuntimeType) -> i32 { let d: [u32] = CLASS_DEFS; let k = d[classIn(t.r).to_u64() * 2]; if k >= 0xffffff00 { return 0x2101 }; let f: [u32] = DEF_FACTS; f[k.to_u64() * 8 + 5].to_i32() }
+
+/// Its name (0), what `ToString` says (1), or the whole name (2).
+/// .NET: System.RuntimeType.GetCachedName(System.TypeNameKind)
+pub fn typeText(t: RuntimeType, kind: i32, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let b: Vec<u8> = Vec.new()
+    let c = classIn(t.r)
+    if kind == 0 { shortName(c, mut b) } else if kind == 1 { typeName(c, mut b) } else { wholeName(c, mut b) }
+    newText8(b.view_of(), vm, mut th)?
+}
+@overflow(wrap) fn shortName(c: u32, mut out: Vec<u8>) {
+    let d: [u32] = CLASS_DEFS
+    let def = d[c.to_u64() * 2]
+    if def >= 0xffffff00 {
+        shortName(fact(c, F_ELEM), mut out)
+        let n = def & 0xff
+        if n == 0xfe { out.push('&'); return () }
+        if n == 0xff { out.push('*'); return () }
+        dimensions(n, mut out)
+        return ()
+    }
+    let f: [u32] = DEF_FACTS
+    let t: [u8] = DEF_TEXT
+    let k = def.to_u64() * 8
+    put(mut out, t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()])
+}
+/// .NET: System.RuntimeType.get_Namespace()
+@overflow(wrap) pub fn typeSpace(t: RuntimeType, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let d: [u32] = CLASS_DEFS
+    let f: [u32] = DEF_FACTS
+    let b: [u8] = DEF_TEXT
+    let c = classIn(t.r)
+    while d[c.to_u64() * 2] >= 0xffffff00 { c = fact(c, F_ELEM) }
+    let k = d[c.to_u64() * 2].to_u64() * 8
+    while f[k + 4] != 0 { k = (f[k + 4] - 1).to_u64() * 8 }
+    if f[k + 3] == 0 { return Str.null }
+    newText8(b[f[k + 2].to_u64()..(f[k + 2] + f[k + 3]).to_u64()], vm, mut th)?
+}
+/// What the library has worked out about a type, such as the names of an enum.
+/// .NET: System.RuntimeType.get_GenericCache()
+pub fn typeCache(t: RuntimeType, vm: VM) -> Object { Object { r: vm.getLv(t.r, 8) } }
+/// .NET: System.RuntimeType.set_GenericCache(System.Object)
+pub fn typeCacheSet(t: RuntimeType, o: Object, vm: VM) { vm.putLv(t.r, 8, o.r) }
+
+/// Writes an object where the library wants it.
+fn VM.give(vm: VM, to: ObjectHandleOnStack, r: u32) { vm.putLat(locOf(to.v_ptr), 0, r) }
+/// The arguments of a generic type.
+// makes: System.Type[]
+// makes: System.RuntimeType[]
+/// .NET: QCall!RuntimeTypeHandle_GetInstantiation
+@overflow(wrap) pub fn typeArguments(t: QCallTypeHandle, out: ObjectHandleOnStack, exact: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let d: [u32] = CLASS_DEFS
+    let args: [u32] = CLASS_ARGS
+    let k = classAt(t.v_handle).to_u64() * 2
+    let from = d[k + 1]
+    let n = d[k + 3] - from
+    if n == 0 { return () }
+    let a = newArr(if exact != 0 { C_RuntimeType_s } else { C_Type_s }, n.to_i64(), 4, vm, mut th)?
+    let i: u32 = 0
+    while i < n { vm.st(a + 4 + i, typeOf(args[(from + i).to_u64()]).r); i += 1 }
+    vm.give(out, a)
+}
+
+// ---------------------------------------------------------------- enums
+
+// makes: System.Byte[]
+// makes: System.UInt16[]
+// makes: System.UInt32[]
+// makes: System.UInt64[]
+/// The values of an enum in the order of the program, as numbers without a sign, and their names.
+/// .NET: QCall!Enum_GetValuesAndNames
+@overflow(wrap) pub fn enumValues(t: QCallTypeHandle, values: ObjectHandleOnStack, names: ObjectHandleOnStack, wantNames: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let c = classAt(t.v_handle)
+    let e: [u32] = ENUMS
+    let a: u64 = 0
+    let z = e.len() / 3
+    while a < z { let m = (a + z) / 2; if e[m * 3] < c { a = m + 1 } else { z = m } }
+    let from = e[a * 3 + 1].to_u64()
+    let n = e[a * 3 + 2].to_u64()
+    let kind = (fact(c, F_KIND) >> K_ELEMENT_AT) & 0xff
+    let (cls, size) = match kind { 4 | 5 | 2 => (C_Byte_s, 1u32), 6 | 7 => (C_UInt16_s, 2u32), 8 | 9 => (C_UInt32_s, 4u32), 10 | 11 => (C_UInt64_s, 8u32), _ => { missing("an enum of a rare kind of number"); (C_UInt64_s, 8u32) } }
+    let sf = th.enter(2, vm)
+    let v = newArr(cls, n.to_i64(), size, vm, mut th)?
+    vm.root(sf, v)
+    let l: [u64] = ENUM_VALUES
+    let i: u64 = 0
+    while i < n {
+        let x = l[from + i]
+        let p = ptrTo(v, 16) + i * size.to_u64()
+        if size == 1 { vm.putYodd(p, x.to_u8())? } else if size == 2 { vm.putCodd(p, x.to_u16())? } else if size == 4 { vm.putUodd(p, x.to_u32())? } else { vm.putQodd(p, x)? }
+        i += 1
+    }
+    vm.give(values, v)
+    if wantNames != 0 {
+        let s = newArr(C_Str_s, n.to_i64(), 4, vm, mut th)?
+        vm.root(sf + 1, s)
+        let w: [u32] = ENUM_NAMES
+        let b: [u8] = DEF_TEXT
+        i = 0
+        while i < n { let k = (from + i) * 2; let x = newText8(b[w[k].to_u64()..(w[k] + w[k + 1]).to_u64()], vm, mut th)?; vm.st(s + 4 + i.to_u32(), x.r); i += 1 }
+        vm.give(names, s)
+    }
+    th.sp = sf
+}
+
+// ---------------------------------------------------------------- attributes
+
+/// Whether a type has an attribute of a class, or of one that extends it.
+/// .NET: System.Reflection.CustomAttribute.IsDefined(System.RuntimeType,System.RuntimeType,System.Boolean)
+@overflow(wrap) pub fn attributeHas(t: RuntimeType, a: RuntimeType, inherit: bool, vm: VM) -> bool {
+    let l: [u32] = ATTRIBUTES
+    let want = classIn(a.r)
+    let c = classIn(t.r)
+    if fact(c, F_ELEM) != 0 { return false }
+    let own = true
+    while c != 0 {
+        let i: u64 = 0
+        while i * 3 < l.len() { if l[i * 3] == c && sub(l[i * 3 + 1], want) && (own || l[i * 3 + 2] != 0) { return true }; i += 1 }
+        if !inherit { return false }
+        c = fact(c, F_SUPER)
+        own = false
+    }
+    false
+}

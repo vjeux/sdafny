@@ -1,0 +1,26 @@
+namespace sdafny
+
+// Parts of .NET's library that this program does not have yet. Who gets there ends the program with a message that says so.
+
+// Types that are made while the program runs, and methods and fields as objects.
+// gap: System.Reflection.Emit.
+// gap: System.Reflection.CustomAttribute.
+// gap: System.Reflection.RuntimeAssembly.
+// gap: System.RuntimeType+RuntimeTypeCache
+// gap: System.RuntimeType+ActivatorCache.
+// gap: System.Diagnostics.StackTrace.
+// gap: System.Runtime.Loader.
+
+// Expressions that are run while they are still trees.
+// gap: System.Linq.Expressions.Interpreter.
+
+// What `dafny verify` has no use for: the web, encryption, settings in XML files, and libraries as data.
+// gap: System.Net.Http.
+// gap: System.Net.Quic.
+// gap: System.Net.Security.
+// gap: System.Net.NetworkInformation.
+// gap: System.Security.Cryptography.
+// gap: System.Formats.Asn1.
+// gap: System.Configuration.
+// gap: System.Reflection.Metadata.
+// gap: System.Xml.XmlDownloadManager

@@ -1,0 +1,45 @@
+namespace sdafny
+
+// `lock`, and what threads do for a moment.
+
+// uses: System.Threading.SynchronizationLockException..ctor()
+// uses: System.ArgumentNullException..ctor(System.String)
+/// .NET: System.Threading.Monitor.Enter(System.Object)
+@inline(always) pub fn monitorEnter(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; th.lock(o.r, vm) }
+@cold fn nullLock(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ArgumentNullException.new_String(newText8("obj", vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
+/// .NET: System.Threading.Monitor.ReliableEnter(System.Object,System.Boolean&)
+@inline(always) pub fn monitorEnterMark(o: Object, mut taken: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; th.lock(o.r, vm); taken = true }
+/// .NET: System.Threading.Monitor.ReliableEnterTimeout(System.Object,System.Int32,System.Boolean&)
+@overflow(wrap) pub fn monitorTry(o: Object, ms: i32, mut taken: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; taken = th.lockSlow(o.r, if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm) }
+/// .NET: System.Threading.Monitor.Exit(System.Object)
+@inline(always) pub fn monitorExit(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; if !th.unlock(o.r, vm) { fail notOwner(vm, mut th) } }
+@cold fn notOwner(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(SynchronizationLockException.new(vm, mut th)?.r) } catch { e => e } }
+/// .NET: System.Threading.Monitor.IsEnteredNative(System.Object)
+pub fn monitorHas(o: Object, vm: VM, mut th: Th) -> bool { th.owns(o.r, vm) }
+
+/// .NET: System.Threading.Monitor.ObjWait(System.Int32,System.Object)
+@overflow(wrap) pub fn monitorWait(ms: i32, o: Object, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if o.r == 0 { fail nullRef() }
+    if !th.owns(o.r, vm) { fail notOwner(vm, mut th) }
+    let why = th.await_(o.r, if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm)
+    if why == W_STOPPED { fail interrupted(vm, mut th) }
+    why == W_CALLED
+}
+/// .NET: System.Threading.Monitor.ObjPulse(System.Object)
+pub fn monitorPulse(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullRef() }; if !th.owns(o.r, vm) { fail notOwner(vm, mut th) }; let _ = vm.pulse(o.r) }
+/// .NET: System.Threading.Monitor.ObjPulseAll(System.Object)
+pub fn monitorPulseAll(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullRef() }; if !th.owns(o.r, vm) { fail notOwner(vm, mut th) }; while vm.pulse(o.r) {} }
+
+/// .NET: System.Environment.get_TickCount()
+@overflow(wrap) pub fn ticks() -> i32 needs { Os } { (clockNanos(1) / 1000000).to_i32() }
+/// .NET: System.Environment.get_TickCount64()
+pub fn ticksLong() -> i64 needs { Os } { clockNanos(1) / 1000000 }
+
+/// .NET: System.Threading.Thread.get_OptimalMaxSpinWaitsPerSpinIteration()
+pub fn spinsMost() -> i32 { 7 }
+/// .NET: System.Threading.Thread.SpinWaitInternal(System.Int32)
+@overflow(wrap) pub fn spinWait(n: i32, vm: VM, mut th: Th) needs { Os } { let i: i32 = 0; while i < n { let _ = vm.ldv(G_STOP); i += 1 }; th.poll(vm) }
+/// .NET: QCall!ThreadNative_YieldThread
+pub fn threadYield(vm: VM, mut th: Th) -> i32 needs { Os } { th.outside(vm); vm.nap(1); th.inside(vm); 1 }
+/// .NET: System.Threading.Thread.SleepInternal(System.Int32)
+@overflow(wrap) pub fn threadSleep(ms: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if ms == 0 { let _ = threadYield(vm, mut th); return () }; if th.sleep(if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm) == W_STOPPED { fail interrupted(vm, mut th) } }

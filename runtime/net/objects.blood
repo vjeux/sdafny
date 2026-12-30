@@ -1,0 +1,78 @@
+namespace sdafny
+
+// Objects and arrays. Where .NET has a table for a class at an address, the class has a number here that stands for that address: the fields of the table are functions.
+
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.GetMethodTable(System.Object)
+@inline(always) pub fn tableOf(o: Object, vm: VM) -> u64 { handleOf(vm.cls(o.r)).to_u64() }
+/// Bytes of an element, 0 for what is no array and no string.
+/// .NET: System.Runtime.CompilerServices.MethodTable.ComponentSize
+@inline(always) pub fn tableElement(t: u64) -> u16 { let c = classAt(t.to_i64()); if (fact(c, F_KIND) & 0xff) == K_PLAIN { 0 } else { fact(c, F_SIZE).to_u16() } }
+/// Bytes of an object with the two words of 64 bits that it has in .NET in front of its fields, and without elements.
+/// .NET: System.Runtime.CompilerServices.MethodTable.BaseSize
+@overflow(wrap) pub fn tableBase(t: u64) -> u32 { let c = classAt(t.to_i64()); let k = fact(c, F_KIND); if (k & 0xff) == K_PLAIN { fact(c, F_SIZE) * 4 + 8 } else if (k & 0xff) == K_TEXT { 22 } else { 24 + multiHead((k >> K_RANK_AT) & 63) } }
+/// The bits that .NET's library looks at.
+/// .NET: System.Runtime.CompilerServices.MethodTable.Flags
+@overflow(wrap) pub fn tableFlags(t: u64) -> u32 {
+    let c = classAt(t.to_i64())
+    let k = fact(c, F_KIND)
+    let r: u32 = 0
+    if (k & 0xff) != K_PLAIN { r = 0x80000000 | (fact(c, F_SIZE) & 0xffff) }
+    if (k & 0xff) == K_ARRAY_OF_REFS || fact(c, F_REFS) != fact(c + 1, F_REFS) { r |= 0x1000000 }
+    let e = (k >> K_ELEMENT_AT) & 0xff
+    if (k & K_VALUE) != 0 { r |= if (k & K_ENUM) != 0 { 0x60000 } else if e != 0x11 { 0x70000 } else if (k & K_NULLABLE) != 0 { 0x50000 } else { 0x40000 } } else if (k & K_INTERFACE) != 0 { r |= 0xc0000 } else if e == 0x1d || e == 0x14 { r |= 0x80000 }
+    if (r & 0x80000000) == 0 { r |= if (k & K_DEFINITION) != 0 { 0x30 } else if (k & K_GENERIC) != 0 { 0x10 } else { 0 }; if (k & K_CONSTRUCTOR) != 0 { r |= 0x200 } }
+    r
+}
+/// .NET: System.Runtime.CompilerServices.MethodTable.ElementType
+pub fn tableElementType(t: u64) -> u64 { handleOf(fact(classAt(t.to_i64()), F_ELEM)).to_u64() }
+/// .NET: System.Runtime.CompilerServices.MethodTable.GetNumInstanceFieldBytes()
+pub fn tableBytes(t: Loc, vm: VM) -> u32 { more(classAt(t.b().to_i64()), M_BYTES) }
+/// .NET: System.Runtime.CompilerServices.MethodTable.ParentMethodTable
+pub fn tableParent(t: u64) -> u64 { handleOf(fact(classAt(t.to_i64()), F_SUPER)).to_u64() }
+
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(System.Object)
+pub fn objectHash(o: Object, vm: VM, mut th: Th) -> i32 { identity(o.r, vm, mut th) }
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.TryGetHashCode(System.Object)
+pub fn objectHadHash(o: Object, vm: VM) -> i32 { hadIdentity(o.r, vm) }
+/// Another object of the same class, and with the same number of elements, without anything in it.
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.AllocateUninitializedClone(System.Object)
+@overflow(wrap) pub fn objectLike(o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    if o.r == 0 { fail nullRef() }
+    let c = vm.cls(o.r)
+    let k = fact(c, F_KIND)
+    if (k & 0xff) == K_PLAIN { return Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? } }
+    let n = vm.ld(o.r + 2)
+    if (k & 0xff) == K_TEXT { return Object { r: newString(n.to_i32(), vm, mut th)?.r } }
+    let w = arrayWords(n, fact(c, F_SIZE)).to_u32() + (multiHead((k >> K_RANK_AT) & 63) >> 2)
+    let r = alloc(c, w, vm, mut th)?
+    vm.st(r + 2, n)
+    published()
+    Object { r: r }
+}
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.GetObjectValue(System.Object)
+pub fn objectValue(o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { if o.r == 0 || (fact(vm.cls(o.r), F_KIND) & K_VALUE) == 0 { return o }; let r = objectLike(o, vm, mut th)?; vm.move_(ptrTo(r.r, 8), ptrTo(o.r, 8), (fact(vm.cls(o.r), F_SIZE).to_u64() << 2) - 8)?; r }
+/// A box for the value at an address, for a class that only its number says. A `Nullable` becomes a box of what it has, or null.
+// makes boxes for elements
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.Box(System.Runtime.CompilerServices.MethodTable*,System.Byte&)
+@overflow(wrap) pub fn objectBox(t: u64, a: Loc, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let c = classAt(t.to_i64()); if (fact(c, F_KIND) & K_NULLABLE) != 0 { if !vm.getZat(a, 0) { return Object.null }; let e = more(c, M_INNER); return objectBox(handleOf(e).to_u64(), a.by((more(c, M_BYTES) - more(e, M_BYTES)).to_i32()), vm, mut th)? }; let r = alloc(c, fact(c, F_SIZE), vm, mut th)?; vm.move_(ptrTo(r, 8), a.ptr(), more(c, M_BYTES).to_u64())?; published(); Object { r: r } }
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack()
+pub fn stackEnough(vm: VM, mut th: Th) needs { Os } fails { Ex } { if !stackIsEnough(vm, mut th) { fail thrown(InsufficientExecutionStackException.new(vm, mut th)?.r) } }
+// uses: System.InsufficientExecutionStackException..ctor()
+/// .NET: System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()
+@overflow(wrap) pub fn stackIsEnough(vm: VM, mut th: Th) -> bool needs { Os } { here() > th.low + 262144 && th.sp + 65536 < th.limit }
+
+// ---------------------------------------------------------------- exceptions
+
+/// .NET: System.Exception.IsImmutableAgileException(System.Exception)
+pub fn exceptionFixed(e: Exception) -> bool { false }
+/// .NET: System.Exception.PrepareForForeignExceptionRaise()
+pub fn exceptionForeign() {}
+/// There are no stack traces.
+/// .NET: System.Exception.GetStackTracesDeepCopy(System.Exception,System.Byte[]&,System.Object[]&)
+pub fn exceptionTraces(e: Exception, mut a: Arr, mut b: Arr) { a = Arr.null; b = Arr.null }
+/// .NET: System.Exception.SaveStackTracesFromDeepCopy(System.Exception,System.Byte[],System.Object[])
+pub fn exceptionTracesBack(e: Exception, a: Arr, b: Arr) {}
+/// .NET: QCall!ExceptionNative_GetMessageFromNativeResources
+pub fn exceptionMessage(kind: i32, out: StringHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } { let s = newText8(if kind == 1 { "Thread was being aborted." } else if kind == 2 { "Thread was interrupted from a waiting state." } else { "Insufficient memory to continue the execution of the program." }, vm, mut th)?; vm.putLat(locOf(out.v_ptr), 0, s.r) }
+/// .NET: System.Environment.FailFast(System.String)
+pub fn failFast(s: Str, vm: VM, mut th: Th) needs { Os } { let t: Vec<u8> = Vec.new(); put(mut t, "Process terminated. "); if s.r != 0 { s.utf8(vm, mut t) }; t.push('\n'); write(2, t.view_of()); Os.abort() }

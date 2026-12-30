@@ -1,0 +1,138 @@
+namespace sdafny
+
+// What the collector treats in another way than fields: handles, and the blocks that objects get if they have a lock and a hash.
+
+// ---------------------------------------------------------------- handles
+
+// A handle is the address of four words: the object, the kind, a second object, and the next free one. The library reads the object there itself.
+pub const HANDLE_MOST: u32 = 1048576
+// The kinds of .NET. A weak one does not keep its object. A pair keeps the second one as long as something else keeps the first one.
+pub const HANDLE_WEAK: u32 = 0
+pub const HANDLE_LONG: u32 = 1
+pub const HANDLE_NORMAL: u32 = 2
+pub const HANDLE_PINNED: u32 = 3
+pub const HANDLE_PAIR: u32 = 6
+const HANDLE_NONE: u32 = 0xffffffff
+
+/// A handle is the address of a word with the reference: .NET's library reads it as such.
+@inline(always) @overflow(wrap) pub fn slotOf(h: i64) -> u32 { ((h.to_u64() - BASE) >> 2).to_u32() }
+@overflow(wrap) pub fn newHandle(o: u32, kind: u32, second: u32, vm: VM) -> i64 fails { Ex } {
+    vm.spin(G_HANDLE_LOCK)
+    let h = vm.ld(G_HANDLE_FREE)
+    if h != 0 { vm.st(G_HANDLE_FREE, vm.ld(h + 3)) } else {
+        let n = vm.ld(G_HANDLE_END)
+        if n >= HANDLE_MOST { vm.unspin(G_HANDLE_LOCK); fail Ex { v: EX_MEMORY } }
+        vm.st(G_HANDLE_END, n + 1)
+        h = HANDLES + n * 4
+    }
+    vm.st(h, o)
+    vm.st(h + 1, kind)
+    vm.st(h + 2, second)
+    vm.unspin(G_HANDLE_LOCK)
+    ptrTo(h, 0).to_i64()
+}
+@overflow(wrap) pub fn freeHandle(p: i64, vm: VM) {
+    let h = slotOf(p)
+    vm.spin(G_HANDLE_LOCK)
+    vm.st(h, 0)
+    vm.st(h + 1, HANDLE_NONE)
+    vm.st(h + 2, 0)
+    vm.st(h + 3, vm.ld(G_HANDLE_FREE))
+    vm.st(G_HANDLE_FREE, h)
+    vm.unspin(G_HANDLE_LOCK)
+}
+@overflow(wrap) pub fn markHandles(color: u32, vm: VM, mut work: Vec<u32>) {
+    let h = HANDLES
+    let end = HANDLES + vm.ld(G_HANDLE_END) * 4
+    while h < end { let k = vm.ld(h + 1); if k == HANDLE_NORMAL || k == HANDLE_PINNED { reach(vm.ld(h), color, vm, mut work) }; h += 4 }
+}
+/// Marks the second objects of pairs whose first one was found. True if there was one that was not marked before.
+@overflow(wrap) pub fn markPairs(color: u32, vm: VM, mut work: Vec<u32>) -> bool {
+    let h = HANDLES
+    let end = HANDLES + vm.ld(G_HANDLE_END) * 4
+    let any = false
+    while h < end {
+        if vm.ld(h + 1) == HANDLE_PAIR && vm.ld(h) != 0 && vm.ld(h + 2) != 0 && vm.found(vm.ld(h), color) && !vm.found(vm.ld(h + 2), color) { reach(vm.ld(h + 2), color, vm, mut work); any = true }
+        h += 4
+    }
+    any
+}
+@overflow(wrap) pub fn dropHandles(color: u32, vm: VM) {
+    let h = HANDLES
+    let end = HANDLES + vm.ld(G_HANDLE_END) * 4
+    while h < end { if vm.ld(h + 1) != HANDLE_NONE && vm.ld(h) != 0 && !vm.found(vm.ld(h), color) { vm.st(h, 0); vm.st(h + 2, 0) }; h += 4 }
+}
+
+// ---------------------------------------------------------------- locks and hashes
+
+// The second word of an object is its lock, or its hash, or the number of a block that has both: four words, the lock, the hash, the object, and how often its owner has entered beyond what the lock can count. A free one has the next free one there.
+pub const SYNC_MOST: u32 = 65536
+pub const H_HASH: u32 = 0x40000000
+pub const H_SYNC: u32 = 0x80000000
+/// .NET's hashes of objects have 26 bits.
+pub const HASH_MASK: u32 = 0x3ffffff
+
+@overflow(wrap) fn VM.newSync(vm: VM, o: u32) -> u32 {
+    vm.spin(G_SYNC_LOCK)
+    let a = vm.ld(G_SYNC_FREE)
+    if a != 0 { vm.st(G_SYNC_FREE, vm.ld(a + 3)) } else {
+        let n = vm.ld(G_SYNC_END)
+        assert n < SYNC_MOST
+        vm.st(G_SYNC_END, n + 1)
+        a = SYNCS + n * 4
+    }
+    vm.st(a, 0)
+    vm.st(a + 1, 0)
+    vm.st(a + 2, o)
+    vm.st(a + 3, 0)
+    vm.unspin(G_SYNC_LOCK)
+    a
+}
+@overflow(wrap) fn VM.freeSync(vm: VM, a: u32) { vm.spin(G_SYNC_LOCK); vm.st(a + 2, 0); vm.st(a + 3, vm.ld(G_SYNC_FREE)); vm.st(G_SYNC_FREE, a); vm.unspin(G_SYNC_LOCK) }
+/// Gives an object a block. `h` is what its second word has.
+@overflow(wrap) pub fn VM.inflate(vm: VM, o: u32, h: u32) {
+    let a = vm.newSync(o)
+    if (h & H_HASH) != 0 { vm.st(a + 1, h & HASH_MASK) } else { vm.st(a, h) }
+    if !vm.cas(o + 1, h, H_SYNC | ((a - SYNCS) >> 2)) { vm.freeSync(a) }
+}
+@overflow(wrap) pub fn dropSyncs(color: u32, vm: VM) {
+    let a = SYNCS
+    let end = SYNCS + vm.ld(G_SYNC_END) * 4
+    while a < end { if vm.ld(a + 2) != 0 && !vm.found(vm.ld(a + 2), color) { vm.freeSync(a) }; a += 4 }
+}
+/// The hash of an object that no class has given one: numbers in the order in which objects are asked for one, each thread for itself, exactly as in .NET.
+@overflow(wrap) pub fn identity(o: u32, vm: VM, mut th: Th) -> i32 {
+    if o == 0 { return 0 }
+    loop {
+        let h = vm.ldv(o + 1)
+        if (h & H_HASH) != 0 { return (h & HASH_MASK).to_i32() }
+        if (h & H_SYNC) != 0 {
+            let a = SYNCS + (h & ~H_SYNC) * 4
+            let had = vm.ldv(a + 1)
+            if had != 0 { return had.to_i32() }
+            let new = th.nextHash()
+            if vm.cas(a + 1, 0, new) { return new.to_i32() }
+        } else if h == 0 {
+            let new = th.nextHash()
+            if vm.cas(o + 1, 0, H_HASH | new) { return new.to_i32() }
+        } else { vm.inflate(o, h) }
+    }
+}
+/// What .NET has for that, without making one.
+@overflow(wrap) pub fn hadIdentity(o: u32, vm: VM) -> i32 {
+    if o == 0 { return 0 }
+    let h = vm.ldv(o + 1)
+    if (h & H_HASH) != 0 { return (h & HASH_MASK).to_i32() }
+    if (h & H_SYNC) != 0 { return vm.ldv(SYNCS + (h & ~H_SYNC) * 4 + 1).to_i32() }
+    0
+}
+/// Each thread has its own sequence, so that two of them don't give out the same ones: see `Thread::GetNewHashCode` in CoreCLR.
+@overflow(wrap) fn Th.nextHash(mut th: Th) -> u32 {
+    loop {
+        th.seed = th.seed * (th.id * 4 + 5) + 1
+        let h = th.seed >> 6
+        if h != 0 { return h }
+    }
+}
+/// What a new thread begins with.
+@overflow(wrap) pub fn VM.firstSeed(vm: VM) -> u32 { vm.spin(G_SYNC_LOCK); let s = vm.ld(G_SEED) * 1566083941 + 1; vm.st(G_SEED, s); vm.unspin(G_SYNC_LOCK); s }

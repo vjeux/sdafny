@@ -1,0 +1,159 @@
+namespace sdafny
+
+// names: System.Threading.Thread
+// names: System.Threading.ThreadHandle
+// place: THREAD_TOKEN System.Threading.Thread._DONT_USE_InternalThread
+// place: THREAD_NUMBER System.Threading.Thread._managedThreadId
+// place: THREAD_PRIORITY System.Threading.Thread._priority
+// place: THREAD_HELPER System.Threading.Thread._startHelper
+// place: HELPER_STACK System.Threading.Thread+StartHelper._maxStackSize
+
+// Threads as objects. A Thread object has a field for .NET's own runtime: here its lowest bits say how far the thread is, bit 4 and 5 whether the program may end without it and whether it belongs to the pool, and from bit 8 on stands its number in the table of threads while it runs.
+
+const S_MADE: u64 = 1
+const S_RUNS: u64 = 2
+const S_ENDED: u64 = 3
+const S_HOW: u64 = 7
+const S_BACK: u64 = 16
+const S_POOL: u64 = 32
+@inline(always) fn VM.token(vm: VM, o: u32) -> u64 { vm.getQv(o, THREAD_TOKEN) }
+@inline(always) fn VM.tokenSet(vm: VM, o: u32, v: u64) { vm.putQv(o, THREAD_TOKEN, v) }
+fn VM.tokenBits(vm: VM, o: u32, clear: u64, set: u64) { let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); let a = (o.to_u64() * 4 + THREAD_TOKEN.to_u64()) >> 3; loop { let v = m[a].load(std.sync.Ordering.SeqCst); let (_, ok) = m[a].compare_exchange(v, (v & ~clear) | set, std.sync.Ordering.SeqCst, std.sync.Ordering.SeqCst); if ok { return () } } }
+
+// uses: System.Threading.ThreadStateException..ctor(System.String)
+// uses: System.Threading.ThreadInterruptedException..ctor()
+@cold fn badState(t: str, vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ThreadStateException.new_String(newText8(t, vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
+const DEAD: str = "Thread is dead; state cannot be accessed."
+/// A wait has ended because somebody has called `Interrupt`.
+@cold pub fn interrupted(vm: VM, mut th: Th) -> Ex needs { Os } { vm.setT(th.id, T_INTERRUPT, 0); try { thrown(ThreadInterruptedException.new(vm, mut th)?.r) } catch { e => e } }
+
+/// .NET: System.Threading.Thread.Initialize()
+pub fn threadInit(t: Thread, vm: VM) { vm.putI(t.r, THREAD_NUMBER, (vm.add(G_THREAD_NUMBER, 1) + 2).to_i32()); vm.tokenSet(t.r, S_MADE) }
+/// The object of this thread. The main one, and those that the program did not make, have none before somebody asks.
+// makes: System.Threading.Thread
+/// .NET: System.Threading.Thread.GetCurrentThreadNative()
+pub fn threadCurrent(vm: VM, mut th: Th) -> Thread needs { Os } fails { Ex } {
+    let o = vm.t(th.id, T_OBJ)
+    if o == 0 {
+        o = alloc(C_Thread, fact(C_Thread, F_SIZE), vm, mut th)?
+        vm.putI(o, THREAD_NUMBER, 1)
+        vm.putI(o, THREAD_PRIORITY, 2)
+        vm.tokenSet(o, S_RUNS | (th.id.to_u64() << 8))
+        published()
+        vm.setT(th.id, T_OBJ, o)
+    }
+    Thread { r: o }
+}
+/// .NET: System.Threading.Thread.get_ManagedThreadId()
+pub fn threadNumberOf(t: Thread, vm: VM) -> i32 fails { Ex } { if t.r == 0 { fail nullRef() }; vm.getI(t.r, THREAD_NUMBER) }
+/// .NET: System.Environment.get_CurrentManagedThreadId()
+pub fn threadNumber(vm: VM, mut th: Th) -> i32 { let o = vm.t(th.id, T_OBJ); if o == 0 { 1 } else { vm.getI(o, THREAD_NUMBER) } }
+/// .NET: System.Threading.Thread.StartCore()
+@overflow(wrap) pub fn threadBegin(t: Thread, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let v = vm.token(t.r)
+    if (v & S_HOW) != S_MADE { fail badState("Thread is running or terminated; it cannot restart.", vm, mut th) }
+    vm.tokenSet(t.r, (v & ~S_HOW) | S_RUNS)
+    let h = vm.getL(t.r, THREAD_HELPER)
+    let deep = if h == 0 { 0 } else { vm.getI(h, HELPER_STACK) }
+    if vm.newThread(t.r, (v & S_BACK) != 0, deep.to_u64(), mut th) == 0 { vm.tokenSet(t.r, v); fail Ex { v: EX_MEMORY } }
+    // Who starts a thread waits until it is there, as in .NET.
+    th.outside(vm)
+    let n: u32 = 0
+    while vm.token(t.r) < 256 && (vm.token(t.r) & S_HOW) == S_RUNS { n += 1; if n > 200 { vm.nap(20) } }
+    th.inside(vm)
+}
+// uses: System.Threading.Thread.StartCallback()
+/// What a thread runs.
+pub fn threadStart(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o == 0 { let t = Thread { r: alloc(C_Thread, fact(C_Thread, F_SIZE), vm, mut th)? }; threadInit(t, vm); vm.putI(t.r, THREAD_PRIORITY, 2); vm.tokenSet(t.r, S_RUNS | S_BACK | (th.id.to_u64() << 8)); published(); vm.setT(th.id, T_OBJ, t.r); answerCalls(vm, mut th)? }; vm.tokenBits(o, 0, th.id.to_u64() << 8); Thread.StartCallback(Thread { r: o }, vm, mut th)? }
+/// It has ended: who waits for that goes on.
+pub fn threadEnded(o: u32, vm: VM) needs { Os } {
+    vm.tokenBits(o, ~(S_BACK | S_POOL), S_ENDED)
+    let b = bucket(o)
+    vm.park.lock(b)
+    loop { let w = vm.waiting(o, W_EVENT, 0); if w == 0 { break }; vm.remove(w, W_CALLED); vm.release(w) }
+    vm.park.unlock(b)
+}
+/// .NET: System.Threading.Thread.Join(System.Int32)
+@overflow(wrap) pub fn threadJoin(t: Thread, ms: i32, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if t.r == 0 { fail nullRef() }
+    if (vm.token(t.r) & S_HOW) == S_MADE { fail badState("Thread has not been started.", vm, mut th) }
+    let b = bucket(t.r)
+    vm.park.lock(b)
+    if (vm.token(t.r) & S_HOW) == S_ENDED { vm.park.unlock(b); return true }
+    if ms == 0 { vm.park.unlock(b); return false }
+    vm.join(th.id, t.r, W_EVENT)
+    if vm.t(th.id, T_INTERRUPT) != 0 { vm.remove(th.id, W_STOPPED); vm.release(th.id) }
+    vm.park.unlock(b)
+    let why = th.sit(t.r, if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm)
+    if why == W_STOPPED { fail interrupted(vm, mut th) }
+    why == W_CALLED
+}
+/// .NET: System.Threading.Thread.get_IsAlive()
+pub fn threadAlive(t: Thread, vm: VM) -> bool fails { Ex } { if t.r == 0 { fail nullRef() }; (vm.token(t.r) & S_HOW) == S_RUNS }
+/// .NET: System.Threading.Thread.IsBackgroundNative()
+pub fn threadBack(t: Thread, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; let v = vm.token(t.r); if (v & S_HOW) == S_ENDED { fail badState(DEAD, vm, mut th) }; (v & S_BACK) != 0 }
+/// .NET: System.Threading.Thread.SetBackgroundNative(System.Boolean)
+pub fn threadBackSet(t: Thread, back: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if t.r == 0 { fail nullRef() }
+    let v = vm.token(t.r)
+    if (v & S_HOW) == S_ENDED { fail badState(DEAD, vm, mut th) }
+    vm.tokenBits(t.r, S_BACK, if back { S_BACK } else { 0 })
+    // The main thread is not among those that are counted.
+    let id = (v >> 8).to_u32()
+    if (v & S_HOW) == S_RUNS && id > 1 && ((v & S_BACK) != 0) != back {
+        vm.setT(id, T_BACK, if back { 1 } else { 0 })
+        if back { if vm.sub(G_USERS, 1) == 1 { vm.release(GATE_IDLE) } } else { let _ = vm.add(G_USERS, 1) }
+    }
+}
+/// .NET: System.Threading.Thread.get_IsThreadPoolThread()
+pub fn threadPooled(t: Thread, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; let v = vm.token(t.r); if (v & S_HOW) == S_ENDED { fail badState(DEAD, vm, mut th) }; (v & S_POOL) != 0 }
+/// .NET: System.Threading.Thread.set_IsThreadPoolThread(System.Boolean)
+pub fn threadPooledSet(t: Thread, on: bool, vm: VM) fails { Ex } { if t.r == 0 { fail nullRef() }; vm.tokenBits(t.r, S_POOL, if on { S_POOL } else { 0 }) }
+/// .NET: System.Threading.Thread.GetPriorityNative()
+pub fn threadPriority(t: Thread, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; if (vm.token(t.r) & S_HOW) == S_ENDED { fail badState("Thread is dead; priority cannot be accessed.", vm, mut th) }; vm.getI(t.r, THREAD_PRIORITY) }
+/// .NET: System.Threading.Thread.SetPriorityNative(System.Int32)
+pub fn threadPrioritySet(t: Thread, p: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; if (vm.token(t.r) & S_HOW) == S_ENDED { fail badState("Thread is dead; priority cannot be accessed.", vm, mut th) }; vm.putI(t.r, THREAD_PRIORITY, p) }
+/// .NET: System.Threading.Thread.GetThreadStateNative()
+pub fn threadState(t: Thread, vm: VM) -> i32 fails { Ex } {
+    if t.r == 0 { fail nullRef() }
+    let v = vm.token(t.r)
+    let r: i32 = if (v & S_BACK) != 0 { 4 } else { 0 }
+    let h = v & S_HOW
+    if h == S_MADE { return r | 8 }
+    if h == S_ENDED { return r | 16 }
+    let id = (v >> 8).to_u32()
+    if id != 0 && vm.t(id, T_WHY) != 0 && vm.t(id, T_WHY) < 0x1000000 { r | 32 } else { r }
+}
+/// .NET: System.Threading.Thread.Interrupt()
+pub fn threadInterrupt(t: Thread, vm: VM) needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; let v = vm.token(t.r); if (v & S_HOW) == S_RUNS && (v >> 8) != 0 { vm.interrupt((v >> 8).to_u32()) } }
+/// .NET: QCall!ThreadNative_InformThreadNameChange
+pub fn threadName(t: ThreadHandle, name: u64, n: i32) {}
+/// .NET: System.Threading.Thread.GetNativeHandle()
+pub fn threadHandle(t: Thread, vm: VM) -> ThreadHandle { ThreadHandle { v_ptr: vm.token(t.r).to_i64() } }
+/// .NET: System.Threading.Thread.InternalFinalize()
+pub fn threadGone(t: Thread) {}
+/// There are no settings of .NET's thread pool.
+/// .NET: System.Threading.ThreadPool.GetNextConfigUInt32Value(System.Int32,System.UInt32&,System.Boolean&,System.Char*&)
+pub fn poolSetting(i: i32, mut value: u32, mut yes: bool, mut name: u64) -> i32 { value = 0; yes = false; name = 0; -1 }
+
+// ---------------------------------------------------------------- the end
+
+/// .NET: QCall!Environment_GetProcessorCount
+pub fn processors() -> i32 needs { Os } { Os.processors() }
+/// .NET: System.Environment.get_ExitCode()
+pub fn exitCode(vm: VM) -> i32 { vm.ldv(G_EXIT).to_i32() }
+/// .NET: System.Environment.set_ExitCode(System.Int32)
+pub fn exitCodeSet(n: i32, vm: VM) { vm.stv(G_EXIT, n.to_u32()) }
+// uses: System.AppContext.OnProcessExit()
+/// Whoever wants to know that the program ends hears of it, once, and then it ends. Other threads do not matter any more.
+/// .NET: QCall!Environment_Exit
+pub fn exitNow(code: i32, vm: VM, mut th: Th) needs { Os } {
+    if vm.cas(G_LEAVES, 0, th.id) {
+        try { AppContext.OnProcessExit(vm, mut th)? } catch { e => { uncaught(e, vm, mut th) } }
+    } else if vm.ldv(G_LEAVES) != th.id {
+        // Another thread is about to end the program.
+        th.outside(vm)
+        while true { vm.nap(1000000) }
+    }
+    Os.exit(code)
+}

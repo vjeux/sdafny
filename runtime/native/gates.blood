@@ -1,7 +1,6 @@
-namespace stla
+namespace sdafny
 
-// How threads wait and where they run, with the threads of the operating system. The version for browsers has a file of its own
-// in place of this one: web/runtime/gates.blood.
+// How threads wait and where they run, with the threads of the operating system.
 
 /// Gates count how often they may be passed. New threads stand in `fresh` until the starter takes them.
 pub struct Gates { pub all: Vec<std.sync.Semaphore>, pub fresh: Vec<std.sync.Atomic<u32>> }
@@ -16,8 +15,6 @@ pub fn VM.acquire(vm: VM, g: u32, nanos: i64) -> bool needs { Os } {
 
 /// The address of something on the native stack.
 pub fn here() -> u64 needs { Os } { let b: [u8; 1] = [0]; Os.find(b, 0, 1) }
-/// Native stack that a thread may use, unless `-Xss` says more: tasks get 8 MiB.
-pub const NATIVE_STACK: u64 = 4194304
 /// Lowest address that the native stack of a new thread may reach, if it may use so many bytes.
 @overflow(wrap) pub fn lowest(deep: u64) -> u64 needs { Os } { here() - deep }
 
@@ -25,22 +22,22 @@ pub const NATIVE_STACK: u64 = 4194304
 /// and must not see it half finished.
 @inline(always) pub fn published() { std.sync.fence(std.sync.Ordering.Release) }
 
-/// Room for the shadow stack of a thread behind the heap: where it begins, and how many words it has, `words` at most. 0 if there is none. Stacks do not count as
-/// heap in Java, so many threads fit beside a small one. All of them share the addresses that are left: none takes more than a small part, so there is some for the next.
+/// No stack goes further: larger numbers mean something else in a frame, see FRAME_PLAIN.
+/// Behind it lies the memory for the C sources, see memory.c.
+const STACKS_END: u64 = 4127195136
+/// Room for the shadow stack of a thread behind the heap: where it begins, and how many words it has, `words` at most. 0 if there is none. All of them share the addresses that are left: none takes more than a small part, so there is some for the next.
 @overflow(wrap) pub fn VM.outer(vm: VM, words: u32) -> (u32, u32) needs { Os } {
     loop {
         let s = vm.ldv(G_STACKS)
         let from: u64 = if s == 0 { (vm.gc.max.to_u64() * BLOCK.to_u64() + 16383) / 16384 * 16384 } else { s.to_u64() }
-        if from + STACK_WORDS.to_u64() > 4294967295 { return (0, 0) }
-        let n = std.num.min<u64>(words.to_u64(), std.num.max<u64>(STACK_WORDS.to_u64(), (4294967295 - from) / 64 / 16384 * 16384))
+        if from + STACK_WORDS.to_u64() > STACKS_END { return (0, 0) }
+        let n = std.num.min<u64>(words.to_u64(), std.num.max<u64>(STACK_WORDS.to_u64(), (STACKS_END - from) / 64 / 16384 * 16384))
         if vm.cas(G_STACKS, s, (from + n).to_u32()) { return if Os.extend(from * 4, n * 4) == 0 { (from.to_u32(), n.to_u32()) } else { (0, 0) } }
     }
 }
 
-/// Whether there is room for more calls: `here` says that already.
-@inline(always) pub fn Th.room(th: Th) -> bool needs { Os } { true }
 /// How often a thread looks at the end of its stacks: after 2 to the power of this words of the shadow stack. Until then the native stack can grow by about 930 bytes for each word, whatever
-/// functions call each other, so by less than half a megabyte. There are 1.5 megabytes behind the place where it ends. `tests/Roots.java` says how much it is.
+/// functions call each other, so by less than half a megabyte. There are 1.5 megabytes behind the place where it ends.
 pub const LOOK: u32 = 9
 
 /// Lets a thread run. Its place in the table is filled in.
@@ -61,6 +58,8 @@ pub fn starter(vm: VM) needs { std.tasks.Tasks, Os } {
             if id == THREADS { break }
             seqSet(vm.park.gates.fresh, i % THREADS, 0)
             i += 1
+            // The system gives each thread the stack that it asks for, and some more for what is behind the end.
+            Os.stacks((vm.t(id, T_DEEP).to_u64() << 10) + 1500000)
             tasks.push_linear(fork { threadMain(id, vm) })
         }
         tasks.drain_with() { move t => t.join_ok() }

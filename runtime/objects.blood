@@ -1,0 +1,195 @@
+namespace sdafny
+
+// Objects, arrays, boxes, delegates, and what class something is of.
+
+// ---------------------------------------------------------------- allocation
+
+/// Room for an object of `n` words, an even number, cleared except for its first word.
+@inline(always) @overflow(wrap) pub fn alloc(cls: u32, n: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let p = th.cur
+    if n > th.end - p { return allocSlow(cls, n, vm, mut th)? }
+    th.cur = p + n
+    let m: [std.sync.Atomic<u32>] = vm.mem.view_of(); assert m.len() == WHOLE
+    m[p].store(cls | th.color, std.sync.Ordering.Relaxed)
+    p
+}
+
+/// References to arrays of any kind.
+@derive(Copy, Eq) pub struct Arr { pub r: u32 }
+pub const Arr.null: Arr = Arr { r: 0 }
+
+/// The longest array of .NET.
+pub const ARRAY_MOST: u64 = 2147483591
+/// Words of an array with `n` elements of `size` bytes each, an even number.
+@inline(always) @overflow(wrap) pub fn arrayWords(n: u32, size: u32) -> u64 { 4 + ((n.to_u64() * size.to_u64() + 7) >> 3 << 1) }
+@cold fn badLength(n: i64) -> Ex { if n < 0 { Ex { v: EX_OVERFLOW } } else { Ex { v: EX_LENGTH } } }
+/// A new array of the class `cls`.
+@inline(always) @overflow(wrap) pub fn newArr(cls: u32, n: i64, size: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    if n.to_u64() > ARRAY_MOST { fail badLength(n) }
+    let w = arrayWords(n.to_u32(), size)
+    if w > vm.size.to_u64() { fail Ex { v: EX_MEMORY } }
+    let r = alloc(cls, w.to_u32(), vm, mut th)?
+    vm.st(r + 2, n.to_u32())
+    published()
+    r
+}
+/// A new array with several dimensions. Their lengths and lowest numbers stand in front of the elements: see [[multiHead]]. `dims` has the lengths, or a lowest number and a length for each.
+@overflow(wrap) pub fn newMulti(cls: u32, dims: [i32], size: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let rank: u64 = ((fact(cls, F_KIND) >> K_RANK_AT) & 63).to_u64()
+    let low = dims.len() != rank
+    let n: i64 = 1
+    let i: u64 = 0
+    while i < rank {
+        let d = if low { dims[i * 2 + 1] } else { dims[i] }
+        if d < 0 { fail Ex { v: EX_OVERFLOW } }
+        // As in .NET, the largest number of an element has to be an `int`, too.
+        if low && d > 0 && dims[i * 2].to_i64() + d.to_i64() - 1 > 0x7fffffff { fail thrown(ArgumentOutOfRangeException.new_String_String(Str.null, newText8("Higher indices will exceed Int32.MaxValue because of large lower bound and/or length.", vm, mut th)?, vm, mut th)?.r) }
+        n = mulx_i64(n, d.to_i64())?
+        i += 1
+    }
+    let extra = multiHead(rank.to_u32())
+    if n.to_u64() > ARRAY_MOST { fail badLength(n) }
+    let w = arrayWords(n.to_u32(), size) + (extra >> 2).to_u64()
+    if w > vm.size.to_u64() { fail Ex { v: EX_MEMORY } }
+    let r = alloc(cls, w.to_u32(), vm, mut th)?
+    vm.st(r + 2, n.to_u32())
+    i = 0
+    while i < rank {
+        vm.st(r + 4 + i.to_u32(), (if low { dims[i * 2 + 1] } else { dims[i] }).to_u32())
+        if low { vm.st(r + 4 + rank.to_u32() + i.to_u32(), dims[i * 2].to_u32()) }
+        i += 1
+    }
+    published()
+    r
+}
+// uses: System.ArgumentOutOfRangeException..ctor(System.String,System.String)
+/// Bytes between the head of an array with several dimensions and its elements: a length and a lowest number for each.
+@inline(always) @overflow(wrap) pub fn multiHead(rank: u32) -> u32 { rank * 8 }
+@overflow(wrap) pub fn VM.multiAt(vm: VM, r: u32, at: [i32], size: u32) -> Loc fails { Ex } {
+    if r == 0 { fail nullRef() }
+    let k: u64 = 0
+    let i: u32 = 0
+    let rank = at.len().to_u32()
+    for x in at {
+        let n = vm.ld(r + 4 + i)
+        let j = x.to_u32() - vm.ld(r + 4 + rank + i)
+        if j >= n { fail Ex { v: EX_INDEX } }
+        k = k * n.to_u64() + j.to_u64()
+        i += 1
+    }
+    Loc { o: r, k: 16 + multiHead(rank).to_i32() + (k * size.to_u64()).to_i32() }
+}
+
+@inline(always) @overflow(wrap) pub fn VM.len(vm: VM, r: u32) -> i32 fails { Ex } { if r == 0 { fail nullRef() }; vm.ld(r + 2).to_i32() }
+@inline(always) @overflow(wrap) pub fn VM.first(vm: VM, r: u32) -> Loc fails { Ex } { if r == 0 { fail nullRef() }; Loc { o: r, k: 16 } }
+/// The address of an element.
+@inline(always) @overflow(wrap) pub fn VM.elemAt(vm: VM, r: u32, i: i64, size: u32) -> Loc fails { Ex } { if i.to_u64() >= vm.ld(r + 2).to_u64() { fail badIndex(r) }; Loc { o: r, k: 16 + i.to_i32() * size.to_i32() } }
+/// Stores a reference where the array can have been made for a narrower class than the code knows.
+@inline(always) @overflow(wrap) pub fn VM.setR(vm: VM, r: u32, i: i64, v: u32) fails { Ex } {
+    if i.to_u64() >= vm.ld(r + 2).to_u64() { fail badIndex(r) }
+    if v != 0 {
+        let e = fact(vm.cls(r), F_ELEM)
+        if e != vm.cls(v) && e != C_Object && !sub(vm.cls(v), e) { fail Ex { v: EX_STORE } }
+    }
+    vm.st(r + 4 + i.to_u32(), v)
+}
+/// Copies data of the program into a new array.
+@overflow(wrap) pub fn VM.fill(vm: VM, r: u32, from: u32, n: u32, mut th: Th) needs { Os } fails { Ex } {
+    if r == 0 { fail nullRef() }
+    let c = vm.cls(r)
+    let want = vm.ld(r + 2).to_u64() * fact(c, F_SIZE).to_u64()
+    if want > n.to_u64() { fail thrown(ArgumentException.new(vm, mut th)?.r) }
+    vm.move_(ptrTo(r, 16 + multiHead((fact(c, F_KIND) >> K_RANK_AT) & 63)), ptrTo(from, 0), want)?
+}
+// uses: System.ArgumentException..ctor()
+/// `cpblk` and `initblk`: from one pointer to another.
+@inline(always) pub fn VM.copyBytes(vm: VM, to: u64, from: u64, n: u32) needs { Os } fails { Ex } { vm.move_(to, from, n.to_u64())? }
+@inline(always) pub fn VM.fillBytes(vm: VM, to: u64, v: u8, n: u32) needs { Os } fails { Ex } { vm.set_(to, v, n.to_u64())? }
+/// `stackalloc`: memory that is there as long as the frame, at whose word `at` it is kept.
+@overflow(wrap) pub fn room(n: u64, at: u32, vm: VM, mut th: Th) -> u64 needs { Os } fails { Ex } {
+    // No bytes have no address.
+    if n == 0 { return 0 }
+    if n > 1073741824 { died("Stack overflow.\n") }
+    let w = 4 + ((n + 7) >> 3 << 1)
+    let r = alloc(C_Byte_s, w.to_u32(), vm, mut th)?
+    vm.st(r + 2, n.to_u32())
+    vm.st(at, r)
+    ptrTo(r, 16)
+}
+
+// ---------------------------------------------------------------- what something is
+
+/// Whether an object of the class `k` can stand for one of the type `c`.
+@overflow(wrap) pub fn sub(k: u32, c: u32) -> bool {
+    if k == c { return true }
+    if (fact(c, F_KIND) & K_CLASS) != 0 { return k > c && k <= fact(c, F_LAST) }
+    // Ranges of numbers, one behind the other.
+    let l: [u32] = CLASS_FITS
+    let a = fact(c, F_FITS) >> 1
+    let z = fact(c + 1, F_FITS) >> 1
+    let end = z
+    while a < z { let m = (a + z) >> 1; if l[(m << 1) + 1] < k { a = m + 1 } else { z = m } }
+    a < end && l[a << 1] <= k
+}
+@inline(always) pub fn VM.is(vm: VM, o: u32, c: u32) -> bool { vm.cls(o) == c }
+@inline(always) @overflow(wrap) pub fn VM.under(vm: VM, o: u32, c: u32, last: u32) -> bool { vm.cls(o) - c <= last - c }
+@inline(always) pub fn VM.isA(vm: VM, o: u32, c: u32) -> bool { let k = vm.cls(o); k == c && o != 0 || o != 0 && sub(k, c) }
+@cold @overflow(wrap) pub fn VM.badCast(vm: VM, o: u32, c: u32) -> Ex { if o == 0 { return nullRef() }; exOf(EX_CAST, vm.cls(o), c) }
+// Casts to a class whose subclasses are a range of numbers, and to all other types. The first ones fail, the others answer null.
+@inline(always) @overflow(wrap) pub fn VM.castUnder(vm: VM, o: u32, c: u32, last: u32) -> u32 fails { Ex } { if vm.cls(o) - c > last - c && o != 0 { fail vm.badCast(o, c) }; o }
+@inline(always) pub fn VM.castTo(vm: VM, o: u32, c: u32) -> u32 fails { Ex } { if o != 0 && !vm.isA(o, c) { fail vm.badCast(o, c) }; o }
+@inline(always) @overflow(wrap) pub fn VM.asUnder(vm: VM, o: u32, c: u32, last: u32) -> u32 { if vm.cls(o) - c <= last - c { o } else { 0 } }
+@inline(always) pub fn VM.asTo(vm: VM, o: u32, c: u32) -> u32 { if vm.isA(o, c) { o } else { 0 } }
+
+/// The object for a type.
+@inline(always) @overflow(wrap) pub fn typeOf(c: u32) -> RuntimeType { RuntimeType { r: TYPES_AT + c * TYPE_WORDS } }
+@inline(always) pub fn VM.classOf(vm: VM, o: u32) -> RuntimeType fails { Ex } { if o == 0 { fail nullRef() }; typeOf(vm.cls(o)) }
+/// The class that a type's object stands for.
+@inline(always) @overflow(wrap) pub fn classIn(t: u32) -> u32 { (t - TYPES_AT) / TYPE_WORDS }
+
+/// The address of the value in a box. An enum can be taken out as the number that it is, and the other way round.
+@overflow(wrap) pub fn VM.unbox(vm: VM, o: u32, c: u32) -> Loc fails { Ex } {
+    if o == 0 { fail nullRef() }
+    let k = vm.cls(o)
+    if k != c {
+        let a = fact(k, F_KIND)
+        let b = fact(c, F_KIND)
+        if (a & K_VALUE) == 0 || (a >> K_ELEMENT_AT) != (b >> K_ELEMENT_AT) || (a >> K_ELEMENT_AT) == 0x11 { fail vm.badCast(o, c) }
+    }
+    Loc { o: o, k: 8 }
+}
+// Boxes of numbers, and what is in them.
+@overflow(wrap) pub fn boxZ(v: bool, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putZ(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedZ(vm: VM, r: u32, cls: u32) -> bool fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getZ(r, 8) }
+@overflow(wrap) pub fn boxY(v: u8, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putY(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedY(vm: VM, r: u32, cls: u32) -> u8 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getY(r, 8) }
+@overflow(wrap) pub fn boxB(v: i8, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putB(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedB(vm: VM, r: u32, cls: u32) -> i8 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getB(r, 8) }
+@overflow(wrap) pub fn boxC(v: u16, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putC(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedC(vm: VM, r: u32, cls: u32) -> u16 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getC(r, 8) }
+@overflow(wrap) pub fn boxS(v: i16, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putS(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedS(vm: VM, r: u32, cls: u32) -> i16 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getS(r, 8) }
+@overflow(wrap) pub fn boxI(v: i32, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putI(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedI(vm: VM, r: u32, cls: u32) -> i32 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getI(r, 8) }
+@overflow(wrap) pub fn boxU(v: u32, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putU(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedU(vm: VM, r: u32, cls: u32) -> u32 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getU(r, 8) }
+@overflow(wrap) pub fn boxF(v: f32, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putF(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedF(vm: VM, r: u32, cls: u32) -> f32 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getF(r, 8) }
+@overflow(wrap) pub fn boxJ(v: i64, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putJ(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedJ(vm: VM, r: u32, cls: u32) -> i64 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getJ(r, 8) }
+@overflow(wrap) pub fn boxQ(v: u64, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putQ(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedQ(vm: VM, r: u32, cls: u32) -> u64 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getQ(r, 8) }
+@overflow(wrap) pub fn boxD(v: f64, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, 4, vm, mut th)?; vm.putD(r, 8, v); published(); Object { r: r } }
+@inline(always) @overflow(wrap) pub fn VM.getUnboxedD(vm: VM, r: u32, cls: u32) -> f64 fails { Ex } { if vm.cls(r) != cls { let _ = vm.unbox(r, cls)? }; vm.getD(r, 8) }
+
+// ---------------------------------------------------------------- delegates
+
+/// A delegate for a function, by its number in `gen/delegates.blood`, with the object that it is called for, and the row of exact types that it gets. The caller keeps the object alive.
+@overflow(wrap) pub fn newDelegate(cls: u32, target: u32, id: u32, row: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let r = alloc(cls, fact(cls, F_SIZE), vm, mut th)?
+    vm.putL(r, DELEGATE_TARGET, target)
+    vm.putU(r, DELEGATE_CODE, id)
+    vm.putU(r, DELEGATE_ROW, row)
+    published()
+    r
+}

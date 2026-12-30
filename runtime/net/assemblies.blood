@@ -1,0 +1,150 @@
+namespace sdafny
+
+// Assemblies. .NET loads them from files; here all are part of the program, and their names and embedded files lie in tables. What a program says about where it is on the disk stays true: an assembly answers with a path in the directory of the program.
+
+// names: System.Reflection.Assembly
+// names: System.Reflection.RuntimeAssembly
+// names: System.Reflection.AssemblyName
+// names: System.Runtime.CompilerServices.QCallAssembly
+// makes: System.Reflection.RuntimeAssembly
+// place: ASSEMBLY_NUMBER System.Reflection.RuntimeAssembly.m_assembly
+// no gap: System.Reflection.RuntimeAssembly.GetUnderlyingNativeHandle(
+// no gap: System.Reflection.RuntimeAssembly.GetManifestResourceStream(System.String)
+// no gap: System.Reflection.RuntimeAssembly.Equals(
+// no gap: System.Reflection.RuntimeAssembly.GetHashCode(
+// no gap: System.Reflection.RuntimeAssembly.ToString(
+// no gap: System.Reflection.RuntimeAssembly+ManifestResourceStream.
+// no gap: System.Reflection.RuntimeAssembly.<GetResource>
+
+/// Ends the program with a message about a class.
+@cold pub fn missingClass(what: str, c: u32) needs { Os } { let b: Vec<u8> = Vec.new(); put(mut b, what); typeName(c, mut b); missing(b.view_of()) }
+
+/// The object for an assembly, always the same one. Its handle is its number, and one more because 0 is null.
+@overflow(wrap) pub fn assemblyObject(k: u32, vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } {
+    let at = ASSEMBLIES_AT + k
+    let o = vm.ldv(at)
+    if o != 0 { return Assembly { r: o } }
+    let r = alloc(C_RuntimeAssembly, fact(C_RuntimeAssembly, F_SIZE), vm, mut th)?
+    vm.putJ(r, ASSEMBLY_NUMBER, k.to_i64() + 1)
+    published()
+    let _ = vm.cas(at, 0, r)
+    Assembly { r: vm.ldv(at) }
+}
+@overflow(wrap) fn numberOf(a: u32, vm: VM) -> u32 { (vm.getJ(a, ASSEMBLY_NUMBER) - 1).to_u32() }
+/// The number of the assembly with that name, or `MODULES.len()`.
+fn assemblyNamed(name: [u8]) -> u64 {
+    let l: [str] = MODULES
+    let i: u64 = 0
+    while i < l.len() { let n: [u8] = l[i]; if std.bytes.eq(n, name) { return i }; i += 1 }
+    i
+}
+
+/// .NET: System.Reflection.Assembly.GetEntryAssembly()
+pub fn assemblyEntry(vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } { assemblyObject(MAIN_ASSEMBLY, vm, mut th)? }
+/// .NET: System.RuntimeTypeHandle.GetAssembly(System.RuntimeType)
+@overflow(wrap) pub fn assemblyOfType(t: RuntimeType, vm: VM, mut th: Th) -> RuntimeAssembly needs { Os } fails { Ex } {
+    let d: [u32] = CLASS_DEFS
+    let f: [u32] = DEF_FACTS
+    let c = classIn(t.r)
+    while d[c.to_u64() * 2] >= 0xffffff00 { c = fact(c, F_ELEM) }
+    RuntimeAssembly { r: assemblyObject(f[d[c.to_u64() * 2].to_u64() * 8 + 6], vm, mut th)?.r }
+}
+/// Only what is part of the program can be loaded: `path` has to end in the name of one of its assemblies.
+/// .NET: System.Reflection.Assembly.LoadFrom(System.String)
+pub fn assemblyLoad(path: Str, vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } {
+    if path.r == 0 { fail nullRef() }
+    let b: Vec<u8> = Vec.new()
+    path.utf8(vm, mut b)
+    let i = b.len()
+    while i > 0 && b[i - 1] != '/' && b[i - 1] != '\\' { i -= 1 }
+    let end = if b.len() - i > 4 && std.bytes.eq(b[b.len() - 4..], ".dll") { b.len() - 4 } else { b.len() }
+    let k = assemblyNamed(b[i..end])
+    let l: [str] = MODULES
+    if k == l.len() { let m: Vec<u8> = Vec.new(); put(mut m, "to load a .NET program: "); put(mut m, b.view_of()); missing(m.view_of()) }
+    assemblyObject(k.to_u32(), vm, mut th)?
+}
+
+/// Where the file of the assembly would lie: beside the program.
+// uses: System.Environment.get_ProcessPath()
+/// .NET: System.Reflection.RuntimeAssembly.get_Location()
+pub fn assemblyPlace(a: RuntimeAssembly, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let l: [str] = MODULES
+    let k = numberOf(a.r, vm).to_u64()
+    let p: Vec<u8> = Vec.new()
+    Environment.get_ProcessPath(vm, mut th)?.utf8(vm, mut p)
+    let end = p.len()
+    while end > 0 && p[end - 1] != '/' && p[end - 1] != '\\' { end -= 1 }
+    let b = p[0..end].to_vec()
+    put(mut b, l[k])
+    put(mut b, ".dll")
+    newText8(b.view_of(), vm, mut th)?
+}
+/// Its name with version and key.
+/// .NET: System.Reflection.RuntimeAssembly.get_FullName()
+pub fn assemblyWholeName(a: RuntimeAssembly, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let t: [u32] = ASSEMBLIES
+    let d: [u8] = DEF_TEXT
+    let k = numberOf(a.r, vm).to_u64() * 2
+    newText8(d[t[k].to_u64()..(t[k] + t[k + 1]).to_u64()], vm, mut th)?
+}
+// uses: System.Reflection.AssemblyName..ctor(System.String)
+/// .NET: System.Reflection.RuntimeAssembly.GetName(System.Boolean)
+pub fn assemblyName_(a: RuntimeAssembly, copied: bool, vm: VM, mut th: Th) -> AssemblyName needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let n = assemblyWholeName(a, vm, mut th)?
+    vm.root(sf, n.r)
+    leave(AssemblyName.new_String(n, vm, mut th)?, sf, mut th)
+}
+/// The class with that name, if the program has it. If it doesn't, nobody knows here whether the assembly does.
+/// .NET: System.Reflection.RuntimeAssembly.GetType(System.String,System.Boolean,System.Boolean)
+@overflow(wrap) pub fn assemblyType(a: RuntimeAssembly, name: Str, throws: bool, anyCase: bool, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
+    if name.r == 0 { fail nullRef() }
+    let k = numberOf(a.r, vm)
+    let want: Vec<u8> = Vec.new()
+    name.utf8(vm, mut want)
+    let d: [u32] = CLASS_DEFS
+    let f: [u32] = DEF_FACTS
+    let c: u32 = 1
+    while c < CLASS_COUNT {
+        let def = d[c.to_u64() * 2]
+        if def < 0xffffff00 && f[def.to_u64() * 8 + 6] == k {
+            let b: Vec<u8> = Vec.new()
+            typeName(c, mut b)
+            if std.bytes.eq(b.view_of(), want.view_of()) { return Type { r: typeOf(c).r } }
+        }
+        c += 1
+    }
+    let m: Vec<u8> = Vec.new()
+    put(mut m, "the class ")
+    put(mut m, want.view_of())
+    put(mut m, " by its name")
+    missing(m.view_of())
+    Type.null
+}
+/// .NET: System.Activator.CreateInstance(System.Type)
+pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; makeByClass(classIn(t.r), vm, mut th)? }
+
+/// What is in an embedded file, and how much, or null. The memory stays until the program ends, as in .NET.
+/// .NET: QCall!AssemblyNative_GetResource
+@overflow(wrap) pub fn assemblyFile(a: QCallAssembly, name: u64, length: u64, vm: VM) -> u64 needs { Os } fails { Ex } {
+    let k = (a.v_assembly - 1).to_u32()
+    let want = std.utf16.utf16_to_utf8_lossy(vm.wide_text(name)?)
+    let l: [u32] = FILE_FACTS
+    let d: [u8] = FILE_DATA
+    let i: u64 = 0
+    while i < FILES {
+        let n = l[i * 5 + 1].to_u64()
+        if l[i * 5] == k && std.bytes.eq(d[n..n + l[i * 5 + 2].to_u64()], want) {
+            if l[i * 5 + 3] == 0xffffffff { let m: Vec<u8> = Vec.new(); put(mut m, "the embedded file "); put(mut m, want); missing(m.view_of()) }
+            let from = l[i * 5 + 3].to_u64()
+            let size = l[i * 5 + 4].to_u64()
+            let p = Os.take(size + 1)
+            if p == 0 { fail Ex { v: EX_MEMORY } }
+            vm.putBytes(p - BASE, d[from..from + size])
+            vm.putUodd(length, size.to_u32())?
+            return p
+        }
+        i += 1
+    }
+    0
+}

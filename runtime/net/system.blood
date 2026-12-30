@@ -1,0 +1,119 @@
+namespace sdafny
+
+// Errors of the system, and numbers with a point.
+
+/// The error of the last function of the system.
+/// .NET: libSystem.Native!SystemNative_GetErrNo
+pub fn errno(vm: VM, mut th: Th) -> i32 { vm.t(th.id, T_ERRNO).to_i32() }
+/// .NET: libSystem.Native!SystemNative_SetErrNo
+pub fn errnoSet(e: i32, vm: VM, mut th: Th) { vm.setT(th.id, T_ERRNO, e.to_u32()) }
+/// .NET: System.Runtime.InteropServices.Marshal.GetLastPInvokeError()
+pub fn lastError(vm: VM, mut th: Th) -> i32 { vm.t(th.id, T_ERROR).to_i32() }
+/// .NET: System.Runtime.InteropServices.Marshal.SetLastPInvokeError(System.Int32)
+pub fn lastErrorSet(e: i32, vm: VM, mut th: Th) { vm.setT(th.id, T_ERROR, e.to_u32()) }
+
+/// .NET: System.Math.Ceiling(System.Double)
+@inline(always) pub fn mathCeiling(a: f64) -> f64 { std.f64.ceil(a) }
+/// .NET: System.Math.Floor(System.Double)
+@inline(always) pub fn mathFloor(a: f64) -> f64 { std.f64.floor(a) }
+/// .NET: System.Math.Sqrt(System.Double)
+@inline(always) pub fn mathSqrt(a: f64) -> f64 { std.f64.sqrt(a) }
+/// .NET: System.MathF.Ceiling(System.Single)
+@inline(always) pub fn mathCeilingF(a: f32) -> f32 { std.f64.ceil(a.to_f64()).to_f32() }
+/// .NET: System.MathF.Floor(System.Single)
+@inline(always) pub fn mathFloorF(a: f32) -> f32 { std.f64.floor(a.to_f64()).to_f32() }
+/// The root of a number with 32 bits, rounded once more from the one with 64, is the exact one.
+/// .NET: System.MathF.Sqrt(System.Single)
+@inline(always) pub fn mathSqrtF(a: f32) -> f32 { std.f64.sqrt(a.to_f64()).to_f32() }
+/// .NET: System.Math.Abs(System.Double)
+@inline(always) pub fn mathAbs(a: f64) -> f64 { std.f64.from_bits(a.to_bits() & 0x7fffffffffffffff) }
+/// .NET: System.Math.Abs(System.Single)
+@inline(always) pub fn mathAbsF(a: f32) -> f32 { std.f32.from_bits(a.to_bits() & 0x7fffffff) }
+/// .NET: System.Math.ModF(System.Double,System.Double*)
+@overflow(wrap) pub fn mathModF(a: f64, whole: u64, vm: VM) -> f64 needs { Os } { Os.modf(a, whole) }
+/// .NET: System.MathF.ModF(System.Single,System.Single*)
+@overflow(wrap) pub fn mathModFF(a: f32, whole: u64, vm: VM) -> f32 needs { Os } { Os.modff(a, whole) }
+/// .NET: System.Math.SinCos(System.Double,System.Double*,System.Double*)
+pub fn mathSinCos(a: f64, s: u64, c: u64, vm: VM) needs { Os } fails { Ex } { vm.putDodd(s, Os.sin(a))?; vm.putDodd(c, Os.cos(a))? }
+/// .NET: System.Math.FusedMultiplyAdd(System.Double,System.Double,System.Double)
+pub fn mathFma(a: f64, b: f64, c: f64) -> f64 needs { Os } { Os.fma(a, b, c) }
+/// .NET: System.MathF.FusedMultiplyAdd(System.Single,System.Single,System.Single)
+pub fn mathFmaF(a: f32, b: f32, c: f32) -> f32 needs { Os } { Os.fmaf(a, b, c) }
+
+// The functions of the system's C library, as in .NET.
+/// .NET: System.Math.Acos(System.Double)
+pub fn mathAcos(a: f64) -> f64 needs { Os } { Os.acos(a) }
+/// .NET: System.MathF.Acos(System.Single)
+pub fn mathAcosF(a: f32) -> f32 needs { Os } { Os.acosf(a) }
+/// .NET: System.Math.Acosh(System.Double)
+pub fn mathAcosh(a: f64) -> f64 needs { Os } { Os.acosh(a) }
+/// .NET: System.MathF.Acosh(System.Single)
+pub fn mathAcoshF(a: f32) -> f32 needs { Os } { Os.acoshf(a) }
+/// .NET: System.Math.Asin(System.Double)
+pub fn mathAsin(a: f64) -> f64 needs { Os } { Os.asin(a) }
+/// .NET: System.MathF.Asin(System.Single)
+pub fn mathAsinF(a: f32) -> f32 needs { Os } { Os.asinf(a) }
+/// .NET: System.Math.Asinh(System.Double)
+pub fn mathAsinh(a: f64) -> f64 needs { Os } { Os.asinh(a) }
+/// .NET: System.MathF.Asinh(System.Single)
+pub fn mathAsinhF(a: f32) -> f32 needs { Os } { Os.asinhf(a) }
+/// .NET: System.Math.Atan(System.Double)
+pub fn mathAtan(a: f64) -> f64 needs { Os } { Os.atan(a) }
+/// .NET: System.MathF.Atan(System.Single)
+pub fn mathAtanF(a: f32) -> f32 needs { Os } { Os.atanf(a) }
+/// .NET: System.Math.Atanh(System.Double)
+pub fn mathAtanh(a: f64) -> f64 needs { Os } { Os.atanh(a) }
+/// .NET: System.MathF.Atanh(System.Single)
+pub fn mathAtanhF(a: f32) -> f32 needs { Os } { Os.atanhf(a) }
+/// .NET: System.Math.Cbrt(System.Double)
+pub fn mathCbrt(a: f64) -> f64 needs { Os } { Os.cbrt(a) }
+/// .NET: System.MathF.Cbrt(System.Single)
+pub fn mathCbrtF(a: f32) -> f32 needs { Os } { Os.cbrtf(a) }
+/// .NET: System.Math.Cos(System.Double)
+pub fn mathCos(a: f64) -> f64 needs { Os } { Os.cos(a) }
+/// .NET: System.MathF.Cos(System.Single)
+pub fn mathCosF(a: f32) -> f32 needs { Os } { Os.cosf(a) }
+/// .NET: System.Math.Cosh(System.Double)
+pub fn mathCosh(a: f64) -> f64 needs { Os } { Os.cosh(a) }
+/// .NET: System.MathF.Cosh(System.Single)
+pub fn mathCoshF(a: f32) -> f32 needs { Os } { Os.coshf(a) }
+/// .NET: System.Math.Exp(System.Double)
+pub fn mathExp(a: f64) -> f64 needs { Os } { Os.exp(a) }
+/// .NET: System.MathF.Exp(System.Single)
+pub fn mathExpF(a: f32) -> f32 needs { Os } { Os.expf(a) }
+/// .NET: System.Math.Log(System.Double)
+pub fn mathLog(a: f64) -> f64 needs { Os } { Os.log(a) }
+/// .NET: System.MathF.Log(System.Single)
+pub fn mathLogF(a: f32) -> f32 needs { Os } { Os.logf(a) }
+/// .NET: System.Math.Log2(System.Double)
+pub fn mathLog2(a: f64) -> f64 needs { Os } { Os.log2(a) }
+/// .NET: System.MathF.Log2(System.Single)
+pub fn mathLog2F(a: f32) -> f32 needs { Os } { Os.log2f(a) }
+/// .NET: System.Math.Log10(System.Double)
+pub fn mathLog10(a: f64) -> f64 needs { Os } { Os.log10(a) }
+/// .NET: System.MathF.Log10(System.Single)
+pub fn mathLog10F(a: f32) -> f32 needs { Os } { Os.log10f(a) }
+/// .NET: System.Math.Sin(System.Double)
+pub fn mathSin(a: f64) -> f64 needs { Os } { Os.sin(a) }
+/// .NET: System.MathF.Sin(System.Single)
+pub fn mathSinF(a: f32) -> f32 needs { Os } { Os.sinf(a) }
+/// .NET: System.Math.Sinh(System.Double)
+pub fn mathSinh(a: f64) -> f64 needs { Os } { Os.sinh(a) }
+/// .NET: System.MathF.Sinh(System.Single)
+pub fn mathSinhF(a: f32) -> f32 needs { Os } { Os.sinhf(a) }
+/// .NET: System.Math.Tan(System.Double)
+pub fn mathTan(a: f64) -> f64 needs { Os } { Os.tan(a) }
+/// .NET: System.MathF.Tan(System.Single)
+pub fn mathTanF(a: f32) -> f32 needs { Os } { Os.tanf(a) }
+/// .NET: System.Math.Tanh(System.Double)
+pub fn mathTanh(a: f64) -> f64 needs { Os } { Os.tanh(a) }
+/// .NET: System.MathF.Tanh(System.Single)
+pub fn mathTanhF(a: f32) -> f32 needs { Os } { Os.tanhf(a) }
+/// .NET: System.Math.Atan2(System.Double,System.Double)
+pub fn mathAtan2(a: f64, b: f64) -> f64 needs { Os } { Os.atan2(a, b) }
+/// .NET: System.MathF.Atan2(System.Single,System.Single)
+pub fn mathAtan2F(a: f32, b: f32) -> f32 needs { Os } { Os.atan2f(a, b) }
+/// .NET: System.Math.Pow(System.Double,System.Double)
+pub fn mathPow(a: f64, b: f64) -> f64 needs { Os } { Os.pow(a, b) }
+/// .NET: System.MathF.Pow(System.Single,System.Single)
+pub fn mathPowF(a: f32, b: f32) -> f32 needs { Os } { Os.powf(a, b) }

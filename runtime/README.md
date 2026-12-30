@@ -1,20 +1,20 @@
 # The runtime
 
-What .NET gives a C# program and Blood doesn't: memory with a garbage collector, exceptions, threads, locks, files. This is an unchanged copy of `runtime/` from [sTLA+ 1.18.0](https://github.com/vjeux/stlaplus/tree/v1.18.0/runtime) (commit 59696bca), where it runs Java programs. It has nothing of TLA+ in it.
+What .NET gives a program and Blood doesn't: memory with a garbage collector, threads, locks, and what .NET's library leaves to its own runtime. It began as a copy of the runtime of [sTLA+](https://github.com/vjeux/stlaplus/tree/v1.18.0/runtime), where it runs Java programs (`../licenses/sTLA+.txt` has the license, MIT as well).
 
-**It doesn't build by itself yet.** 116 places in it name things that the translator writes for the program, such as the list of all classes, or that belong to Java's library.
+It doesn't build by itself: it names things that the [translator](../translator/README.md) writes for each program, such as the table of all classes.
 
-- `heap.blood`: objects lie in one array of 32-bit words, and a reference is the index of an object's first word.
-- `gc.blood`: the collector. It marks and never moves an object. `gc_tests.blood` tries it on small heaps, with every program of five steps and many long random ones. Inside of sTLA+, all 23 of its tests pass with Blood 0.0.26.
-- `thread.blood`, `atomic.blood`: threads, locks, waiting.
-- `sys.blood`, `native/`: files, processes and the calls of Linux, macOS and Windows.
+**Memory**
 
-What has to change for C#:
+- `heap.blood`: all objects, static fields and frames lie in one block of memory. A reference is the number of the 32-bit word where an object begins, so it takes half the room of one in .NET. The block always begins at the same address, so a pointer in the program is a real one, and the system's functions can follow it.
+- `gc.blood`, `handles.blood`: the collector. It marks, never moves an object, and works with many threads while the program stands still. `SDAFNY_STRESS=n` collects at every n-th allocation.
+- `objects.blood`, `texts.blood`, `raise.blood`: arrays, boxes, delegates, strings, and the exceptions of the runtime.
+- `thread.blood`, `start.blood`: threads, locks, and how the program starts and ends.
 
-- **Structs:** a value of several words can lie in a local variable, in a field or in an array, and it can have references in it that the collector has to find.
-- **`ref` and `out` parameters:** an address of a variable, a field or a place in an array.
-- **Generic types:** `List<int>` and `List<string>` are two types at run time.
-- **Exceptions:** `catch ... when`, and the texts of .NET's own exceptions.
-- **`await`:** .NET's pool of threads and its order.
+**`net/`: the part of .NET's runtime behind its library.** Each function says in front of it which method of .NET it stands for (`/// .NET: System.Array.Clear(…)`), and the comments name the C++ file that it was written after where there is one.
 
-`../licenses/sTLA+.txt` has the license, MIT as well.
+- The library itself is not in here. The translator takes it from the files of the release.
+- `culture.blood` has the answers that ICU 74 gives for English. .NET asks that library of the system, and a program without it would not start.
+- What isn't there yet: finalizers, stack traces, classes made while the program runs, most of reflection. `gaps.blood` names larger parts.
+
+**`native/`: the system.** `memory.c` has what Blood can't say: large pieces of memory, clocks, threads that wait. `dotnet/` has the C part of .NET's own library, unchanged (MIT, see `dotnet/LICENSE.TXT`): files, processes, the terminal. Only Linux is done.

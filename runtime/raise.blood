@@ -1,0 +1,95 @@
+namespace sdafny
+
+// Exceptions that the runtime itself raises, and what happens to those that nobody catches.
+
+// uses: System.NullReferenceException..ctor()
+// uses: System.IndexOutOfRangeException..ctor()
+// uses: System.DivideByZeroException..ctor()
+// uses: System.OverflowException..ctor()
+// uses: System.ArrayTypeMismatchException..ctor()
+// uses: System.ArithmeticException..ctor()
+// uses: System.OutOfMemoryException..ctor()
+// uses: System.OutOfMemoryException..ctor(System.String)
+// uses: System.InvalidCastException..ctor(System.String)
+// uses: System.TypeInitializationException..ctor(System.String,System.Exception)
+// uses virtual: System.Object.ToString()
+
+/// The object of an exception that arrived in a handler. It stays alive at the place `at` of the frame.
+pub fn VM.hold(vm: VM, e: Ex, at: u32, mut th: Th) -> Ex needs { Os } {
+    let r = if (e.v >> 63) == 0 { e.ref() } else { raised(e, vm, mut th) }
+    vm.st(at, r)
+    Ex { v: r.to_u64() }
+}
+/// Makes the object. If that fails too, it is the exception which said so.
+fn raised(e: Ex, vm: VM, mut th: Th) -> u32 needs { Os } {
+    let x = e
+    let n: u32 = 0
+    while n < 4 {
+        let sp = th.sp
+        try { return made(x, vm, mut th)? } catch { y => { th.sp = sp; if (y.v >> 63) == 0 { return y.ref() }; x = y } }
+        n += 1
+    }
+    died("There is not even memory for an exception.\n")
+    0
+}
+fn made(e: Ex, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let a = (e.v >> 4).to_u32() & CLASS_MASK
+    let b = (e.v >> 28).to_u32() & CLASS_MASK
+    match 0x8000000000000000u64 | (e.v & 15) {
+        EX_NULL => NullReferenceException.new(vm, mut th)?.r,
+        EX_INDEX => IndexOutOfRangeException.new(vm, mut th)?.r,
+        EX_DIVIDE => DivideByZeroException.new(vm, mut th)?.r,
+        EX_OVERFLOW => OverflowException.new(vm, mut th)?.r,
+        EX_STORE => ArrayTypeMismatchException.new(vm, mut th)?.r,
+        EX_FINITE => ArithmeticException.new(vm, mut th)?.r,
+        EX_LENGTH => OutOfMemoryException.new_String(newText8("Array dimensions exceeded supported range.", vm, mut th)?, vm, mut th)?.r,
+        EX_CAST => {
+            let t: Vec<u8> = Vec.new()
+            put(mut t, "Unable to cast object of type '")
+            typeName(a, mut t)
+            put(mut t, "' to type '")
+            typeName(b, mut t)
+            put(mut t, "'.")
+            InvalidCastException.new_String(newText8(t.view_of(), vm, mut th)?, vm, mut th)?.r
+        },
+        EX_METHOD => { let t: Vec<u8> = Vec.new(); put(mut t, "a method of "); typeName(a, mut t); missing(t.view_of()); 0 },
+        _ => OutOfMemoryException.new(vm, mut th)?.r,
+    }
+}
+pub fn put(mut t: Vec<u8>, b: [u8]) { for x in b { t.push(x) } }
+
+/// The initializer of a class has failed. Whoever uses the class gets the same exception from then on.
+pub fn initFailed(flag: u32, cls: u32, e: Ex, vm: VM, mut th: Th) -> Ex needs { Os } {
+    let sf = th.enter(2, vm)
+    let x = vm.hold(e, sf, mut th)
+    let t: Vec<u8> = Vec.new()
+    typeName(cls, mut t)
+    let r = try { let s = newText8(t.view_of(), vm, mut th)?; TypeInitializationException.new_String_Exception(s, Exception { r: x.ref() }, vm, mut th)?.r } catch { y => vm.hold(y, sf + 1, mut th).ref() }
+    // A handle keeps it, and the word behind the flag says which one.
+    let h = try { newHandle(r, HANDLE_NORMAL, 0, vm)? } catch { y => 0i64 }
+    vm.st(flag + 1, (h >> 2).to_u32())
+    vm.stv(flag, 3)
+    th.sp = sf
+    Ex { v: r.to_u64() }
+}
+fn badType(flag: u32, vm: VM) -> Ex { Ex { v: vm.ld(vm.ld(flag + 1)).to_u64() } }
+
+/// Ends the program because of an exception that nobody has caught.
+pub fn uncaught(e: Ex, vm: VM, mut th: Th) needs { Os } {
+    let sf = th.enter(4, vm)
+    let x = vm.hold(e, sf, mut th)
+    write(2, "Unhandled exception. ")
+    let s = try { Object.ToString_v(Object { r: x.ref() }, vm, mut th)? } catch { y => Str.null }
+    let t: Vec<u8> = Vec.new()
+    if s.r == 0 { typeName(vm.cls(x.ref()), mut t) } else { s.utf8(vm, mut t) }
+    t.push('\n')
+    write(2, t.view_of())
+    Os.abort()
+}
+/// Says why, and ends the program as .NET does when it cannot go on.
+@cold pub fn died(why: str) needs { Os } { write(2, why); Os.abort() }
+/// Something that this program cannot do yet. It says so and ends: going on could give a wrong answer.
+@cold pub fn missing(what: [u8]) needs { Os } { write(2, "sDafny cannot do this yet: "); write(2, what); write(2, "\n"); Os.exit(70) }
+@cold pub fn notThere(what: str, vm: VM, mut th: Th) -> Ex needs { Os } { missing(what); Ex { v: EX_METHOD } }
+@cold pub fn absent(what: str, vm: VM, mut th: Th) needs { Os } fails { Ex } { missing(what) }
+pub fn write(fd: i32, b: [u8]) needs { Os } { let i: u64 = 0; while i < b.len() { let n = Os.write(fd, b[i..b.len()]); if n <= 0 { return () }; i += n.to_u64() } }

@@ -1,0 +1,75 @@
+namespace sdafny
+
+// names: System.Delegate
+// names: System.IO.Stream
+// names: System.MulticastDelegate
+
+// Short answers to what the library asks its runtime.
+
+// ---------------------------------------------------------------- there is no debugger
+
+/// .NET: System.Diagnostics.Debugger.get_IsAttached()
+/// .NET: System.Diagnostics.Debugger.IsLogging()
+pub fn noDebugger() -> bool { false }
+/// .NET: QCall!DebugDebugger_Launch
+pub fn noDebuggerLaunch() -> i32 { 0 }
+/// .NET: QCall!DebugDebugger_Log
+pub fn noDebuggerLog(level: i32, category: u64, message: u64) {}
+/// .NET: System.Diagnostics.Debugger.BreakInternal()
+pub fn noBreak() {}
+
+// ---------------------------------------------------------------- the program is one file, and nothing is loaded into it
+
+/// Nobody can ask to hear of its end here: see `gaps.blood`.
+/// .NET: System.Runtime.Loader.AssemblyLoadContext.OnProcessExit()
+pub fn contextsEnd() {}
+/// .NET: System.Runtime.Loader.AssemblyLoadContext.IsTracingEnabled()
+pub fn noTracing() -> bool { false }
+
+/// Nothing is being read back from a stream of objects.
+/// .NET: System.Runtime.Serialization.SerializationGuard.ThrowIfDeserializationInProgress(System.String,System.Int32&)
+pub fn noDeserialization(what: Str, slot: Loc) {}
+/// Whether a stream has its own old way of reading in the background. The library goes the long way if so, which is right for all of them.
+/// .NET: System.IO.Stream.HasOverriddenBeginEndRead()
+/// .NET: System.IO.Stream.HasOverriddenBeginEndWrite()
+pub fn streamIsOld(s: Stream) -> bool { true }
+
+// ---------------------------------------------------------------- delegates
+
+/// Whether two delegates are for the same method.
+/// .NET: System.Delegate.InternalEqualMethodHandles(System.Delegate,System.Delegate)
+pub fn sameMethod(a: Delegate, b: Delegate, vm: VM) -> bool { vm.getQ(a.r, DELEGATE_CODE) == vm.getQ(b.r, DELEGATE_CODE) }
+/// Another delegate of the same class, still empty.
+/// .NET: System.Delegate.InternalAllocLike(System.Delegate)
+pub fn delegateLike(d: Delegate, vm: VM, mut th: Th) -> MulticastDelegate needs { Os } fails { Ex } { let c = vm.cls(d.r); let r = alloc(c, fact(c, F_SIZE), vm, mut th)?; published(); MulticastDelegate { r: r } }
+/// Several delegates in one have the number 0 for their code: see `Invoke_v` in `gen/delegates.blood`.
+/// .NET: System.Delegate.GetMulticastInvoke()
+/// .NET: System.Delegate.GetInvokeMethod()
+pub fn delegateMany(d: Delegate) -> i64 { 0 }
+/// .NET: System.MulticastDelegate.IsUnmanagedFunctionPtr()
+pub fn delegateIsForSystem(d: MulticastDelegate) -> bool { false }
+
+// ---------------------------------------------------------------- enums
+
+/// An enum as an object, of a class that only its type says.
+/// .NET: System.Enum.InternalBoxEnum(System.RuntimeType,System.Int64)
+/// .NET: System.RuntimeType._CreateEnum(System.RuntimeType,System.Int64)
+@overflow(wrap) pub fn enumBox(t: RuntimeType, v: i64, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let c = classIn(t.r)
+    let r = alloc(c, fact(c, F_SIZE), vm, mut th)?
+    let n = more(c, M_BYTES)
+    if n == 1 { vm.putY(r, 8, v.to_u8()) } else if n == 2 { vm.putC(r, 8, v.to_u16()) } else if n == 4 { vm.putI(r, 8, v.to_i32()) } else { vm.putJ(r, 8, v) }
+    published()
+    Object { r: r }
+}
+
+// ---------------------------------------------------------------- there are no stack traces yet
+
+/// .NET: System.Exception.SetCurrentStackTrace()
+pub fn noTrace(e: Exception) {}
+
+// ---------------------------------------------------------------- settings in XML files
+
+/// There is no file with settings beside Dafny, so .NET has none to give.
+/// .NET: System.Configuration.ConfigurationManager.GetSection(System.String)
+pub fn noSettings(name: Str) -> Object { Object.null }

@@ -1,0 +1,277 @@
+namespace sdafny
+
+// Languages and countries. .NET asks ICU, a library of the system, and refuses to start without it. Here the answers of ICU 74 for American English, English, and the root of all languages are part of the program, and the order of ASCII letters is that of ICU.
+// The user's language counts as American English unless it is "C" or not set: then it is the invariant one, as in .NET.
+
+/// The letters of a C string with 16 bits each.
+fn VM.wide_text(vm: VM, p: u64) -> Vec<u16> fails { Ex } { let r: Vec<u16> = Vec.new(); if p == 0 { return r }; let i = p; loop { let c = vm.getCodd(i)?; if c == 0 { return r }; r.push(c); i += 2 } }
+/// Writes a text and a zero behind it. False if there is not enough room for `n` letters.
+@overflow(wrap) fn VM.putWide(vm: VM, p: u64, n: i32, t: str) -> bool fails { Ex } {
+    let u = std.utf16.utf8_to_utf16(t)
+    if u.len().to_i32() >= n { return false }
+    let i = p
+    for c in u { vm.putCodd(i, c)?; i += 2 }
+    vm.putCodd(i, 0)?
+    true
+}
+// The languages that are known.
+const L_ROOT: u32 = 0
+const L_EN: u32 = 1
+const L_US: u32 = 2
+const L_NONE: u32 = 3
+fn languageOf(t: [u16]) -> u32 {
+    let s = std.text.ascii_lower_str(std.utf16.utf16_to_utf8_lossy(t))
+    if s == "" { return L_ROOT }
+    if s == "en" { return L_EN }
+    if s == "en-us" || s == "en_us" { return L_US }
+    L_NONE
+}
+fn nameOfLanguage(l: u32) -> str { match l { L_ROOT => "", L_EN => "en", _ => "en-US" } }
+
+/// A variable of the environment that the program began with: ICU does not see what .NET changes.
+fn VM.variable(vm: VM, name: str) -> Option<Vec<u8>> {
+    let env = vm.env.view_of()
+    let n: [u8] = name
+    let i: u64 = 0
+    while i < env.len() {
+        let end = std.bytes.find_byte(env, i, env.len(), 0)
+        if end - i > n.len() && std.bytes.eq(env[i..i + n.len()], n) && env[i + n.len()] == '=' { return .Some(env[i + n.len() + 1..end].to_vec()) }
+        i = end + 1
+    }
+    .None
+}
+
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_LoadICU
+pub fn icuLoad() -> i32 { 1 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetDefaultLocaleName
+pub fn icuDefault(p: u64, n: i32, vm: VM) -> i32 fails { Ex } {
+    // As ICU: the first of these variables that is set.
+    let v: Vec<u8> = Vec.new()
+    for k in ["LC_ALL", "LC_MESSAGES", "LANG"] { v = vm.variable(k) ?? { Vec.new() }; if v.len() > 0 { break } }
+    let b: [u8] = v
+    let end: u64 = 0
+    while end < b.len() && b[end] != '.' && b[end] != '@' { end += 1 }
+    let plain = end == 0 || std.bytes.eq(b[0..end], "C") || std.bytes.eq(b[0..end], "POSIX")
+    if vm.putWide(p, n, if plain { "" } else { "en-US" })? { 1 } else { 0 }
+}
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLocaleName
+pub fn icuName(name: u64, p: u64, n: i32, vm: VM) -> i32 fails { Ex } { let l = languageOf(vm.wide_text(name)?); if l == L_NONE { return 0 }; if vm.putWide(p, n, nameOfLanguage(l))? { 1 } else { 0 } }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_IsPredefinedLocale
+pub fn icuKnown(name: u64, vm: VM) -> i32 fails { Ex } { if languageOf(vm.wide_text(name)?) == L_NONE { 0 } else { 1 } }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLocaleInfoString
+pub fn icuText(name: u64, kind: u32, p: u64, n: i32, ui: u64, vm: VM) -> i32 fails { Ex } {
+    let l = languageOf(vm.wide_text(name)?)
+    if l == L_NONE { return 0 }
+    let t: str = match kind {
+        0x02 | 0x72 | 0x73 => match l { L_ROOT => "Unknown language", L_EN => "English", _ => "English (United States)" },
+        0x6f | 0x1001 | 0x04 => if l == L_ROOT { "Unknown language" } else { "English" },
+        0x1002 | 0x08 => if l == L_US { "United States" } else { "" },
+        0x0e | 0x16 => ".",
+        0x0f | 0x17 => ",",
+        0x13 => "0\u{ffff}1\u{ffff}2\u{ffff}3\u{ffff}4\u{ffff}5\u{ffff}6\u{ffff}7\u{ffff}8\u{ffff}9\u{ffff}",
+        0x14 => if l == L_US { "$" } else { "\u{a4}" },
+        0x1007 | 0x1008 => if l == L_US { "US Dollar" } else { return 0 },
+        0x15 => if l == L_US { "USD" } else { "\u{a4}\u{a4}" },
+        0x28 => "AM",
+        0x29 => "PM",
+        0x50 => "+",
+        0x51 => "-",
+        0x59 => if l == L_ROOT { "" } else { "en" },
+        0x67 => if l == L_ROOT { return 0 } else { "eng" },
+        0x5a => if l == L_US { "US" } else { "" },
+        0x68 => if l == L_US { "USA" } else { return 0 },
+        0x69 => "NaN",
+        0x6a => "\u{221e}",
+        0x6d => if l == L_US { "en" } else { "" },
+        0x76 => "%",
+        0x77 => "\u{2030}",
+        _ => return 0,
+    }
+    if vm.putWide(p, n, t)? { 1 } else { 0 }
+}
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLocaleInfoInt
+pub fn icuNumber(name: u64, kind: u32, p: u64, vm: VM) -> i32 fails { Ex } {
+    let l = languageOf(vm.wide_text(name)?)
+    if l == L_NONE { return 0 }
+    let v: i32 = match kind {
+        0x01 => match l { L_ROOT => 0, L_EN => 9, _ => 1033 },
+        0x0d => 1,
+        0x11 => 3,
+        0x1010 => 1,
+        0x19 => 2,
+        0x1b => if l == L_ROOT { 2 } else { 0 },
+        0x1c => if l == L_ROOT { 9 } else { 1 },
+        0x100c | 0x100d | 0x70 => 0,
+        0x74 | 0x75 => 1,
+        _ => return 0,
+    }
+    vm.putIodd(p, v)?
+    1
+}
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLocaleInfoGroupingSizes
+pub fn icuGroups(name: u64, kind: u32, first: u64, second: u64, vm: VM) -> i32 fails { Ex } { if languageOf(vm.wide_text(name)?) == L_NONE { return 0 }; vm.putIodd(first, 3)?; vm.putIodd(second, 0)?; 1 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLocaleTimeFormat
+pub fn icuTime(name: u64, short: i32, p: u64, n: i32, vm: VM) -> i32 fails { Ex } { let l = languageOf(vm.wide_text(name)?); if l == L_NONE { return 0 }; let t = if l == L_ROOT { if short != 0 { "HH:mm" } else { "HH:mm:ss" } } else if short != 0 { "h:mm\u{202f}a" } else { "h:mm:ss\u{202f}a" }; if vm.putWide(p, n, t)? { 1 } else { 0 } }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetCalendars
+pub fn icuCalendars(name: u64, p: u64, n: i32, vm: VM) -> i32 fails { Ex } { if n < 1 { return 0 }; vm.putCodd(p, 1)?; 1 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetCalendarInfo
+pub fn icuCalendar(name: u64, calendar: u16, kind: i32, p: u64, n: i32, vm: VM) -> i32 fails { Ex } {
+    let l = languageOf(vm.wide_text(name)?)
+    let t = if kind == 1 { if l == L_ROOT { "gregorian" } else { "Gregorian Calendar" } } else if kind == 2 { "MMMM d" } else { return 1 }
+    if vm.putWide(p, n, t)? { 0 } else { 2 }
+}
+const CAL_EN: [str; 3] = ["M/d/yy", "MMM d, y", "M/d/y"]
+const CAL_ROOT: [str; 3] = ["y-MM-dd", "y MMM d", "y-MM-dd"]
+const CAL_EN_LONG: [str; 2] = ["EEEE, MMMM d, y", "MMMM d, y"]
+const CAL_ROOT_LONG: [str; 2] = ["y MMMM d, EEEE", "y MMMM d"]
+const CAL_EN_YEAR: [str; 1] = ["MMMM y"]
+const CAL_ROOT_YEAR: [str; 1] = ["y MMMM"]
+const CAL_DAYS: [str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const CAL_DAYS_SHORT: [str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const CAL_DAYS_TWO: [str; 7] = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+const CAL_MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const CAL_MONTHS_SHORT: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const CAL_MONTHS_ROOT: [str; 12] = ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "M11", "M12"]
+const CAL_ERAS: [str; 2] = ["BC", "AD"]
+const CAL_ERAS_SHORT: [str; 2] = ["B", "A"]
+const CAL_ERAS_ROOT: [str; 2] = ["BCE", "CE"]
+/// The lists of a calendar: patterns for dates, and names of days, months and eras.
+fn calendarList(l: u32, kind: i32) -> Vec<str> {
+    let root = l == L_ROOT
+    match kind {
+        3 => if root { CAL_ROOT.to_vec() } else { CAL_EN.to_vec() },
+        4 => if root { CAL_ROOT_LONG.to_vec() } else { CAL_EN_LONG.to_vec() },
+        5 => if root { CAL_ROOT_YEAR.to_vec() } else { CAL_EN_YEAR.to_vec() },
+        6 => if root { CAL_DAYS_SHORT.to_vec() } else { CAL_DAYS.to_vec() },
+        7 => CAL_DAYS_SHORT.to_vec(),
+        8 | 11 => if root { CAL_MONTHS_ROOT.to_vec() } else { CAL_MONTHS.to_vec() },
+        9 | 12 => if root { CAL_MONTHS_ROOT.to_vec() } else { CAL_MONTHS_SHORT.to_vec() },
+        10 => if root { CAL_DAYS_SHORT.to_vec() } else { CAL_DAYS_TWO.to_vec() },
+        13 => if root { CAL_ERAS_ROOT.to_vec() } else { CAL_ERAS.to_vec() },
+        14 => if root { CAL_ERAS_ROOT.to_vec() } else { CAL_ERAS_SHORT.to_vec() },
+        _ => Vec.new(),
+    }
+}
+/// Gives each text of a list to the library, as ICU does.
+// uses: System.Globalization.CalendarData.EnumCalendarInfoCallback(System.Char*,System.IntPtr)
+/// .NET: System.Globalization.CalendarData.EnumCalendarInfo(System.String,System.Globalization.CalendarId,System.Globalization.CalendarDataType,System.Globalization.CalendarData+IcuEnumCalendarsData&)
+@overflow(wrap) pub fn calendarTexts(name: Str, calendar: u16, kind: i32, context: Loc, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    let t: Vec<u8> = Vec.new()
+    if name.r != 0 { name.utf8(vm, mut t) }
+    let l = calendarList(languageOf(std.utf16.utf8_to_utf16(std.text.from_utf8_lossy(t.view_of()))), kind)
+    if l.len() == 0 { return false }
+    let sf = th.enter(2, vm)
+    vm.root(sf, context.o)
+    for s in l { let x = newText8(s, vm, mut th)?; vm.root(sf + 1, x.r); CalendarData.EnumCalendarInfoCallback(ptrTo(x.r, 12), context.ptr().to_i64(), vm, mut th)? }
+    leave(true, sf, mut th)
+}
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLatestJapaneseEra
+pub fn icuEra() -> i32 { 0 }
+
+// ---------------------------------------------------------------- order
+
+/// ICU's order of ASCII letters, but for case. 0 is for those that do not count at all.
+const ORDER: [u8; 128] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 12, 16, 28, 38, 29, 27, 15, 17, 18, 24, 32, 9, 8, 14, 25, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 11, 10, 33, 34, 35, 13,
+    23, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 19, 26, 20, 31, 7,
+    30, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 21, 36, 22, 37, 0,
+]
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_GetSortHandle
+pub fn icuSort(name: u64, out: u64, vm: VM) -> i32 fails { Ex } { vm.putJodd(out, 1)?; 0 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_CloseSortHandle
+pub fn icuSortEnd(h: i64) {}
+/// Compares two texts: their letters without case count first, all of them, and then the first difference in case, where small letters come first.
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_CompareString
+@overflow(wrap) pub fn icuCompare(h: i64, a: u64, n: i32, b: u64, k: i32, options: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    let w: [u8] = ORDER
+    let i: u64 = 0
+    let j: u64 = 0
+    let case: i32 = 0
+    // The same letters are the same, whatever they are.
+    while i < n.to_u64() && i < k.to_u64() && vm.getCodd(a + i * 2)? == vm.getCodd(b + i * 2)? { i += 1 }
+    if i == n.to_u64() && n == k { return 0 }
+    i = 0
+    loop {
+        let x: u16 = 0
+        let y: u16 = 0
+        let p: u8 = 0
+        let q: u8 = 0
+        while i < n.to_u64() && p == 0 { x = vm.getCodd(a + i * 2)?; i += 1; if x > 127 { missing("the order of texts with letters that are not ASCII") }; p = w[x.to_u64() & 127] }
+        while j < k.to_u64() && q == 0 { y = vm.getCodd(b + j * 2)?; j += 1; if y > 127 { missing("the order of texts with letters that are not ASCII") }; q = w[y.to_u64() & 127] }
+        if p != q { return if p < q { -1 } else { 1 } }
+        if p == 0 { return if (options & 1) != 0 { 0 } else { case } }
+        if case == 0 && x != y { case = if x > y { -1 } else { 1 } }
+    }
+}
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_IndexOf
+pub fn icuIndex(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a search in texts with letters that are not ASCII"); -1 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_LastIndexOf
+pub fn icuLastIndex(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a search in texts with letters that are not ASCII"); -1 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_StartsWith
+pub fn icuStarts(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a comparison of the beginning of texts with letters that are not ASCII"); 0 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_EndsWith
+pub fn icuEnds(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a comparison of the end of texts with letters that are not ASCII"); 0 }
+
+// ---------------------------------------------------------------- upper and lower case
+
+/// Turkish has a capital `I` with a dot. .NET finds out by comparing letters. None of the languages here is like that.
+/// .NET: System.Globalization.TextInfo.NeedsTurkishCasing(System.String)
+pub fn turkish(name: Str) -> bool { false }
+
+fn changed(c: u32, upper: bool) -> u32 { if c < 128 { return if upper { if c >= 97 && c <= 122 { c - 32 } else { c } } else if c >= 65 && c <= 90 { c + 32 } else { c } }; if c > 0x10ffff || (c >= 0xd800 && c < 0xe000) { return c }; let x = std.text.Char(c); let r: u32 = if upper { std.text.upper_char(x) } else { std.text.lower_char(x) }; r }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_ChangeCase
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_ChangeCaseInvariant
+@overflow(wrap) pub fn icuCase(from: u64, n: i32, to: u64, k: i32, upper: i32, vm: VM) fails { Ex } {
+    let i: u64 = 0
+    while i < n.to_u64() {
+        let c = vm.getCodd(from + i * 2)?.to_u32()
+        if (c & 0xfc00) == 0xd800 && i + 1 < n.to_u64() {
+            let d = vm.getCodd(from + i * 2 + 2)?.to_u32()
+            if (d & 0xfc00) == 0xdc00 {
+                let r = changed(0x10000 + ((c & 0x3ff) << 10) + (d & 0x3ff), upper != 0) - 0x10000
+                vm.putCodd(to + i * 2, (0xd800 | (r >> 10)).to_u16())?
+                vm.putCodd(to + i * 2 + 2, (0xdc00 | (r & 0x3ff)).to_u16())?
+                i += 2
+                continue
+            }
+        }
+        // As .NET says, `i` without a dot and the letter for the Kelvin sign and the like keep to the invariant culture.
+        let r = if c == 0x131 || c == 0x130 { c } else { changed(c, upper != 0) }
+        vm.putCodd(to + i * 2, if r > 0xffff { c.to_u16() } else { r.to_u16() })?
+        i += 1
+    }
+}
+/// Capital letters for 256 letters.
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_InitOrdinalCasingPage
+@overflow(wrap) pub fn icuCapitals(page: i32, to: u64, vm: VM) fails { Ex } {
+    let i: u32 = 0
+    while i < 256 {
+        let c = (page.to_u32() << 8) + i
+        let r = if (c & 0xf800) == 0xd800 || c == 0x131 || c == 0x17f { c } else { changed(c, true) }
+        vm.putCodd(to + i.to_u64() * 2, if r > 0xffff { c.to_u16() } else { r.to_u16() })?
+        i += 1
+    }
+}
+
+// ---------------------------------------------------------------- time zones
+
+/// The name that Windows has for a time zone. .NET asks for that of UTC when it begins to look at the clock.
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_IanaIdToWindowsId
+pub fn icuZone(name: u64, p: u64, n: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    if std.utf16.utf16_to_utf8_lossy(vm.wide_text(name)?) != "UTC" { missing("the name of a time zone for Windows") }
+    if vm.putWide(p, n, "UTC")? { 3 } else { 0 }
+}
+// names: System.TimeZoneInfo
+// place: ZONE_LOCAL System.TimeZoneInfo+CachedData._localTimeZone
+// uses: System.TimeZoneInfo.GetLocalTimeZone(System.TimeZoneInfo+CachedData)
+/// The time zone of the machine. .NET makes a copy of what it reads, with its names, for which it asks ICU. Here nobody asks before the program does.
+/// .NET: System.TimeZoneInfo+CachedData.CreateLocal()
+pub fn zoneLocal(this: TimeZoneInfo_CachedData, vm: VM, mut th: Th) -> TimeZoneInfo needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, this.r)
+    let z = TimeZoneInfo.GetLocalTimeZone(this, vm, mut th)?
+    published()
+    let _ = vm.cas(this.r + (ZONE_LOCAL >> 2), 0, z.r)
+    leave(TimeZoneInfo { r: vm.getLv(this.r, ZONE_LOCAL) }, sf, mut th)
+}

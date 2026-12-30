@@ -1,13 +1,13 @@
 # Plan
 
-sDafny will be the [Dafny](https://dafny.org) verifier as one native program, without .NET. First, every C# file of Dafny and Boogie that `dafny verify` needs is ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
+sDafny will be the [Dafny](https://dafny.org) verifier as one native program, without .NET. First, everything of Dafny and Boogie that `dafny verify` needs is ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
 
 Two goals, in this order:
 
 1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
 2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
 
-There is no code of the port yet. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+**Where it stands:** step 2 of [the steps](#steps) is under way. C# programs run as Blood programs: 6,419 of 7,920 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. Boogie builds as a Blood program and starts, but doesn't check a proof yet. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
 
 ## What is in the first version
 
@@ -44,16 +44,17 @@ sDafny always takes the order that Dafny has with seed 0. Dafny can have that or
 
 ## How the port is made
 
-- **The translator** is a C# program that uses the C# compiler's own library (Roslyn). It gets the syntax trees with all names and types resolved, so overloads, conversions and the order of evaluation come from the compiler and not from a reader's memory. The files for `verify` have 850,000 operations of 97 kinds. The translator knows a kind or stops; it never guesses. [translator/survey](translator/survey) counts them.
-- **One Blood file for each C# file,** with the same path, names, order and comments, so that the two can be read side by side.
-- **.NET's library** is translated from its own sources (8.0.19, MIT), only what is reached. That keeps the order of a `Dictionary`, the text of a number and the result of a sort as they are in .NET.
-- **The runtime** (memory, garbage collector, threads, files) begins as a [copy of the one in sTLA+](runtime/README.md), which was written for Java, and is adapted to C#.
+- **[The translator](translator/README.md)** reads the compiled files of Dafny's own release, the same ones that .NET runs. In there, the C# compiler has settled overloads, conversions and the order of evaluation already, so they come from the compiler and not from a reader's memory. The first plan was to read the C# sources with the compiler's library (Roslyn). The compiled files are nearer to what runs: there is no second build that could differ from the release, and libraries whose sources are elsewhere go the same way.
+- **It knows an instruction or it stops,** and never guesses. Whatever is missing ends the program with a message that names it.
+- **.NET's library** (8.0.19, MIT) is translated in the same way, only what is reached. That keeps the order of a `Dictionary`, the text of a number and the result of a sort as they are in .NET.
+- **Readable:** today each class has a file with the names of its methods and fields, and local variables have numbers. The files with debug information that a build of Dafny makes also know the names of variables, and which line of which C# file an instruction comes from. With them, there will be one Blood file for each C# file, in the same order, so that the two can be read side by side.
+- **[The runtime](runtime/README.md)** (memory, garbage collector, threads) began as a copy of the one in sTLA+, which was written for Java.
 - **Tools:** Blood 0.0.26, with Clang 23.1.8 or newer. Blood 0.0.21 and 0.0.22 can compile one kind of loop wrongly, and Blood warns that Clang 23.1.0 to 23.1.6 can, too.
 
 What C# has and Java doesn't, and how it is done:
 
 - **Structs, and generic code for them:** each instance for a value type becomes a function of its own, as in .NET. Instances for objects share one.
-- **`yield` (473 places) and `await` (344):** state machines, as the C# compiler makes them, so that everything happens in the same order.
+- **`yield` (473 places) and `await` (344):** state machines. The C# compiler has made them already, so everything happens in the same order.
 - **Attributes, reflection, and six calls through `dynamic`:** tables that the translator writes.
 
 ## Steps
@@ -61,7 +62,7 @@ What C# has and Java doesn't, and how it is done:
 Each step has a test that says when it is done. The third and the fourth can be worked on side by side, because Dafny can print the Boogie program that lies between them.
 
 1. **The reference: done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Each ran twice, once with eight solvers and once with one, and everything was the same.
-2. **C# programs run.** The translator, the runtime, and the first part of the library. *Done when* each of the 97 kinds of operations has a test program that prints the same as with .NET, random C# programs do, too, and the garbage collector passes with a collection at every few allocations.
+2. **C# programs run: under way.** The translator, the runtime, and the first part of the library. *Done when* [.NET's own tests](tests/dotnet/README.md) do the same as with .NET or are listed with the reason why Dafny doesn't need them, random C# programs do the same, too, and the garbage collector passes with a collection at every few allocations.
 3. **Boogie** (88,000 lines). *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
 4. **Dafny's own part** (134,000 lines): parser, resolver, translation to Boogie. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
 5. **`sdafny verify`** as a whole. *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.

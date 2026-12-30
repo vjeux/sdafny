@@ -1,0 +1,93 @@
+namespace sdafny
+
+// What structs do that say nothing themselves about when they are equal: .NET compares all of their fields.
+
+/// The bytes of a struct say all: it has no references, no gaps, no numbers with a point, and nothing in it has its own idea of equality.
+pub const K_BITS: u32 = 0x80000000
+
+/// Where the fields of a class stand in the table: the number of the first one, and that behind the last. They are there for structs that .NET compares field by field.
+@overflow(wrap) fn fieldsOf(c: u32) -> (u64, u64) {
+    let e: [u32] = STRUCTS
+    let a: u64 = 0
+    let z = e.len() / 2 - 1
+    while a < z { let m = (a + z) / 2; if e[m * 2] < c { a = m + 1 } else { z = m } }
+    assert e[a * 2] == c
+    (e[a * 2 + 1].to_u64(), e[a * 2 + 3].to_u64())
+}
+
+/// .NET: System.ValueType.Equals(System.Object)
+@overflow(wrap) pub fn valueEquals(this: Object, other: Object, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if other.r == 0 { return false }
+    let c = vm.cls(this.r)
+    if vm.cls(other.r) != c { return false }
+    if (fact(c, F_KIND) & K_BITS) != 0 {
+        let n = more(c, M_BYTES)
+        let i: u32 = 0
+        while i + 4 <= n { if vm.getI(this.r, 8 + i) != vm.getI(other.r, 8 + i) { return false }; i += 4 }
+        while i < n { if vm.getY(this.r, 8 + i) != vm.getY(other.r, 8 + i) { return false }; i += 1 }
+        return true
+    }
+    let sf = th.enter(4, vm)
+    vm.root(sf, this.r)
+    vm.root(sf + 1, other.r)
+    let l: [u32] = STRUCT_FIELDS
+    let (i, z) = fieldsOf(c)
+    while i < z {
+        let at = 8 + l[i * 3]
+        let k = l[i * 3 + 2]
+        i += 1
+        if l[i * 3 - 2] == 0 {
+            let a = vm.getL(this.r, at)
+            let b = vm.getL(other.r, at)
+            if a == 0 { if b != 0 { return leave(false, sf, mut th) }; continue }
+            if !Object.Equals_v(Object { r: a }, Object { r: b }, vm, mut th)? { return leave(false, sf, mut th) }
+        } else {
+            let a = objectBox(handleOf(k).to_u64(), Loc { o: this.r, k: at.to_i32() }, vm, mut th)?
+            vm.root(sf + 2, a.r)
+            let b = objectBox(handleOf(k).to_u64(), Loc { o: other.r, k: at.to_i32() }, vm, mut th)?
+            vm.root(sf + 3, b.r)
+            // A `Nullable` without a value.
+            if a.r == 0 { if b.r != 0 { return leave(false, sf, mut th) }; continue }
+            if !Object.Equals_v(a, b, vm, mut th)? { return leave(false, sf, mut th) }
+        }
+    }
+    leave(true, sf, mut th)
+}
+// uses virtual: System.Object.Equals(System.Object)
+// uses virtual: System.Object.GetHashCode()
+
+/// .NET takes a number for the type in the order in which types are asked for one. Here it is always the same for a program.
+/// .NET: System.ValueType.GetHashCode()
+@overflow(wrap) pub fn valueHash(this: Object, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    if this.r == 0 { fail nullRef() }
+    let c = vm.cls(this.r)
+    let sf = th.enter(2, vm)
+    vm.root(sf, this.r)
+    let h = c * 711650207 + 2506965631
+    leave((h ^ hashAt(c, this.r, 8, vm, mut th)?).to_i32(), sf, mut th)
+}
+@overflow(wrap) fn hashAt(c: u32, o: u32, at: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let h: u32 = 0
+    if (fact(c, F_KIND) & K_BITS) != 0 {
+        let i: u32 = 0
+        while i + 4 <= more(c, M_BYTES) { h = h ^ vm.getU(o, at + i); i += 4 }
+        return h
+    }
+    // The first field that is there counts, and no other.
+    let l: [u32] = STRUCT_FIELDS
+    let (i, z) = fieldsOf(c)
+    while i < z {
+        let to = at + l[i * 3]
+        let kind = l[i * 3 + 1]
+        let k = l[i * 3 + 2]
+        i += 1
+        if kind == 0 { let r = vm.getL(o, to); if r == 0 { continue }; return Object.GetHashCode_v(Object { r: r }, vm, mut th)?.to_u32() }
+        if kind == 0x11 { return hashAt(k, o, to, vm, mut th)? }
+        if kind == 13 || kind == 12 { let b = objectBox(handleOf(k).to_u64(), Loc { o: o, k: to.to_i32() }, vm, mut th)?; return Object.GetHashCode_v(b, vm, mut th)?.to_u32() }
+        let n = more(k, M_BYTES)
+        let j: u32 = 0
+        while j + 4 <= n { h = h ^ vm.getU(o, to + j); j += 4 }
+        return h
+    }
+    h
+}

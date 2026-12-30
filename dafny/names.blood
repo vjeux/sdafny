@@ -1,0 +1,8 @@
+namespace sdafny
+
+// What Dafny and Boogie only name in texts: classes that they make by their names, and files that are embedded in their assemblies.
+
+// by name: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.Factory
+// resource: Boogie.Core Core.*
+// resource: DafnyCore DafnyCore.assets.messages.txt
+// resource: DafnyPipeline DafnyStandardLibraries*

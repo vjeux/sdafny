@@ -1,0 +1,107 @@
+namespace sdafny
+
+// Strings: the length in word 2, then the letters with 16 bits each, and a zero behind them.
+
+pub const TEXT_MOST: u32 = 1073741791
+/// Words of a string with so many letters, an even number.
+@inline(always) @overflow(wrap) pub fn textWords(n: u32) -> u32 { (12 + (n + 1) * 2 + 7) >> 3 << 1 }
+/// .NET: System.String.FastAllocateString(System.Int32)
+@overflow(wrap) pub fn newString(n: i32, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    if n.to_u32() > TEXT_MOST { fail Ex { v: if n < 0 { EX_OVERFLOW } else { EX_MEMORY } } }
+    let r = alloc(C_Str, textWords(n.to_u32()), vm, mut th)?
+    vm.st(r + 2, n.to_u32())
+    published()
+    Str { r: r }
+}
+@inline(always) @overflow(wrap) pub fn VM.letter(vm: VM, r: u32, i: u32) -> u16 { let m: [std.sync.Atomic<u16>] = vm.half.view_of(); assert m.len() == WHOLE * 2; m[(r.to_u64() << 1) + 6 + i.to_u64()].load(std.sync.Ordering.Relaxed) }
+@inline(always) @overflow(wrap) pub fn VM.letter_set(vm: VM, r: u32, i: u32, v: u16) { let m: [std.sync.Atomic<u16>] = vm.half.view_of(); assert m.len() == WHOLE * 2; m[(r.to_u64() << 1) + 6 + i.to_u64()].store(v, std.sync.Ordering.Relaxed) }
+@overflow(wrap) pub fn newText(b: [u16], vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { let s = newString(b.len().to_i32(), vm, mut th)?; let i: u32 = 0; for c in b { vm.letter_set(s.r, i, c); i += 1 }; s }
+/// From UTF-8. What is none becomes the sign for that.
+pub fn newText8(b: [u8], vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { let u = std.utf16.utf8_to_utf16(std.text.from_utf8_lossy(b)); newText(u.view_of(), vm, mut th)? }
+/// The letters as UTF-8.
+pub fn Str.utf8(s: Str, vm: VM, mut out: Vec<u8>) { let u: Vec<u16> = Vec.new(); let i: u32 = 0; let n = vm.ld(s.r + 2); while i < n { u.push(vm.letter(s.r, i)); i += 1 }; let t = std.utf16.utf16_to_utf8_lossy(u.view_of()); let b: [u8] = t; for c in b { out.push(c) } }
+
+// ---------------------------------------------------------------- names of types
+
+/// The name of a type as .NET writes it in messages: ``System.Collections.Generic.List`1[System.Int32]``.
+@overflow(wrap) pub fn typeName(c: u32, mut out: Vec<u8>) {
+    if c == 0 || c >= CLASS_COUNT { put(mut out, "?"); return () }
+    let d: [u32] = CLASS_DEFS
+    let k = c.to_u64() * 2
+    let def = d[k]
+    if def >= 0xffffff00 {
+        // An array with so many dimensions, an address or a pointer.
+        typeName(fact(c, F_ELEM), mut out)
+        let n = def & 0xff
+        if n == 0xfe { out.push('&'); return () }
+        if n == 0xff { out.push('*'); return () }
+        dimensions(n, mut out)
+        return ()
+    }
+    defName(def, mut out)
+    let args: [u32] = CLASS_ARGS
+    let i = d[k + 1]
+    let end = d[k + 3]
+    if i == end { return () }
+    out.push('[')
+    let first = true
+    while i < end { if !first { out.push(',') }; first = false; typeName(args[i.to_u64()], mut out); i += 1 }
+    out.push(']')
+}
+/// `[]` or `[,]`. An array with one dimension that need not begin at 0 is `[*]`.
+@overflow(wrap) pub fn dimensions(n: u32, mut out: Vec<u8>) {
+    out.push('[')
+    if n == 1 { out.push('*') }
+    let i: u32 = 1
+    while i < n { out.push(','); i += 1 }
+    out.push(']')
+}
+/// The whole name of a type, where the arguments come with the names of their assemblies: ``List`1[[System.Int32, System.Private.CoreLib, Version=8.0.0.0, …]]``.
+@overflow(wrap) pub fn wholeName(c: u32, mut out: Vec<u8>) {
+    let d: [u32] = CLASS_DEFS
+    let k = c.to_u64() * 2
+    let def = d[k]
+    if def >= 0xffffff00 {
+        wholeName(fact(c, F_ELEM), mut out)
+        let n = def & 0xff
+        if n == 0xfe { out.push('&') } else if n == 0xff { out.push('*') } else { dimensions(n, mut out) }
+        return ()
+    }
+    defName(def, mut out)
+    let args: [u32] = CLASS_ARGS
+    let i = d[k + 1]
+    let end = d[k + 3]
+    if i == end { return () }
+    out.push('[')
+    let first = true
+    while i < end {
+        if !first { out.push(',') }
+        first = false
+        out.push('[')
+        wholeName(args[i.to_u64()], mut out)
+        put(mut out, ", ")
+        assemblyName(args[i.to_u64()], mut out)
+        out.push(']')
+        i += 1
+    }
+    out.push(']')
+}
+/// The whole name of the assembly that a type is from.
+@overflow(wrap) pub fn assemblyName(c: u32, mut out: Vec<u8>) {
+    let d: [u32] = CLASS_DEFS
+    let f: [u32] = DEF_FACTS
+    let a: [u32] = ASSEMBLIES
+    let t: [u8] = DEF_TEXT
+    let k = c
+    while d[k.to_u64() * 2] >= 0xffffff00 { k = fact(k, F_ELEM) }
+    let n = f[d[k.to_u64() * 2].to_u64() * 8 + 6].to_u64() * 2
+    put(mut out, t[a[n].to_u64()..(a[n] + a[n + 1]).to_u64()])
+}
+/// The name of a definition with that of its namespace, or of the type around it.
+@overflow(wrap) pub fn defName(def: u32, mut out: Vec<u8>) {
+    let f: [u32] = DEF_FACTS
+    let t: [u8] = DEF_TEXT
+    let k = def.to_u64() * 8
+    if f[k + 4] != 0 { defName(f[k + 4] - 1, mut out); out.push('+') } else if f[k + 3] != 0 { put(mut out, t[f[k + 2].to_u64()..(f[k + 2] + f[k + 3]).to_u64()]); out.push('.') }
+    put(mut out, t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()])
+}
