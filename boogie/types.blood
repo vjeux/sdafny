@@ -1,0 +1,80 @@
+namespace sdafny
+
+// Which basic types a program has, in the order in which Boogie meets them. Boogie goes through the whole program for that, once for each question to Z3. But only one implementation is new each time: the rest is the same for all questions, so it is gone through once.
+
+// fields: Boogie.Core Microsoft.Boogie.BasicTypeVisitor
+// fields: Boogie.Core Microsoft.Boogie.Program
+// adds: PROGRAM_TYPES Boogie.Core Microsoft.Boogie.Program
+// names: Boogie.Core Microsoft.Boogie.Program
+// names: Boogie.Core Microsoft.Boogie.Implementation
+// makes: System.Object[]
+// makes: System.Int32[]
+
+/// .NET: Microsoft.Boogie.BasicTypeVisitor.Visit(Microsoft.Boogie.Absy)
+@overflow(wrap) pub fn basicTypes(this: BasicTypeVisitor, node: Absy, vm: VM, mut th: Th) -> Absy needs { Os } fails { Ex } {
+    let sf = th.enter(6, vm)
+    vm.root(sf, this.r)
+    vm.root(sf + 1, node.r)
+    th.poll(vm)
+    if !Func_2_R_Boolean.Invoke_v(this.enterNode_(vm), Object { r: node.r }, vm, mut th)? { return leave(node, sf, mut th) }
+    if vm.cls(node.r) != C_Program { return leave(Absy.StdDispatch_v(node, StandardVisitor { r: this.r }, vm, mut th)?, sf, mut th) }
+    let known = typesOfRest(this, Program { r: node.r }, vm, mut th)?
+    vm.root(sf + 2, known.r)
+    // The types that the declarations without a body have, and the number of the first declaration with each.
+    let at = vm.ld(known.r + 5)
+    let n = vm.ld(at + 2) - 2
+    let list = List { r: vm.ld(known.r + 4) }
+    let size = list._size_(vm).to_u32()
+    let next: u32 = 0
+    let i: u32 = 0
+    while i < size {
+        th.poll(vm)
+        let d = Object { r: vm.ld(list._items_(vm).r + 4 + i) }
+        if vm.cls(d.r) == C_Implementation && Func_2_R_Boolean.Invoke_v(this.enterNode_(vm), d, vm, mut th)? {
+            while next < n && vm.ld(at + 6 + next) < i { let _ = HashSet.Add_2(this.basicTypes_(vm), Object { r: vm.ld(known.r + 6 + next) }, vm, mut th)?; next += 1 }
+            let _ = Absy.StdDispatch_v(Absy { r: d.r }, StandardVisitor { r: this.r }, vm, mut th)?
+        }
+        i += 1
+    }
+    while next < n { let _ = HashSet.Add_2(this.basicTypes_(vm), Object { r: vm.ld(known.r + 6 + next) }, vm, mut th)?; next += 1 }
+    leave(node, sf, mut th)
+}
+/// An array with the list of declarations, an array of numbers, and the types. The numbers are the version and the length of the list, and for each type the first declaration that has it. All of that is made again when the list has changed.
+@overflow(wrap) fn typesOfRest(this: BasicTypeVisitor, p: Program, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
+    let sf = th.enter(6, vm)
+    vm.root(sf, this.r)
+    vm.root(sf + 1, p.r)
+    let list = p.topLevelDeclarations_(vm)
+    vm.root(sf + 2, list.r)
+    let had = vm.getLv(p.r, PROGRAM_TYPES)
+    if had != 0 && vm.ld(had + 4) == list.r && vm.ld(vm.ld(had + 5) + 4) == list._version_(vm).to_u32() && vm.ld(vm.ld(had + 5) + 5) == list._size_(vm).to_u32() { return leave(Arr { r: had }, sf, mut th) }
+    let version = list._version_(vm).to_u32()
+    let size = list._size_(vm).to_u32()
+    let found = this.basicTypes_(vm)
+    vm.root(sf + 3, found.r)
+    let first: Vec<u32> = Vec.new()
+    let i: u32 = 0
+    while i < size {
+        th.poll(vm)
+        let d = Absy { r: vm.ld(list._items_(vm).r + 4 + i) }
+        if vm.cls(d.r) != C_Implementation {
+            let _ = Absy.StdDispatch_v(d, StandardVisitor { r: this.r }, vm, mut th)?
+            while first.len() < found.get_Count(vm).to_u64() { first.push(i) }
+        }
+        i += 1
+    }
+    let n = found.get_Count(vm).to_u32()
+    let r = newArr(C_Object_s, n.to_i64() + 2, 4, vm, mut th)?
+    vm.root(sf + 4, r)
+    let at = newArr(C_Int32_s, n.to_i64() + 2, 4, vm, mut th)?
+    vm.st(at + 4, version)
+    vm.st(at + 5, size)
+    vm.st(r + 4, list.r)
+    vm.st(r + 5, at)
+    // Nothing was removed from the set, so its entries stand in the order in which they came.
+    i = 0
+    while i < n { vm.st(r + 6 + i, HashSet_Entry.elem(vm, found._entries_(vm).r, i.to_i64())?.vValue.r); vm.st(at + 6 + i, first[i.to_u64()]); i += 1 }
+    vm.putLv(p.r, PROGRAM_TYPES, r)
+    HashSet.Clear(found, vm, mut th)?
+    leave(Arr { r: r }, sf, mut th)
+}

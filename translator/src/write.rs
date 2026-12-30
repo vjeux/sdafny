@@ -417,6 +417,9 @@ fn starts(p: &Program) -> String {
 // ---------------------------------------------------------------- types
 
 fn types(p: &Program) -> String {
+    for t in natives::with_fields() {
+        layout::layout(t).fields.iter().for_each(|f| crate::ops::accessors(p, crate::ir::Step(t, f.0)));
+    }
     let mut s = String::from("// The types of the program. A reference is the number of the word that an object begins at.\n\n");
     let mut done: HashSet<String> = HashSet::new();
     let mut structs = vec![];
@@ -656,7 +659,7 @@ fn tables(p: &Program) -> String {
         }
     }
     facts.extend([0, 0, 0, 0, refs.len() as u32, rows_of.len() as u32, fits.len() as u32, 0]);
-    for (n, at) in natives::places() {
+    for (n, at) in natives::places().into_iter().chain(natives::added_places()) {
         writeln!(s, "pub const {n}: u32 = {at}").unwrap();
     }
     writeln!(s, "\npub const CLASS_COUNT: u32 = {n}\npub const STATICS_END: u32 = {}\npub const TYPES_AT: u32 = {}\npub const TYPE_WORDS: u32 = {}\npub const IMAGE_END: u32 = {}\npub const OWN_WORDS: u32 = {}\n", p.statics_end, p.types_at, p.type_words, p.image_end, p.local_bytes.div_ceil(8) * 2).unwrap();

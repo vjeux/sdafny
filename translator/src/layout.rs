@@ -21,6 +21,8 @@ pub struct Layout {
     pub gaps: Vec<(u32, u32)>,
     /// How many times the only field is there, one behind the other: `[InlineArray]`, and `fixed` buffers.
     pub times: u32,
+    /// References that the runtime added, and their bytes.
+    pub added: Vec<(String, u32)>,
 }
 impl std::fmt::Debug for FDef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -91,9 +93,9 @@ pub fn layout(t: Ty) -> &'static Layout {
         let mut l = match t.parent() {
             Some(p) if !value => {
                 let p = layout(p);
-                Layout { size: p.size, align: p.align, fields: vec![], refs: p.refs.clone(), gaps: vec![], times: 1 }
+                Layout { size: p.size, align: p.align, fields: vec![], refs: p.refs.clone(), gaps: vec![], times: 1, added: vec![] }
             }
-            _ => Layout { size: if value { 0 } else { HEAD }, align: 1, fields: vec![], refs: vec![], gaps: vec![], times: 1 },
+            _ => Layout { size: if value { 0 } else { HEAD }, align: 1, fields: vec![], refs: vec![], gaps: vec![], times: 1, added: vec![] },
         };
         let from = l.size;
         let own: Vec<&'static FDef> = d.fields.iter().filter(|f| !f.is_static()).copied().collect();
@@ -111,6 +113,14 @@ pub fn layout(t: Ty) -> &'static Layout {
             l.size = l.size.max(at + n);
             l.refs.extend(r.iter().map(|r| at / 4 + r));
             l.fields.push((f, ft, at));
+        }
+        if !value {
+            for n in crate::natives::added(t) {
+                let at = up(l.size, 4);
+                l.size = at + 4;
+                l.refs.push(at / 4);
+                l.added.push((n, at));
+            }
         }
         let one = up(l.size.max(1), l.align);
         if let Some(a) = d.attributes("InlineArrayAttribute").first() {

@@ -162,26 +162,11 @@ impl Emit<'_> {
 
     // ------------------------------------------------------------ places
 
-    /// Reads a value of a type: `base` is the number of a word, and it begins `off` bytes behind that.
     pub fn get_text(&self, t: Ty, base: &str, off: u32, volatile: bool) -> String {
-        let v = if volatile { "v" } else { "" };
-        match letter(t) {
-            Some(l) if layout::odd(t, off) => format!("vm.get{l}at{v}(Loc {{ o: {base}, k: {off} }}, 0)"),
-            None if layout::odd(t, off) => format!("{}.at(vm, Loc {{ o: {base}, k: {off} }}, 0)", self.ty(t)),
-            Some('L') => format!("{} {{ r: vm.getL{v}({base}, {off}) }}", self.ty(t)),
-            Some(l) => format!("vm.get{l}{v}({base}, {off})"),
-            None => format!("{}.get(vm, {base}, {off})", self.ty(t)),
-        }
+        get_text(self.p, t, base, off, volatile)
     }
     pub fn put_text(&self, t: Ty, base: &str, off: u32, v: &str, volatile: bool) -> String {
-        let s = if volatile { "v" } else { "" };
-        match letter(t) {
-            Some(l) if layout::odd(t, off) => format!("vm.put{l}at{s}(Loc {{ o: {base}, k: {off} }}, 0, {v})"),
-            None if layout::odd(t, off) => format!("{}.at_set(vm, Loc {{ o: {base}, k: {off} }}, 0, {v})", self.ty(t)),
-            Some('L') => format!("vm.putL{s}({base}, {off}, {}.r)", paren(v)),
-            Some(l) => format!("vm.put{l}{s}({base}, {off}, {v})"),
-            None => format!("{}.put(vm, {base}, {off}, {v})", self.ty(t)),
-        }
+        put_text(self.p, t, base, off, v, volatile)
     }
     /// Bytes from the beginning of a place to the end of its path.
     fn off(path: &[Step]) -> u32 {
@@ -735,4 +720,34 @@ impl Emit<'_> {
     fn n(&self, p: Prim, v: u64) -> String {
         number(p, v)
     }
+}
+
+/// Reads a value of a type: `base` is the number of a word, and it begins `off` bytes behind that.
+pub fn get_text(p: &Program, t: Ty, base: &str, off: u32, volatile: bool) -> String {
+    let v = if volatile { "v" } else { "" };
+    match letter(t) {
+        Some(l) if layout::odd(t, off) => format!("vm.get{l}at{v}(Loc {{ o: {base}, k: {off} }}, 0)"),
+        None if layout::odd(t, off) => format!("{}.at(vm, Loc {{ o: {base}, k: {off} }}, 0)", p.names.ty(t)),
+        Some('L') => format!("{} {{ r: vm.getL{v}({base}, {off}) }}", p.names.ty(t)),
+        Some(l) => format!("vm.get{l}{v}({base}, {off})"),
+        None => format!("{}.get(vm, {base}, {off})", p.names.ty(t)),
+    }
+}
+fn put_text(p: &Program, t: Ty, base: &str, off: u32, v: &str, volatile: bool) -> String {
+    let s = if volatile { "v" } else { "" };
+    match letter(t) {
+        Some(l) if layout::odd(t, off) => format!("vm.put{l}at{s}(Loc {{ o: {base}, k: {off} }}, 0, {v})"),
+        None if layout::odd(t, off) => format!("{}.at_set(vm, Loc {{ o: {base}, k: {off} }}, 0, {v})", p.names.ty(t)),
+        Some('L') => format!("vm.putL{s}({base}, {off}, {}.r)", paren(v)),
+        Some(l) => format!("vm.put{l}{s}({base}, {off}, {v})"),
+        None => format!("{}.put(vm, {base}, {off}, {v})", p.names.ty(t)),
+    }
+}
+/// The functions that read and write a field of an object. Classes share them whose arguments are references.
+pub fn accessors(p: &Program, s: Step) {
+    let h = Step(s.0.plain(), s.1).ty();
+    let (c, f, k) = (p.names.ty(s.0), p.names.field(s.1), layout::offset(s.0, s.1));
+    let v = p.names.ty(h);
+    p.names.accessor(format!("@inline(always) @overflow(wrap) pub fn {c}.{f}_(this: {c}, vm: VM) -> {v} {{ {} }}", get_text(p, h, "this.r", k, false)));
+    p.names.accessor(format!("@inline(always) @overflow(wrap) pub fn {c}.{f}_set(this: {c}, v: {v}, vm: VM) {{ {} }}", put_text(p, h, "this.r", k, "v", false)));
 }

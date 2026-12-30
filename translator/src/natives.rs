@@ -147,6 +147,23 @@ pub fn places() -> Vec<(String, u32)> {
         })
         .collect()
 }
+/// References that the runtime keeps in objects of a class, behind the fields that the class itself has: the name of a constant for the place, the assembly, and the class.
+static ADDED: Mutex<Vec<(String, String, String)>> = Mutex::new(vec![]);
+/// Those for one class.
+pub fn added(t: Ty) -> Vec<String> {
+    let Some(d) = t.tdef() else { return vec![] };
+    ADDED.lock().unwrap().iter().filter(|(_, a, c)| d.name == c.rsplit(['.', '+']).next().unwrap() && d.full() == *c && assembly(a).is_some_and(|m| std::ptr::eq(m, d.module))).map(|x| x.0.clone()).collect()
+}
+/// All of them with their places.
+pub fn added_places() -> Vec<(String, u32)> {
+    let l = ADDED.lock().unwrap().clone();
+    l.iter().map(|(n, a, c)| (n.clone(), crate::layout::layout(written(assembly(a).unwrap(), c).unwrap()).added.iter().find(|x| x.0 == *n).unwrap().1)).collect()
+}
+/// Classes whose fields the functions that were written by hand read or write by their names.
+static FIELDS: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub fn with_fields() -> Vec<Ty> {
+    FIELDS.lock().unwrap().iter().filter_map(|(a, c)| written(assembly(a)?, c)).collect()
+}
 /// Types that the runtime names, those of other libraries with their assembly in front.
 static NAMES: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn names() -> Vec<Ty> {
@@ -251,6 +268,13 @@ pub fn read(dirs: &str) {
                 PLACES.lock().unwrap().push((n.into(), c.into(), f.trim().into()));
             } else if let Some(n) = l.trim().strip_prefix("// names: ") {
                 NAMES.lock().unwrap().push(n.trim().to_string());
+            } else if let Some(n) = l.trim().strip_prefix("// adds: ") {
+                let (n, c) = n.trim().split_once(' ').unwrap();
+                let (a, c) = c.split_once(' ').unwrap();
+                ADDED.lock().unwrap().push((n.into(), a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// fields: ") {
+                let (a, c) = n.trim().split_once(' ').unwrap();
+                FIELDS.lock().unwrap().push((a.into(), c.into()));
             } else if let Some(n) = l.trim().strip_prefix("// by name: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
                 BY_NAME.lock().unwrap().push((a.into(), c.into()));
