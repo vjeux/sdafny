@@ -30,6 +30,10 @@ pub fn tableBytes(t: Loc, vm: VM) -> u32 { more(classAt(t.b().to_i64()), M_BYTES
 /// .NET: System.Runtime.CompilerServices.MethodTable.ParentMethodTable
 pub fn tableParent(t: u64) -> u64 { handleOf(fact(classAt(t.to_i64()), F_SUPER)).to_u64() }
 
+/// Whether it could be an object of Windows' COM. .NET looks at the word in front of the object, which here belongs to another one. There is no COM here.
+/// .NET: System.ComAwareWeakReference.PossiblyComObject(System.Object)
+@inline(always) pub fn possiblyCom(o: Object) -> bool { false }
+
 /// .NET: System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(System.Object)
 pub fn objectHash(o: Object, vm: VM, mut th: Th) -> i32 { identity(o.r, vm, mut th) }
 /// .NET: System.Runtime.CompilerServices.RuntimeHelpers.TryGetHashCode(System.Object)
