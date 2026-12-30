@@ -149,6 +149,7 @@ pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut 
 // uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.Store(Microsoft.Boogie.MapType,System.Collections.Generic.List`1<Microsoft.Boogie.Type>&)
 // uses: Boogie.VCExpr Microsoft.Boogie.VCExprAST.Boogie2VCExprTranslator.LookupVariable(Microsoft.Boogie.Variable)
 // uses: Boogie.VCExpr Microsoft.Boogie.VCExprAST.ScopedNamer.NextFreeName(System.Object,System.String)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibNameUtils.FilterReserved(System.String)
 // uses: Boogie.Provers.SMTLib Microsoft.Boogie.DeclFreeProverContext.Reset()
 // uses: Boogie.Provers.SMTLib Microsoft.Boogie.DeclFreeProverContext.AddAxiom(Microsoft.Boogie.Axiom,System.String)
 // uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.TypeDeclCollector.Collect(Microsoft.Boogie.VCExprAST.VCExpr)
@@ -159,6 +160,8 @@ pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut 
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprMultiAry
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBinder
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprQuantifier
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLet
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLetBinding
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCTrigger
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLiteral
 // fields: Boogie.Provers.SMTLib Microsoft.Boogie.ProverInterface
@@ -176,6 +179,7 @@ pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut 
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBinary
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprMultiAry
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprQuantifier
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLet
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprNAryOp
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprIfThenElseOp
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBvOp
@@ -184,8 +188,8 @@ pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut 
 // names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBoogieFunctionOp
 
 // An axiom has an array with its expression and pieces, one for each part of an `&&` around all of it, because Boogie writes each into an assertion of its own. Without pieces its text cannot be kept.
-// A piece is an array of four things: numbers, the text without names, how the declaration of each symbol ends, and the keys of the log.
-// The numbers: how many symbols, bound variables, entries of the log, and gaps; for each symbol, which entry it is the answer of; the kinds of the entries; for each gap, the letter it stands before, and the name that goes there.
+// A piece is an array of five things: numbers, the text without names, how the declaration of each symbol ends, the keys of the log, and what the program calls the variables of each `let`.
+// The numbers: how many symbols, bound variables with those of each `let`, entries of the log, and gaps; for each symbol, which entry it is the answer of; the kinds of the entries; for each gap, the letter it stands before, and the name that goes there.
 
 /// Whether the text of an axiom depends on nothing else than what is looked at here.
 fn keeps(p: SMTLibProcessTheoremProver, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
@@ -319,8 +323,8 @@ pub fn addAxiom(c: ProverContext, a: Axiom, s: Str, vm: VM, mut th: Th) needs { 
     }
     n
 }
-/// The symbols of a formula go into the array `found`, in the order in which Boogie declares them. False if there is something in it that a text cannot be kept for.
-@overflow(wrap) fn symbols(e: u32, l: SMTLibExprLineariser, found: u32, mut count: i32, mut bound: Vec<u32>, mut binds: u32, deep: u32, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+/// The symbols of a formula go into the array `found`, in the order in which Boogie declares them, and the variables of each `let` into the array `lets`. False if there is something in it that a text cannot be kept for.
+@overflow(wrap) fn symbols(e: u32, l: SMTLibExprLineariser, found: u32, mut count: i32, lets: u32, mut many: i32, mut bound: Vec<u32>, mut binds: u32, deep: u32, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
     if deep > 1000 { return false }
     let c = vm.cls(e)
     if c == C_VCExprLiteral || c == C_VCExprIntLit || c == C_VCExprRealLit { return true }
@@ -330,7 +334,7 @@ pub fn addAxiom(c: ProverContext, a: Axiom, s: Str, vm: VM, mut th: Th) needs { 
         return note(e, found, mut count, vm)
     }
     let sf = th.enter(6, vm)
-    vm.root(sf, e); vm.root(sf + 1, l.r); vm.root(sf + 2, found)
+    vm.root(sf, e); vm.root(sf + 1, l.r); vm.root(sf + 2, found); vm.root(sf + 5, lets)
     if c == C_VCExprQuantifier {
         let q = VCExprBinder { r: e }
         let had = bound.len()
@@ -351,10 +355,28 @@ pub fn addAxiom(c: ProverContext, a: Axiom, s: Str, vm: VM, mut th: Th) needs { 
             let es = (VCTrigger { r: vm.ld(ts._items_(vm).r + 4 + i) }).Exprs_(vm)
             vm.root(sf + 4, es.r)
             let k: u32 = 0
-            while k < es._size_(vm).to_u32() { if !symbols(vm.ld(es._items_(vm).r + 4 + k), l, found, mut count, mut bound, mut binds, deep + 1, vm, mut th)? { return leave(false, sf, mut th) }; k += 1 }
+            while k < es._size_(vm).to_u32() { if !symbols(vm.ld(es._items_(vm).r + 4 + k), l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)? { return leave(false, sf, mut th) }; k += 1 }
             i += 1
         }
-        let r = symbols(q.Body_(vm).r, l, found, mut count, mut bound, mut binds, deep + 1, vm, mut th)?
+        let r = symbols(q.Body_(vm).r, l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)?
+        bound.truncate(had)
+        return leave(r, sf, mut th)
+    }
+    if c == C_VCExprLet {
+        let had = bound.len()
+        let bs = (VCExprLet { r: e }).Bindings_(vm)
+        vm.root(sf + 3, bs.r)
+        let i: u32 = 0
+        while i < bs._size_(vm).to_u32() {
+            let v = (VCExprLetBinding { r: vm.ld(bs._items_(vm).r + 4 + i) }).V_(vm)
+            if begins(v.Name_(vm), "type", vm) || begins(v.Name_(vm), "ControlFlow", vm) || !note(v.r, lets, mut many, vm) { return leave(false, sf, mut th) }
+            bound.push(v.r)
+            binds += 1
+            i += 1
+        }
+        i = 0
+        while i < bs._size_(vm).to_u32() { if !symbols((VCExprLetBinding { r: vm.ld(bs._items_(vm).r + 4 + i) }).E_(vm).r, l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)? { return leave(false, sf, mut th) }; i += 1 }
+        let r = symbols((VCExprBinder { r: e }).Body_(vm).r, l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)?
         bound.truncate(had)
         return leave(r, sf, mut th)
     }
@@ -371,12 +393,12 @@ pub fn addAxiom(c: ProverContext, a: Axiom, s: Str, vm: VM, mut th: Th) needs { 
         if !had && SMTLibExprLineariser.ExtractBuiltin(l, f, vm, mut th)?.r == 0 && !note(f.r, found, mut count, vm) { return leave(false, sf, mut th) }
     } else if k != C_VCExprNAryOp && k != C_VCExprIfThenElseOp && k != C_VCExprBvOp && k != C_VCExprBvExtractOp && k != C_VCExprBvConcatOp { return leave(false, sf, mut th) }
     if c == C_VCExprNullary { return leave(true, sf, mut th) }
-    if c == C_VCExprUnary { return leave(symbols((VCExprUnary { r: e }).Argument_(vm).r, l, found, mut count, mut bound, mut binds, deep + 1, vm, mut th)?, sf, mut th) }
-    if c == C_VCExprBinary { return leave(symbols((VCExprBinary { r: e }).Argument0_(vm).r, l, found, mut count, mut bound, mut binds, deep + 1, vm, mut th)? && symbols((VCExprBinary { r: e }).Argument1_(vm).r, l, found, mut count, mut bound, mut binds, deep + 1, vm, mut th)?, sf, mut th) }
+    if c == C_VCExprUnary { return leave(symbols((VCExprUnary { r: e }).Argument_(vm).r, l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)?, sf, mut th) }
+    if c == C_VCExprBinary { return leave(symbols((VCExprBinary { r: e }).Argument0_(vm).r, l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)? && symbols((VCExprBinary { r: e }).Argument1_(vm).r, l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)?, sf, mut th) }
     let a = (VCExprMultiAry { r: e }).arguments_(vm)
     vm.root(sf + 3, a.r)
     let i: u32 = 0
-    while i < a._size_(vm).to_u32() { if !symbols(vm.ld(a._items_(vm).r + 4 + i), l, found, mut count, mut bound, mut binds, deep + 1, vm, mut th)? { return leave(false, sf, mut th) }; i += 1 }
+    while i < a._size_(vm).to_u32() { if !symbols(vm.ld(a._items_(vm).r + 4 + i), l, found, mut count, lets, mut many, mut bound, mut binds, deep + 1, vm, mut th)? { return leave(false, sf, mut th) }; i += 1 }
     leave(true, sf, mut th)
 }
 /// Puts a symbol behind the others, if it is not among them. False if there are too many: each one that a text is kept for has to be in the log.
@@ -463,7 +485,7 @@ fn ask(b: TypeAxiomBuilderArguments, kind: u32, key: u32, translator: Boogie2VCE
 }
 /// Makes the piece, writes the text with it, and compares.
 @overflow(wrap) fn keepPiece(p: SMTLibProcessTheoremProver, log: u32, gaps: [u32], numbers: [i32], rest: [u16], text: Str, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
-    let sf = th.enter(12, vm)
+    let sf = th.enter(14, vm)
     vm.root(sf, p.r); vm.root(sf + 1, log); vm.root(sf + 6, text.r)
     let e = vm.ld(log + 5 + 2 * LOG_MOST)
     vm.root(sf + 7, e)
@@ -474,7 +496,10 @@ fn ask(b: TypeAxiomBuilderArguments, kind: u32, key: u32, translator: Boogie2VCE
     let all: i32 = 0
     let bound: Vec<u32> = Vec.new()
     let binds: u32 = 0
-    if e == 0 || !symbols(e, l, found, mut all, mut bound, mut binds, 0, vm, mut th)? { return leave(0, sf, mut th) }
+    let lets = newArr(C_Object_s, LOG_MOST.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 12, lets)
+    let many: i32 = 0
+    if e == 0 || !symbols(e, l, found, mut all, lets, mut many, mut bound, mut binds, 0, vm, mut th)? { return leave(0, sf, mut th) }
     let count = all.to_u32()
     let namer = SMTLibProcessTheoremProver.get_Namer_v(p, vm, mut th)?
     vm.root(sf + 3, namer.r)
@@ -522,7 +547,7 @@ fn ask(b: TypeAxiomBuilderArguments, kind: u32, key: u32, translator: Boogie2VCE
         vm.putU(g + 2 * j, 0, gaps[j.to_u64()]); vm.putU(g + 2 * j, 4, which)
         j += 1
     }
-    let r = newArr(C_Object_s, 4, 4, vm, mut th)?
+    let r = newArr(C_Object_s, 5, 4, vm, mut th)?
     vm.root(sf + 5, r)
     vm.st(r + 4, at)
     vm.st(r + 5, newText(rest, vm, mut th)?.r)
@@ -536,6 +561,11 @@ fn ask(b: TypeAxiomBuilderArguments, kind: u32, key: u32, translator: Boogie2VCE
     vm.st(r + 7, keys)
     i = 0
     while i < asked { vm.st(keys + 4 + i, vm.ld(log + 5 + 2 * i)); i += 1 }
+    let called = newArr(C_Str_s, many.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 13, called)
+    vm.st(r + 8, called)
+    i = 0
+    while i < many.to_u32() { vm.st(called + 4 + i, SMTLibNameUtils.FilterReserved((VCExprVar { r: vm.ld(lets + 4 + i) }).Name_(vm), vm, mut th)?.r); i += 1 }
     // It is only kept if it gives Boogie's own text.
     let again = pieceText(r, names, high + 1 - binds.to_i32(), vm, mut th)?
     leave(if Str.op_Equality(again, text, vm)? { r } else { 0 }, sf, mut th)
@@ -654,7 +684,10 @@ fn typeOfVariable(v: u32, vm: VM) -> Type_0 { (Variable { r: v }).typedIdent_(vm
     }
     // Axioms about types that the builder has made just now come before the text. This is Boogie's code for them.
     if (TypeAxiomBuilder { r: b.r }).IncTypeAxioms_(vm)._size_(vm) != 0 { let _ = SMTLibProcessTheoremProver.VCExpr2String(p, yes, -1, vm, mut th)? }
-    // Bound variables get the next numbers.
+    // Boogie first gives each variable of a `let` a name after what the program calls it, and then one with a number. No question has the first one, but the next thing with the same name in the program gets another one because of it, and that can be seen in a counterexample.
+    i = 0
+    while i < vm.getU(vm.ld(r + 8), 8) { let _ = ScopedNamer.NextFreeName(namer, Object { r: r }, Str { r: vm.ld(vm.ld(r + 8) + 4 + i) }, vm, mut th)?; i += 1 }
+    // Bound variables and those of each `let` get the next numbers.
     let counters = namer.CurrentCounters_(vm)
     vm.root(sf + 22, counters.r)
     let next = if IDictionary_2_R_Int32.TryGetValue_v(counters, Object { r: name.r }, Loc { o: sf + 12, k: 0 }, vm, mut th)? { vm.getI(sf + 12, 0) + 1 } else { 0 }

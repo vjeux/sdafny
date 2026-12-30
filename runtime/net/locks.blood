@@ -40,6 +40,6 @@ pub fn spinsMost() -> i32 { 7 }
 /// .NET: System.Threading.Thread.SpinWaitInternal(System.Int32)
 @overflow(wrap) pub fn spinWait(n: i32, vm: VM, mut th: Th) needs { Os } { let i: i32 = 0; while i < n { let _ = vm.ldv(G_STOP); i += 1 }; th.poll(vm) }
 /// .NET: QCall!ThreadNative_YieldThread
-pub fn threadYield(vm: VM, mut th: Th) -> i32 needs { Os } { th.outside(vm); vm.nap(1); th.inside(vm); 1 }
+pub fn threadYield(vm: VM, mut th: Th) -> i32 needs { Os } { th.outside(vm); Os.giveWay(); th.inside(vm); 1 }
 /// .NET: System.Threading.Thread.SleepInternal(System.Int32)
 @overflow(wrap) pub fn threadSleep(ms: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if ms == 0 { let _ = threadYield(vm, mut th); return () }; if th.sleep(if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm) == W_STOPPED { fail interrupted(vm, mut th) } }

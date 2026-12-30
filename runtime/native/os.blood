@@ -6,6 +6,7 @@ pub shareable extern service Os {
     fn write(fd: i32, b: [u8]) -> i64 = "sd_write";
     fn find(@ptr b: [u8], c: i32, n: u64) -> u64 = "sd_memchr";
     fn clock(id: i32) -> i64 = "sd_clock";
+    fn giveWay() -> () = "sd_yield";
     fn physical() -> u64 = "sd_physical";
     fn exit(code: i32) -> () = "sd_exit";
     fn abort() -> () = "sd_abort";

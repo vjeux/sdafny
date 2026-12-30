@@ -318,6 +318,8 @@ int64_t sd_clock(int id) {
   clock_gettime(id ? CLOCK_MONOTONIC : CLOCK_REALTIME, &t);
   return t.tv_sec * 1000000000ll + t.tv_nsec;
 }
+/// Lets another thread run on this processor, if one waits for it.
+void sd_yield(void) { sched_yield(); }
 /// Bytes of the machine's memory.
 uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
 #if defined(__linux__)
