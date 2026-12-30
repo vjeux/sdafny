@@ -67,6 +67,7 @@ namespace sdafny
 // no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator..cctor(
 // no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator..ctor(
 // no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.get_ModuleSeparator(
+// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.get_SupportsDatatypeWrapperErasure(
 // no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.get_Options(
 
 // `--log-format trx`, a file in XML for tools of .NET.

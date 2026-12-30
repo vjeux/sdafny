@@ -977,13 +977,15 @@ fn balanced(s: &str) -> bool {
     for c in s.chars() {
         match c {
             '(' | '[' | '{' => d += 1,
+            ')' | ']' | '}' if d == 0 => return false,
             ')' | ']' | '}' => d -= 1,
             ' ' if d == 0 => return false,
             _ => {}
         }
     }
-    true
+    d == 0
 }
+/// The opposite of a condition. An `==` can also stand inside of a call: both sides have to be whole.
 fn not(c: &str) -> String {
     for (a, b) in [(" == ", " != "), (" != ", " == ")] {
         if let Some((x, y)) = c.split_once(a) {
