@@ -1,0 +1,5 @@
+includes = ["a.dfy"]
+
+[options]
+verification-time-limit = "soon"
+unicode-char = 7

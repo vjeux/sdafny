@@ -183,6 +183,11 @@ static SHARED: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn shared() -> Vec<String> {
     SHARED.lock().unwrap().clone()
 }
+/// Static fields for functions that were written by hand: the name of the constant for the word where the field lies, the assembly, the class, and the field.
+static STATIC_FIELDS: Mutex<Vec<(String, String, String, String)>> = Mutex::new(vec![]);
+pub fn static_fields() -> Vec<(String, Ty, String)> {
+    STATIC_FIELDS.lock().unwrap().iter().map(|(n, a, c, f)| (n.clone(), written(assembly(a).unwrap(), c).unwrap(), f.clone())).collect()
+}
 /// Fields of which each thread has its own, for functions that were written by hand: the name of the constant for the place, the assembly, the class, and the field.
 static OWN_FIELDS: Mutex<Vec<(String, String, String, String)>> = Mutex::new(vec![]);
 pub fn own_fields() -> Vec<(String, Ty, String)> {
@@ -308,6 +313,11 @@ pub fn read(dirs: &str) {
                 let (a, c) = c.split_once(' ').unwrap();
                 let (c, f) = c.rsplit_once('.').unwrap();
                 OWN_FIELDS.lock().unwrap().push((n.into(), a.into(), c.into(), f.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// static field: ") {
+                let (n, c) = n.trim().split_once(' ').unwrap();
+                let (a, c) = c.split_once(' ').unwrap();
+                let (c, f) = c.rsplit_once('.').unwrap();
+                STATIC_FIELDS.lock().unwrap().push((n.into(), a.into(), c.into(), f.into()));
             } else if let Some(n) = l.trim().strip_prefix("// own: ") {
                 OWN.lock().unwrap().push(n.trim().into());
             } else if let Some(n) = l.trim().strip_prefix("// shared: ") {

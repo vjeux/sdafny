@@ -1,0 +1,13 @@
+type T(!new)
+class C { }
+method M() { var x := forall c: C :: c == c;
+  }
+method M1() { var y := set c: C | true;
+  }
+method M2() { var z := iset n: int | true;
+  }
+method M3() { var u := set f: int -> int | true;
+  if forall n: int :: n == n { } if exists n: real :: n > 0.0 { } }
+method M4() { var t := set b: bool | b;
+  var s := forall t: T :: t == t;
+  }

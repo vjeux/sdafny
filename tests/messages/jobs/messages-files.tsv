@@ -1,0 +1,23 @@
+direct-directory	include-directory	dir.dfy
+doo-good	doo-good	--library	lib.doo	a.dfy
+doo-malformed	doo-malformed	--library	lib.doo	a.dfy
+doo-no-manifest	doo-no-manifest	--library	lib.doo	a.dfy
+doo-no-program	doo-no-program	--library	lib.doo	a.dfy
+doo-option-differs	doo-option-differs	--library	lib.doo	a.dfy
+doo-option-print-effects	doo-option-print	--track-print-effects	--library	lib.doo	a.dfy
+doo-option-print	doo-option-print	--library	lib.doo	a.dfy
+doo-option-value	doo-option-value	--library	lib.doo	a.dfy
+doo-option-weaker	doo-option-weaker	--library	lib.doo	a.dfy
+doo-parse-error	doo-parse-error	--library	lib.doo	a.dfy
+doo-version	doo-version	--library	lib.doo	a.dfy
+include-directory	include-directory	a.dfy
+include-doo	include-doo	a.dfy
+project-base-bad	project-base-bad	dfyconfig.toml
+project-base-missing	project-base-missing	dfyconfig.toml
+project-no-files	project-no-files	dfyconfig.toml
+project-option-unknown	project-option-unknown	dfyconfig.toml
+project-option-value	project-option-value	dfyconfig.toml
+project-other-name	project-other-name	other.toml
+project-syntax	project-syntax	dfyconfig.toml
+project-type	project-type	dfyconfig.toml
+project-unknown-property	project-unknown-property	dfyconfig.toml

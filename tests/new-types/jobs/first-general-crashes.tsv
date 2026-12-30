@@ -1,0 +1,2 @@
+huggingface--emugnier--DafnyGym/ground_truth/cedar-spec/cedar-dafny/def/core.dfy	huggingface--emugnier--DafnyGym	--allow-warnings	--resource-limit	20000	--type-system-refresh	--general-traits	datatype	--general-newtypes	ground_truth/cedar-spec/cedar-dafny/def/core.dfy
+huggingface--emugnier--DafnyGym/ground_truth/cedar-spec/cedar-dafny/validation/typechecker.dfy	huggingface--emugnier--DafnyGym	--allow-warnings	--resource-limit	20000	--type-system-refresh	--general-traits	datatype	--general-newtypes	ground_truth/cedar-spec/cedar-dafny/validation/typechecker.dfy

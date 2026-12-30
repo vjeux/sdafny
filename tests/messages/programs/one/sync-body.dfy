@@ -1,0 +1,4 @@
+method M()
+  modifies {}
+  requires
+{ }

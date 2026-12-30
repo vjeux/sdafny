@@ -1,0 +1,484 @@
+export-default	one	export-default.dfy
+export-default2	one	export-default2.dfy
+module-over-type	one	module-over-type.dfy
+module-over-export	one	module-over-export.dfy
+facade-not-refined	one	facade-not-refined.dfy
+type-by-module	one	type-by-module.dfy
+iterator-over-class	one	iterator-over-class.dfy
+synonym-twice	one	synonym-twice.dfy
+iterator-clauses	one	iterator-clauses.dfy
+iterator-params	one	iterator-params.dfy
+const-unghost	one	const-unghost.dfy
+function-reads-static	one	function-reads-static.dfy
+method-changes	one	method-changes.dfy
+skeletons	one	skeletons.dfy
+skeletons2	one	skeletons2.dfy
+skeletons3	one	skeletons3.dfy
+skeletons4	one	skeletons4.dfy
+skeletons5	one	skeletons5.dfy
+skeletons6	one	skeletons6.dfy
+skeletons6b	one	skeletons6b.dfy
+skeletons7	one	skeletons7.dfy
+skeletons8	one	skeletons8.dfy
+skeletons8b	one	skeletons8b.dfy
+skeletons9	one	skeletons9.dfy
+skeletons10	one	skeletons10.dfy
+skeletons11	one	skeletons11.dfy
+function-param-ghost	one	function-param-ghost.dfy
+export-dup	one	export-dup.dfy
+tests	one	tests.dfy
+iterators	one	iterators.dfy
+iterators2	one	iterators2.dfy
+iterators3	one	iterators3.dfy
+iterators4	one	iterators4.dfy
+iterators5	one	iterators5.dfy
+iterators6	one	iterators6.dfy
+iterators7	one	iterators7.dfy
+iterators8	one	iterators8.dfy
+iterators9	one	iterators9.dfy
+iterator-omitted	one	iterator-omitted.dfy
+determinism	one	--enforce-determinism	determinism.dfy
+abstemious	one	abstemious.dfy
+tail	one	tail.dfy
+print-effects	one	--track-print-effects	print-effects.dfy
+fuel	one	fuel.dfy
+label-shadow	one	label-shadow.dfy
+override-ghost	one	override-ghost.dfy
+extends-ref	one	--type-system-refresh	--general-traits	datatype	extends-ref.dfy
+general-newtypes	one	--general-newtypes	general-newtypes.dfy
+general-newtypes2	one	--general-newtypes	--type-system-refresh:false	general-newtypes2.dfy
+unicode	one	--unicode-char:false	unicode.dfy
+label-function	one	label-function.dfy
+label-iterator	one	label-iterator.dfy
+label-method	one	label-method.dfy
+out-ghost	one	out-ghost.dfy
+out-ghost2	one	out-ghost2.dfy
+out-ghost3	one	out-ghost3.dfy
+out-ghost4	one	out-ghost4.dfy
+assumption	one	assumption.dfy
+destructor-name	one	destructor-name.dfy
+destructor-name2	one	destructor-name2.dfy
+destructor-name3	one	destructor-name3.dfy
+dup-export	one	dup-export.dfy
+duplicate-names	one	duplicate-names.dfy
+assign-counts	one	assign-counts.dfy
+assign-or-return	one	assign-or-return.dfy
+assign-or-return-nameless	one	assign-or-return-nameless.dfy
+assign-or-return-methods	one	assign-or-return-methods.dfy
+assign-or-return-expr	one	assign-or-return-expr.dfy
+static-call	one	static-call.dfy
+static-init	one	static-init.dfy
+init-static-only	one	init-static-only.dfy
+field-types	one	field-types.dfy
+ambiguous	one	ambiguous.dfy
+ambiguous-members	one	ambiguous-members.dfy
+twostate-values	one	twostate-values.dfy
+reveal	one	reveal.dfy
+reveal2	one	reveal2.dfy
+equality	one	equality.dfy
+equality-traits	one	--type-system-refresh	--general-traits	datatype	equality-traits.dfy
+ghost-context	one	ghost-context.dfy
+ghost-context2	one	ghost-context2.dfy
+ghost-context3	one	ghost-context3.dfy
+match-patterns	one	match-patterns.dfy
+let	one	let.dfy
+yield-outside	one	yield-outside.dfy
+override-more	one	override-more.dfy
+determinism2	one	--enforce-determinism	--type-system-refresh	determinism2.dfy
+warnings	one	warnings.dfy
+warnings2	one	--warn-missing-constructor-parentheses	warnings2.dfy
+test-attr	one	--allow-warnings	test-attr.dfy
+rlimit	one	rlimit.dfy
+rlimit2	one	rlimit2.dfy
+named-args	one	named-args.dfy
+module-as-value	one	module-as-value.dfy
+ref-types	one	ref-types.dfy
+export-of-module	one	export-of-module.dfy
+array-dims	one	array-dims.dfy
+dangling-attr	one	dangling-attr.dfy
+dangling-attr3	one	dangling-attr3.dfy
+dangling-attr4	one	dangling-attr4.dfy
+parse1	one	parse1.dfy
+parse2	one	parse2.dfy
+parse3	one	parse3.dfy
+parse4	one	parse4.dfy
+parse5	one	parse5.dfy
+parse7	one	parse7.dfy
+parse8	one	parse8.dfy
+parse9	one	parse9.dfy
+fsyntax1	one	--function-syntax:migration3to4	fsyntax1.dfy
+fsyntax2	one	--function-syntax:experimentalPredicateAlwaysGhost	fsyntax2.dfy
+fsyntax3	one	--function-syntax:experimentalDefaultGhost	fsyntax3.dfy
+fsyntax4	one	--function-syntax:3	fsyntax4.dfy
+reveal-members	one	reveal-members.dfy
+reveal-static	one	reveal-static.dfy
+reveal-default-class	one	reveal-default-class.dfy
+reveal-members-old	one	reveal-members-old.dfy
+ghost-context-rank	one	ghost-context-rank.dfy
+ghost-context-prefix	one	ghost-context-prefix.dfy
+ghost-ctor-match	one	ghost-ctor-match.dfy
+assumption2	one	assumption2.dfy
+members-default	one	members-default.dfy
+members-default2	one	members-default2.dfy
+members-default3	one	members-default3.dfy
+members-default4	one	members-default4.dfy
+general-traits	one	--general-traits	datatype	general-traits.dfy
+general-traits2	one	--general-traits	datatype	general-traits2.dfy
+general-traits3	one	--general-traits	full	--type-system-refresh	general-traits3.dfy
+attrs-block-end2	one	attrs-block-end2.dfy
+bad-numbers	one	bad-numbers.dfy
+bad-lambda	one	bad-lambda.dfy
+multiset-display2	one	multiset-display2.dfy
+map-display	one	map-display.dfy
+map-display2	one	map-display2.dfy
+seq-display	one	seq-display.dfy
+frames3	one	frames3.dfy
+frames4	one	frames4.dfy
+frames5	one	frames5.dfy
+frames6	one	frames6.dfy
+arrays-init	one	arrays-init.dfy
+arrays-init2	one	arrays-init2.dfy
+empty-type-args	one	empty-type-args.dfy
+witness	one	witness.dfy
+witness3	one	witness3.dfy
+sync1	one	sync1.dfy
+sync2	one	sync2.dfy
+sync4	one	sync4.dfy
+sync5	one	sync5.dfy
+sync6	one	sync6.dfy
+sync7	one	sync7.dfy
+sync9	one	sync9.dfy
+binding-guards	one	binding-guards.dfy
+calc-ops	one	calc-ops.dfy
+shifts	one	shifts.dfy
+not-in	one	not-in.dfy
+field-loc	one	--type-system-refresh	--referrers	field-loc.dfy
+field-loc2	one	field-loc2.dfy
+field-loc3	one	--type-system-refresh	--referrers	field-loc3.dfy
+field-loc4	one	--type-system-refresh	--referrers	field-loc4.dfy
+field-loc5	one	--type-system-refresh	--referrers	field-loc5.dfy
+field-loc6	one	--type-system-refresh	--referrers	field-loc6.dfy
+field-loc7	one	--type-system-refresh	--referrers	field-loc7.dfy
+refresh-names	one	--type-system-refresh	refresh-names.dfy
+refresh-names2	one	--type-system-refresh	refresh-names2.dfy
+refresh-dup	one	refresh-dup.dfy
+refresh-duplicate-method	one	--type-system-refresh	refresh-duplicate-method.dfy
+refresh-for	one	--type-system-refresh	refresh-for.dfy
+refresh-aor	one	--type-system-refresh	refresh-aor.dfy
+refresh-assign	one	--type-system-refresh	refresh-assign.dfy
+refresh-match	one	--type-system-refresh	refresh-match.dfy
+refresh-types	one	--type-system-refresh	refresh-types.dfy
+refresh-let	one	--type-system-refresh	refresh-let.dfy
+refresh-calls	one	--type-system-refresh	refresh-calls.dfy
+refresh-twostate	one	--type-system-refresh	refresh-twostate.dfy
+iterator-members	one	iterator-members.dfy
+iterator-ctor	one	iterator-ctor.dfy
+rank-lambda	one	rank-lambda.dfy
+too-many-lits	one	too-many-lits.dfy
+uninit	one	--type-system-refresh	uninit.dfy
+class-over-module	one	class-over-module.dfy
+export-over-module	one	export-over-module.dfy
+iterator-over-class-b2	one	iterator-over-class-b2.dfy
+while-no-body	one	while-no-body.dfy
+while-no-body2	one	while-no-body2.dfy
+while-guard	one	while-guard.dfy
+while-guard2	one	while-guard2.dfy
+tail-alternative	one	tail-alternative.dfy
+tail-forall	one	tail-forall.dfy
+tail-forall2	one	tail-forall2.dfy
+fuel-b2	one	fuel-b2.dfy
+this-set	one	this-set.dfy
+induction	one	induction.dfy
+underspecified	one	--type-system-refresh	underspecified.dfy
+underspecified2	one	--type-system-refresh	underspecified2.dfy
+underspecified3	one	--type-system-refresh	underspecified3.dfy
+underspecified4	one	--type-system-refresh	underspecified4.dfy
+frame-method	one	--type-system-refresh	frame-method.dfy
+frame-method-old	one	frame-method-old.dfy
+names	one	--type-system-refresh	names.dfy
+names2	one	--type-system-refresh	names2.dfy
+names3	one	--type-system-refresh	names3.dfy
+names4	one	--type-system-refresh	names4.dfy
+fieldloc-function	one	--type-system-refresh	--referrers	fieldloc-function.dfy
+fieldloc-index	one	fieldloc-index.dfy
+lvalue1	one	--type-system-refresh	lvalue1.dfy
+lvalue2	one	--type-system-refresh	lvalue2.dfy
+lvalue3	one	--type-system-refresh	lvalue3.dfy
+lvalue6	one	lvalue6.dfy
+lvalue7	one	lvalue7.dfy
+aor-typeparam	one	--type-system-refresh	aor-typeparam.dfy
+aor-typeparam2	one	--type-system-refresh	aor-typeparam2.dfy
+aor-typeparam3	one	--type-system-refresh	aor-typeparam3.dfy
+reveal-lemma	one	reveal-lemma.dfy
+reveal-lemma2	one	reveal-lemma2.dfy
+eq-traits	one	--type-system-refresh	--general-traits	datatype	eq-traits.dfy
+eq-seq	one	--type-system-refresh	--general-traits	datatype	eq-seq.dfy
+eq-seq2	one	--general-traits	datatype	eq-seq2.dfy
+prefix-eq	one	prefix-eq.dfy
+late-type-errors	one	--type-system-refresh	late-type-errors.dfy
+legacy-extreme	one	legacy-extreme.dfy
+duplicate-decl2	one	duplicate-decl2.dfy
+assumption-hint	one	assumption-hint.dfy
+assumption-fbm	one	assumption-fbm.dfy
+assumption-initial	one	assumption-initial.dfy
+include-dir	one	include-dir.dfy
+dirty-stmts	one	dirty-stmts.dfy
+dirty-stmts2	one	dirty-stmts2.dfy
+sync-body	one	sync-body.dfy
+sync-body2	one	sync-body2.dfy
+sync-loop	one	sync-loop.dfy
+sync-loop2	one	sync-loop2.dfy
+sync-loop3	one	sync-loop3.dfy
+constant	one	constant.dfy
+variance2	one	variance2.dfy
+type-char	one	type-char.dfy
+type-char2	one	type-char2.dfy
+print-twice	one	--track-print-effects	print-twice.dfy
+map-minus	one	--type-system-refresh	map-minus.dfy
+reveal-export	one	reveal-export.dfy
+reveal-export2	one	reveal-export2.dfy
+reveal-export3	one	reveal-export3.dfy
+reveal-newtype	one	reveal-newtype.dfy
+eq-seq-b2	one	--type-system-refresh	--general-traits	datatype	eq-seq-b2.dfy
+eq-seq2-b2	one	--general-traits	datatype	eq-seq2-b2.dfy
+upper	one	upper.dfy
+upper2	one	upper2.dfy
+apply	one	--type-system-refresh	apply.dfy
+newtype-under2	one	--type-system-refresh	--general-newtypes	newtype-under2.dfy
+ambiguous-refine	one	ambiguous-refine.dfy
+ambiguous-export	one	ambiguous-export.dfy
+tailrec-match	one	tailrec-match.dfy
+export-refine	one	export-refine.dfy
+literals	one	literals.dfy
+updates	one	updates.dfy
+imap	one	imap.dfy
+imap2	one	imap2.dfy
+imap3	one	imap3.dfy
+calls	one	calls.dfy
+shifts-b2	one	shifts-b2.dfy
+frames-b2	one	frames-b2.dfy
+iterator-types	one	iterator-types.dfy
+arrays	one	arrays.dfy
+members	one	members.dfy
+variance-b2	one	variance-b2.dfy
+operators	one	operators.dfy
+quantifiers	one	quantifiers.dfy
+conditions	one	conditions.dfy
+types	one	types.dfy
+types2	one	types2.dfy
+traits	one	traits.dfy
+traits-datatype	one	traits-datatype.dfy
+returns	one	returns.dfy
+patterns	one	patterns.dfy
+defaults	one	defaults.dfy
+twostate	one	twostate.dfy
+bounds	one	bounds.dfy
+types-b2	one	types-b2.dfy
+newtypes	one	newtypes.dfy
+cycles	one	cycles.dfy
+cycles2	one	cycles2.dfy
+pattern-lets	one	pattern-lets.dfy
+twostate-b2	one	twostate-b2.dfy
+bounds-b2	one	bounds-b2.dfy
+breaks	one	breaks.dfy
+ghost-loops	one	ghost-loops.dfy
+overrides	one	overrides.dfy
+coinductive	one	coinductive.dfy
+modules	one	modules.dfy
+modules2	one	modules2.dfy
+attributes	one	attributes.dfy
+reveal-instance-const	one	reveal-instance-const.dfy
+autocontracts-refined	one	autocontracts-refined.dfy
+autocontracts-refined2	one	autocontracts-refined2.dfy
+tail-type	one	tail-type.dfy
+autocontracts-refined3	one	autocontracts-refined3.dfy
+autocontracts-refined4	one	autocontracts-refined4.dfy
+reveal-static-old	one	reveal-static-old.dfy
+reveal-in-static	one	reveal-in-static.dfy
+iterator-refined	one	iterator-refined.dfy
+iterator-refined2	one	iterator-refined2.dfy
+no-solver	one	--solver-path	no-such-z3	no-solver.dfy
+failure-inherited	one	failure-inherited.dfy
+failure-inherited2	one	failure-inherited2.dfy
+failure-inherited3	one	failure-inherited3.dfy
+yield-in-method	one	yield-in-method.dfy
+failure-member-names	one	failure-member-names.dfy
+autocontracts-refined6	one	autocontracts-refined6.dfy
+apply-count	one	apply-count.dfy
+literals-less2	one	literals-less2.dfy
+imap3-less2	one	imap3-less2.dfy
+calls-less2	one	calls-less2.dfy
+shifts-less2	one	shifts-less2.dfy
+frames-less2	one	frames-less2.dfy
+iterator-types-less2	one	iterator-types-less2.dfy
+arrays-less2	one	arrays-less2.dfy
+members-less2	one	members-less2.dfy
+variance-less2	one	variance-less2.dfy
+quantifiers-less2	one	quantifiers-less2.dfy
+conditions-less2	one	conditions-less2.dfy
+types-less2	one	types-less2.dfy
+types2-less2	one	types2-less2.dfy
+traits-less2	one	traits-less2.dfy
+traits-datatype-less2	one	traits-datatype-less2.dfy
+returns-less2	one	returns-less2.dfy
+patterns-less2	one	patterns-less2.dfy
+defaults-less2	one	defaults-less2.dfy
+twostate-less2	one	twostate-less2.dfy
+bounds-less2	one	bounds-less2.dfy
+types-less2-b2	one	types-less2-b2.dfy
+newtypes-less2	one	newtypes-less2.dfy
+cycles-less2	one	cycles-less2.dfy
+cycles2-less2	one	cycles2-less2.dfy
+pattern-lets-less2	one	pattern-lets-less2.dfy
+twostate-less2-b2	one	twostate-less2-b2.dfy
+bounds-less2-b2	one	bounds-less2-b2.dfy
+breaks-less2	one	breaks-less2.dfy
+ghost-loops-less2	one	ghost-loops-less2.dfy
+coinductive-less2	one	coinductive-less2.dfy
+modules-less2	one	modules-less2.dfy
+modules2-less2	one	modules2-less2.dfy
+out-ghost-less2	one	out-ghost-less2.dfy
+out-ghost2-less2	one	out-ghost2-less2.dfy
+duplicate-names-less2	one	duplicate-names-less2.dfy
+assign-counts-less2	one	assign-counts-less2.dfy
+assign-or-return-less2	one	assign-or-return-less2.dfy
+assign-or-return-nameless-less2	one	assign-or-return-nameless-less2.dfy
+assign-or-return-methods-less2	one	assign-or-return-methods-less2.dfy
+static-call-less2	one	static-call-less2.dfy
+static-init-less2	one	static-init-less2.dfy
+field-types-less2	one	field-types-less2.dfy
+ambiguous-less2	one	ambiguous-less2.dfy
+ambiguous-members-less2	one	ambiguous-members-less2.dfy
+twostate-values-less2	one	twostate-values-less2.dfy
+reveal-less2	one	reveal-less2.dfy
+reveal2-less2	one	reveal2-less2.dfy
+reveal3-less2	one	reveal3-less2.dfy
+equality-traits-less2	one	--type-system-refresh	--general-traits	datatype	equality-traits-less2.dfy
+ghost-context2-less2	one	ghost-context2-less2.dfy
+match-patterns-less2	one	match-patterns-less2.dfy
+let-less2	one	let-less2.dfy
+yield-outside-less2	one	yield-outside-less2.dfy
+override-more-less2	one	override-more-less2.dfy
+determinism2-less2	one	--enforce-determinism	--type-system-refresh	determinism2-less2.dfy
+warnings-less2	one	warnings-less2.dfy
+rlimit-less2	one	rlimit-less2.dfy
+rlimit2-less2	one	rlimit2-less2.dfy
+named-args-less2	one	named-args-less2.dfy
+module-as-value-less2	one	module-as-value-less2.dfy
+array-dims-less2	one	array-dims-less2.dfy
+parse4-less2	one	parse4-less2.dfy
+reveal-members-less2	one	reveal-members-less2.dfy
+reveal-static-less2	one	reveal-static-less2.dfy
+reveal-default-class-less2	one	reveal-default-class-less2.dfy
+reveal-members-old-less2	one	reveal-members-old-less2.dfy
+ghost-context-rank-less2	one	ghost-context-rank-less2.dfy
+ghost-context-prefix-less2	one	ghost-context-prefix-less2.dfy
+ghost-ctor-match-less2	one	ghost-ctor-match-less2.dfy
+assumption2-less2	one	assumption2-less2.dfy
+general-traits-less2	one	--general-traits	datatype	general-traits-less2.dfy
+general-traits2-less2	one	--general-traits	datatype	general-traits2-less2.dfy
+general-traits3-less2	one	--general-traits	full	--type-system-refresh	general-traits3-less2.dfy
+attrs-block-end-less2	one	attrs-block-end-less2.dfy
+bad-numbers-less2	one	bad-numbers-less2.dfy
+bad-lambda-less2	one	bad-lambda-less2.dfy
+arrays-init2-less2	one	arrays-init2-less2.dfy
+witness-less2	one	witness-less2.dfy
+sync3-less2	one	sync3-less2.dfy
+sync4-less2	one	sync4-less2.dfy
+sync5-less2	one	sync5-less2.dfy
+sync7-less2	one	sync7-less2.dfy
+calc-ops-less2	one	calc-ops-less2.dfy
+calc-ops4-less2	one	calc-ops4-less2.dfy
+shifts-less2-b2	one	shifts-less2-b2.dfy
+field-loc-less2	one	--type-system-refresh	--referrers	field-loc-less2.dfy
+field-loc3-less2	one	--type-system-refresh	--referrers	field-loc3-less2.dfy
+refresh-names-less2	one	--type-system-refresh	refresh-names-less2.dfy
+refresh-duplicate-method-less2	one	--type-system-refresh	refresh-duplicate-method-less2.dfy
+refresh-aor-less2	one	--type-system-refresh	refresh-aor-less2.dfy
+refresh-assign-less2	one	--type-system-refresh	refresh-assign-less2.dfy
+refresh-match-less2	one	--type-system-refresh	refresh-match-less2.dfy
+refresh-types-less2	one	--type-system-refresh	refresh-types-less2.dfy
+refresh-let-less2	one	--type-system-refresh	refresh-let-less2.dfy
+refresh-calls-less2	one	--type-system-refresh	refresh-calls-less2.dfy
+refresh-twostate-less2	one	--type-system-refresh	refresh-twostate-less2.dfy
+iterator-members-less2	one	iterator-members-less2.dfy
+uninit-less2	one	--type-system-refresh	uninit-less2.dfy
+quantifiers-less3	one	quantifiers-less3.dfy
+patterns-less3	one	patterns-less3.dfy
+defaults-less3	one	defaults-less3.dfy
+twostate-less3	one	twostate-less3.dfy
+bounds-less3	one	bounds-less3.dfy
+types-less3	one	types-less3.dfy
+newtypes-less3	one	newtypes-less3.dfy
+cycles-less3	one	cycles-less3.dfy
+cycles2-less3	one	cycles2-less3.dfy
+bounds-less3-b2	one	bounds-less3-b2.dfy
+constructors-less3	one	constructors-less3.dfy
+breaks-less3	one	breaks-less3.dfy
+coinductive-less3	one	coinductive-less3.dfy
+modules-less3	one	modules-less3.dfy
+assign-counts-less3	one	assign-counts-less3.dfy
+ambiguous-less3	one	ambiguous-less3.dfy
+reveal-less3	one	reveal-less3.dfy
+reveal3-less3	one	reveal3-less3.dfy
+warnings-less3	one	warnings-less3.dfy
+module-as-value-less3	one	module-as-value-less3.dfy
+parse7-less3	one	parse7-less3.dfy
+bad-lambda-less3	one	bad-lambda-less3.dfy
+arrays-init2-less3	one	arrays-init2-less3.dfy
+refresh-names-less3	one	--type-system-refresh	refresh-names-less3.dfy
+refresh-assign-less3	one	--type-system-refresh	refresh-assign-less3.dfy
+refresh-match-less3	one	--type-system-refresh	refresh-match-less3.dfy
+refresh-types-less3	one	--type-system-refresh	refresh-types-less3.dfy
+cycles2-less4	one	cycles2-less4.dfy
+coinductive-less4	one	coinductive-less4.dfy
+module-as-value-less4	one	module-as-value-less4.dfy
+cycles2-less5	one	cycles2-less5.dfy
+coinductive-less5	one	coinductive-less5.dfy
+module-as-value-less5	one	module-as-value-less5.dfy
+attributes-less2	one	attributes-less2.dfy
+method-changes-less2	one	method-changes-less2.dfy
+skeletons-less2	one	skeletons-less2.dfy
+skeletons6b-less2	one	skeletons6b-less2.dfy
+skeletons9-less2	one	skeletons9-less2.dfy
+skeletons11-less2	one	skeletons11-less2.dfy
+iterators2-less2	one	iterators2-less2.dfy
+determinism-less2	one	--enforce-determinism	determinism-less2.dfy
+abstemious-less2	one	abstemious-less2.dfy
+tail-less2	one	tail-less2.dfy
+print-effects-less2	one	--track-print-effects	print-effects-less2.dfy
+extends-ref-less2	one	--type-system-refresh	--general-traits	datatype	extends-ref-less2.dfy
+unicode-less2	one	--unicode-char:false	unicode-less2.dfy
+frame-method-less2	one	--type-system-refresh	frame-method-less2.dfy
+names3-less2	one	--type-system-refresh	names3-less2.dfy
+names4-less2	one	--type-system-refresh	names4-less2.dfy
+lvalue5-less2	one	--type-system-refresh	lvalue5-less2.dfy
+lvalue7-less2	one	lvalue7-less2.dfy
+aor-typeparam2-less2	one	--type-system-refresh	aor-typeparam2-less2.dfy
+aor-typeparam3-less2	one	--type-system-refresh	aor-typeparam3-less2.dfy
+reveal-lemma-less2	one	reveal-lemma-less2.dfy
+reveal-lemma2-less2	one	reveal-lemma2-less2.dfy
+eq-traits-less2	one	--type-system-refresh	--general-traits	datatype	eq-traits-less2.dfy
+eq-seq-less2	one	--type-system-refresh	--general-traits	datatype	eq-seq-less2.dfy
+eq-seq2-less2	one	--general-traits	datatype	eq-seq2-less2.dfy
+prefix-eq-less2	one	prefix-eq-less2.dfy
+late-type-errors-less2	one	--type-system-refresh	late-type-errors-less2.dfy
+assumption-initial-less2	one	assumption-initial-less2.dfy
+dirty-stmts2-less2	one	dirty-stmts2-less2.dfy
+old-semi-less2	one	old-semi-less2.dfy
+reveal-export-less2	one	reveal-export-less2.dfy
+reveal-export2-less2	one	reveal-export2-less2.dfy
+reveal-export3-less2	one	reveal-export3-less2.dfy
+eq-seq2-less2-b2	one	--general-traits	datatype	eq-seq2-less2-b2.dfy
+apply-less2	one	--type-system-refresh	apply-less2.dfy
+ambiguous-refine-less2	one	ambiguous-refine-less2.dfy
+ambiguous-export-less2	one	ambiguous-export-less2.dfy
+autocontracts-refined3-less2	one	autocontracts-refined3-less2.dfy
+autocontracts-refined4-less2	one	autocontracts-refined4-less2.dfy
+yield-in-method-less2	one	yield-in-method-less2.dfy
+autocontracts-refined6-less2	one	autocontracts-refined6-less2.dfy
+attributes-less3	one	attributes-less3.dfy
+lvalue5-less3	one	--type-system-refresh	lvalue5-less3.dfy
+attributes-less4	one	attributes-less4.dfy
+parser-type-characteristic	one	parser-type-characteristic.dfy
+parser-case-new	one	parser-case-new.dfy

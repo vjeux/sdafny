@@ -1,0 +1,2 @@
+trait A { var x: int function F(): int method M(x: int) } trait B<T> extends A { function G(t: T): T } class C extends B<int>, A { function F(): bool { true } method M(x: bool) { } function G(t: bool): int { 1 } } class D extends B { } class E extends C { } class G<T> extends T { } class H extends H { } class I extends B<int>, B<bool> { }
+method N(a: A, b: B<int>, c: C, d: D?) { var x: A := b; var y: B<int> := a; var z: C := a; var w: B<bool> := b; var v := a as C; var u := a as B<int>; var t := a is D; var s := c as D; var r := [a, b, c]; var q: seq<C> := r; }

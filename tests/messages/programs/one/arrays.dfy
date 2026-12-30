@@ -1,0 +1,1 @@
+method M(i: int) { var a := new int['c']; var b := new int[1, true]; var c := new int[1.0]; var d := new int[3][1, true, 2]; var e: array<int> := new bool[3]; var f := new int[3](x => true); var g := new int[2, 2](x => 1); a[true] := 1; a[0] := true; b[0] := 1; b[0, true] := 1; e.Length := 1; var h := a.Length0; var j := a.zz; }

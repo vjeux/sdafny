@@ -1,0 +1,9 @@
+d44/Pearls/CelebrityCliques.dfy	Dafny4.4	--allow-warnings	--standard-libraries	--verification-time-limit	60	--type-system-refresh	Pearls/CelebrityCliques.dfy
+Dafny-Practice_tmp_tmphnmt4ovh_Pattern Matching.dfy	DafnyBench/DafnyBench/dataset/ground_truth	--type-system-refresh	Dafny-Practice_tmp_tmphnmt4ovh_Pattern Matching.dfy
+own/dafny0/BoundedPolymorphismVerification.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	dafny0/BoundedPolymorphismVerification.dfy
+own/git-issues/git-issue-3921.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	git-issues/git-issue-3921.dfy
+own/git-issues/git-issue-817a.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	git-issues/git-issue-817a.dfy
+own/git-issues/git-issue-817b.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	git-issues/git-issue-817b.dfy
+own/git-issues/git-issue-817c.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	git-issues/git-issue-817c.dfy
+own/git-issues/git-issue-817d.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	git-issues/git-issue-817d.dfy
+own/git-issues/git-issue-817.dfy	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--allow-warnings	--type-system-refresh	git-issues/git-issue-817.dfy

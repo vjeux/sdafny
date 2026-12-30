@@ -1,0 +1,1 @@
+newtype N = x | x == []

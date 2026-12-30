@@ -688,6 +688,10 @@ impl Program {
             let s = &self.statics[&t];
             self.own_places.push((n, s.own * 4 + s.fields[f]));
         }
+        for (n, t, f) in crate::natives::static_fields() {
+            let s = &self.statics[&t];
+            self.own_places.push((n, s.at + s.fields[t.tdef().unwrap().field(&f)] / 4));
+        }
         for n in crate::natives::own() {
             self.local_bytes = self.local_bytes.div_ceil(4) * 4;
             self.local_refs.push(self.local_bytes / 4);

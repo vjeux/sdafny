@@ -1,0 +1,384 @@
+namespace sdafny
+
+// A formula as text for Z3. Boogie does this with a `StringWriter`, two visitors, and a set of operators for each `and`. Here the letters go into one row, and each name and type is looked up once. The order is that of the original, because each new name takes the next number. What is rare goes to Boogie's own code, which writes into the same row and takes its names from the same place.
+
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibExprLineariser.ToString(Microsoft.Boogie.VCExprAST.VCExpr,Microsoft.Boogie.VCExprAST.UniqueNamer,Microsoft.Boogie.SMTLibOptions,Microsoft.Boogie.SMTLib.SMTLibSolverOptions,System.Collections.Generic.ISet`1<Microsoft.Boogie.VCExprAST.VCExprVar>,System.Collections.Generic.IList`1<System.String>,System.Collections.Generic.ISet`1<Microsoft.Boogie.VCExprAST.VCExprVar>)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibExprLineariser.TypeToString(Microsoft.Boogie.Type)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibExprLineariser.ExtractBuiltin(Microsoft.Boogie.Function)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibNameUtils.GetQuotedName(Microsoft.Boogie.VCExprAST.UniqueNamer,System.Object,System.String)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibNameUtils.GetQuotedLocalName(Microsoft.Boogie.VCExprAST.UniqueNamer,System.Object,System.String)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibNameUtils.AddQuotes(System.String)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibNameUtils.QuoteId(System.String)
+// uses: Boogie.VCExpr Microsoft.Boogie.VCExprAST.ScopedNamer.PushScope()
+// uses: Boogie.VCExpr Microsoft.Boogie.VCExprAST.ScopedNamer.PopScope()
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCQuantifierInfo
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprIntLit
+// static field: THE_TRUE Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.True
+// static field: THE_FALSE Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.False
+// static field: THE_NOT Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.NotOp
+// static field: THE_EQ Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.EqOp
+// static field: THE_NEQ Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.NeqOp
+// static field: THE_AND Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.AndOp
+// static field: THE_OR Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.OrOp
+// static field: THE_IMPLIES Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.ImpliesOp
+// static field: THE_ADD_I Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.AddIOp
+// static field: THE_ADD_R Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.AddROp
+// static field: THE_SUB_I Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.SubIOp
+// static field: THE_SUB_R Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.SubROp
+// static field: THE_MUL_I Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.MulIOp
+// static field: THE_MUL_R Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.MulROp
+// static field: THE_DIV_I Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.DivIOp
+// static field: THE_DIV_R Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.DivROp
+// static field: THE_MOD Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.ModOp
+// static field: THE_POW Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.PowOp
+// static field: THE_LT Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.LtOp
+// static field: THE_LE Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.LeOp
+// static field: THE_GT Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.GtOp
+// static field: THE_GE Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.GeOp
+// static field: THE_TO_INT Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.ToIntOp
+// static field: THE_TO_REAL Boogie.VCExpr Microsoft.Boogie.VCExpressionGenerator.ToRealOp
+
+/// The row of letters, and what is counted while it grows.
+struct Pen { out: Vec<u16>, weights: bool, debug: bool, waiting: u32, known: u32 }
+
+// The objects that all functions here need lie in an array, at these words.
+/// Pairs of a thing and its text: names, and types of bound variables. The first free pair behind the one that its number says.
+const DESK_TEXTS: u32 = 4
+/// Terms of nested `and`, `or`, `not` and `=>` that are still to be written. An empty one is a bracket.
+const DESK_WAITING: u32 = 5
+const DESK_NAMER: u32 = 6
+const DESK_LINEARISER: u32 = 7
+const DESK_LIBRARY: u32 = 8
+const DESK_SOLVER: u32 = 9
+const DESK_ASSUMES: u32 = 10
+const DESK_REQUESTS: u32 = 11
+
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver.VCExpr2String: Microsoft.Boogie.SMTLib.SMTLibExprLineariser.ToString(Microsoft.Boogie.VCExprAST.VCExpr,Microsoft.Boogie.VCExprAST.UniqueNamer,Microsoft.Boogie.SMTLibOptions,Microsoft.Boogie.SMTLib.SMTLibSolverOptions,System.Collections.Generic.ISet`1<Microsoft.Boogie.VCExprAST.VCExprVar>,System.Collections.Generic.IList`1<System.String>,System.Collections.Generic.ISet`1<Microsoft.Boogie.VCExprAST.VCExprVar>)
+@overflow(wrap) pub fn textOf(e: VCExpr, namer: UniqueNamer, library: SMTLibOptions, solver: SMTLibSolverOptions, assumes: ISet, requests: IList_1, tries: ISet, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let sf = th.enter(8, vm)
+    vm.root(sf, e.r); vm.root(sf + 1, namer.r); vm.root(sf + 2, library.r); vm.root(sf + 3, solver.r); vm.root(sf + 4, assumes.r); vm.root(sf + 5, requests.r)
+    let desk = newArr(C_Object_s, 8, 4, vm, mut th)?
+    vm.root(sf + 6, desk)
+    vm.st(desk + DESK_NAMER, namer.r); vm.st(desk + DESK_LIBRARY, library.r); vm.st(desk + DESK_SOLVER, solver.r); vm.st(desk + DESK_ASSUMES, assumes.r); vm.st(desk + DESK_REQUESTS, requests.r)
+    vm.st(desk + DESK_TEXTS, newArr(C_Object_s, 64, 4, vm, mut th)?)
+    vm.st(desk + DESK_WAITING, newArr(C_Object_s, 32, 4, vm, mut th)?)
+    vm.st(desk + DESK_LINEARISER, SMTLibExprLineariser.new_SMTLibOptions(library, vm, mut th)?.r)
+    let p = Pen { out: Vec.new(), weights: solver.UseWeights_(vm), debug: SMTLibOptions.get_EmitDebugInformation_v(library, vm)?, waiting: 0, known: 0 }
+    draw(e.r, desk, mut p, vm, mut th)?
+    leave(newText(p.out.view_of(), vm, mut th)?, sf, mut th)
+}
+
+// ---------------------------------------------------------------- letters
+
+@inline(always) fn say(mut p: Pen, b: str) { let t: [u8] = b; for x in t { p.out.push(x.to_u16()) } }
+@overflow(wrap) fn sayText(mut p: Pen, s: u32, vm: VM) { let n = vm.ld(s + 2); let i: u32 = 0; while i < n { p.out.push(vm.letter(s, i)); i += 1 } }
+/// A number that is not negative.
+@overflow(wrap) fn sayNumber(mut p: Pen, n: i32) {
+    let d: i32 = 1
+    while n / d > 9 { d = d * 10 }
+    while d > 0 { p.out.push((48 + n / d % 10).to_u16()); d = d / 10 }
+}
+
+// ---------------------------------------------------------------- texts that are known
+
+/// Where a thing has its pair in the table, or where it would get one.
+@overflow(wrap) fn pairOf(t: u32, thing: u32, vm: VM) -> u32 {
+    let n = vm.ld(t + 2)
+    let i = (thing >> 1) * 0x9e3779b1
+    i = (i >> 7) & (n / 2 - 1)
+    loop {
+        let k = vm.ld(t + 4 + 2 * i)
+        if k == thing || k == 0 { return t + 4 + 2 * i }
+        i = (i + 1) & (n / 2 - 1)
+    }
+}
+@overflow(wrap) fn knownText(desk: u32, thing: u32, vm: VM) -> u32 { let k = pairOf(vm.ld(desk + DESK_TEXTS), thing, vm); if vm.ld(k) == 0 { 0 } else { vm.ld(k + 1) } }
+/// Remembers a text, or with 0 that there is none any more.
+@overflow(wrap) fn keepText(desk: u32, thing: u32, text: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, desk); vm.root(sf + 1, thing); vm.root(sf + 2, text)
+    if 4 * (p.known + 1) > vm.ld(vm.ld(desk + DESK_TEXTS) + 2) {
+        let more = newArr(C_Object_s, 2 * vm.ld(vm.ld(desk + DESK_TEXTS) + 2).to_i64(), 4, vm, mut th)?
+        let had = vm.ld(desk + DESK_TEXTS)
+        let n = vm.ld(had + 2)
+        let i: u32 = 0
+        while i < n { let k = vm.ld(had + 4 + i); if k != 0 { let to = pairOf(more, k, vm); vm.st(to, k); vm.st(to + 1, vm.ld(had + 5 + i)) }; i += 2 }
+        vm.st(desk + DESK_TEXTS, more)
+    }
+    let to = pairOf(vm.ld(desk + DESK_TEXTS), thing, vm)
+    if vm.ld(to) == 0 { p.known += 1; vm.st(to, thing) }
+    vm.st(to + 1, text)
+    leave((), sf, mut th)
+}
+/// The name of a variable or function. A new one gets it here.
+@overflow(wrap) fn sayName(thing: u32, name: Str, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let had = knownText(desk, thing, vm)
+    if had != 0 { sayText(mut p, had, vm); return () }
+    let sf = th.enter(4, vm)
+    vm.root(sf, thing); vm.root(sf + 1, name.r); vm.root(sf + 2, desk)
+    let s = ScopedNamer.get_Item(ScopedNamer { r: vm.ld(desk + DESK_NAMER) }, Object { r: thing }, vm, mut th)?
+    vm.root(sf + 3, s.r)
+    let q = if s.r != 0 { SMTLibNameUtils.AddQuotes(s, vm, mut th)? } else { SMTLibNameUtils.GetQuotedName(UniqueNamer { r: vm.ld(desk + DESK_NAMER) }, Object { r: thing }, name, vm, mut th)? }
+    vm.root(sf + 3, q.r)
+    keepText(desk, thing, q.r, mut p, vm, mut th)?
+    sayText(mut p, q.r, vm)
+    leave((), sf, mut th)
+}
+@overflow(wrap) fn sayType(t: Type_0, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let had = knownText(desk, t.r, vm)
+    if had != 0 { sayText(mut p, had, vm); return () }
+    let sf = th.enter(3, vm)
+    vm.root(sf, t.r); vm.root(sf + 1, desk)
+    let s = SMTLibExprLineariser.TypeToString(SMTLibExprLineariser { r: vm.ld(desk + DESK_LINEARISER) }, t, vm, mut th)?
+    vm.root(sf + 2, s.r)
+    keepText(desk, t.r, s.r, mut p, vm, mut th)?
+    sayText(mut p, s.r, vm)
+    leave((), sf, mut th)
+}
+
+// ---------------------------------------------------------------- terms
+
+/// Boogie's own code for a term.
+fn drawRare(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let s = SMTLibExprLineariser.ToString(VCExpr { r: e }, UniqueNamer { r: vm.ld(desk + DESK_NAMER) }, SMTLibOptions { r: vm.ld(desk + DESK_LIBRARY) }, SMTLibSolverOptions { r: vm.ld(desk + DESK_SOLVER) }, ISet { r: vm.ld(desk + DESK_ASSUMES) }, IList_1 { r: vm.ld(desk + DESK_REQUESTS) }, ISet.null, vm, mut th)?
+    sayText(mut p, s.r, vm)
+}
+@inline(always) @overflow(wrap) fn isNAry(c: u32) -> bool { c == C_VCExprBinary || c == C_VCExprUnary || c == C_VCExprMultiAry || c == C_VCExprNullary }
+@overflow(wrap) fn partCount(e: u32, c: u32, vm: VM) -> u32 { if c == C_VCExprBinary { 2 } else if c == C_VCExprUnary { 1 } else if c == C_VCExprNullary { 0 } else { (VCExprMultiAry { r: e }).arguments_(vm)._size_(vm).to_u32() } }
+@overflow(wrap) fn part(e: u32, c: u32, i: u32, vm: VM) -> u32 { if c == C_VCExprBinary { if i == 0 { (VCExprBinary { r: e }).Argument0_(vm).r } else { (VCExprBinary { r: e }).Argument1_(vm).r } } else if c == C_VCExprUnary { (VCExprUnary { r: e }).Argument_(vm).r } else { vm.ld((VCExprMultiAry { r: e }).arguments_(vm)._items_(vm).r + 4 + i) } }
+/// 1 for `not`, 2 for `=>`, 3 for `and`, 4 for `or`, and 0 for all else.
+@overflow(wrap) fn logic(e: u32, vm: VM) -> u32 {
+    if !isNAry(vm.cls(e)) { return 0 }
+    let op = vm.ld(e + 2)
+    if op == vm.ld(THE_AND) { 3 } else if op == vm.ld(THE_IMPLIES) { 2 } else if op == vm.ld(THE_OR) { 4 } else if op == vm.ld(THE_NOT) { 1 } else { 0 }
+}
+/// Puts a term with the others that wait.
+@overflow(wrap) fn await_(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let n = vm.ld(vm.ld(desk + DESK_WAITING) + 2)
+    if p.waiting == n {
+        let sf = th.enter(2, vm)
+        vm.root(sf, e); vm.root(sf + 1, desk)
+        let more = newArr(C_Object_s, 2 * n.to_i64(), 4, vm, mut th)?
+        let had = vm.ld(desk + DESK_WAITING)
+        let i: u32 = 0
+        while i < n { vm.st(more + 4 + i, vm.ld(had + 4 + i)); i += 1 }
+        vm.st(desk + DESK_WAITING, more)
+        th.sp = sf
+    }
+    vm.st(vm.ld(desk + DESK_WAITING) + 4 + p.waiting, e)
+    p.waiting += 1
+}
+/// Nested `and`, `or`, `not` and `=>`. They can be thousands deep, so they do not call each other.
+@overflow(wrap) fn drawLogic(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, e); vm.root(sf + 1, desk)
+    let from = p.waiting
+    await_(e, desk, mut p, vm, mut th)?
+    while p.waiting > from {
+        p.waiting -= 1
+        let x = vm.ld(vm.ld(desk + DESK_WAITING) + 4 + p.waiting)
+        if x == 0 { p.out.push(')') } else {
+            vm.root(sf + 2, x)
+            p.out.push(' ')
+            let k = logic(x, vm)
+            if k == 0 { draw(x, desk, mut p, vm, mut th)? } else {
+                say(mut p, if k == 1 { "(not" } else if k == 2 { "(=>" } else if k == 3 { "(and" } else { "(or" })
+                await_(0, desk, mut p, vm, mut th)?
+                let i = partCount(x, vm.cls(x), vm)
+                while i > 0 { i -= 1; await_(part(x, vm.cls(x), i, vm), desk, mut p, vm, mut th)? }
+            }
+        }
+    }
+    leave((), sf, mut th)
+}
+/// What stands behind the name of a function or operator, and the bracket in front of it.
+@overflow(wrap) fn drawParts(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let c = vm.cls(e)
+    let n = partCount(e, c, vm)
+    if n == 0 { return () }
+    let sf = th.enter(2, vm)
+    vm.root(sf, e); vm.root(sf + 1, desk)
+    let i: u32 = 0
+    while i < n { p.out.push(' '); draw(part(e, c, i, vm), desk, mut p, vm, mut th)?; i += 1 }
+    p.out.push(')')
+    leave((), sf, mut th)
+}
+/// How Z3 calls an operator that Boogie has once. An empty text if it is not one of them.
+fn operator(op: u32, vm: VM) -> str {
+    if op == vm.ld(THE_EQ) { return "=" }
+    if op == vm.ld(THE_ADD_I) { return "+" }
+    if op == vm.ld(THE_ADD_R) { return "+" }
+    if op == vm.ld(THE_SUB_I) { return "-" }
+    if op == vm.ld(THE_SUB_R) { return "-" }
+    if op == vm.ld(THE_MUL_I) { return "*" }
+    if op == vm.ld(THE_MUL_R) { return "*" }
+    if op == vm.ld(THE_DIV_I) { return "div" }
+    if op == vm.ld(THE_DIV_R) { return "/" }
+    if op == vm.ld(THE_MOD) { return "mod" }
+    if op == vm.ld(THE_POW) { return "real_pow" }
+    if op == vm.ld(THE_LT) { return "<" }
+    if op == vm.ld(THE_LE) { return "<=" }
+    if op == vm.ld(THE_GT) { return ">" }
+    if op == vm.ld(THE_GE) { return ">=" }
+    if op == vm.ld(THE_TO_INT) { return "to_int" }
+    if op == vm.ld(THE_TO_REAL) { return "to_real" }
+    ""
+}
+/// Whether a text begins with `Map` or `seq`: Boogie looks at the types for those.
+@overflow(wrap) fn needsTypes(s: u32, vm: VM) -> bool { vm.ld(s + 2) > 2 && (vm.letter(s, 0) == 'M' && vm.letter(s, 1) == 'a' && vm.letter(s, 2) == 'p' || vm.letter(s, 0) == 's' && vm.letter(s, 1) == 'e' && vm.letter(s, 2) == 'q') }
+@overflow(wrap) fn drawCall(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let f = Function { r: vm.ld(vm.ld(e + 2) + 2) }
+    let some = partCount(e, vm.cls(e), vm) > 0
+    let had = knownText(desk, f.r, vm)
+    if had != 0 { if some { p.out.push('(') }; sayText(mut p, had, vm); return drawParts(e, desk, mut p, vm, mut th)? }
+    let sf = th.enter(4, vm)
+    vm.root(sf, e); vm.root(sf + 1, desk); vm.root(sf + 2, f.r)
+    let own = SMTLibExprLineariser.ExtractBuiltin(SMTLibExprLineariser { r: vm.ld(desk + DESK_LINEARISER) }, f, vm, mut th)?
+    if own.r != 0 {
+        if needsTypes(own.r, vm) { drawRare(e, desk, mut p, vm, mut th)?; return leave((), sf, mut th) }
+        vm.root(sf + 3, own.r)
+        keepText(desk, f.r, own.r, mut p, vm, mut th)?
+    }
+    if some { p.out.push('(') }
+    sayName(f.r, NamedDeclaration.get_Name(NamedDeclaration { r: f.r }, vm), desk, mut p, vm, mut th)?
+    drawParts(e, desk, mut p, vm, mut th)?
+    leave((), sf, mut th)
+}
+@overflow(wrap) fn draw(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let c = vm.cls(e)
+    if c == C_VCExprVar || c == C_VCExprConstant { return sayName(e, (VCExprVar { r: e }).Name_(vm), desk, mut p, vm, mut th)? }
+    if isNAry(c) {
+        if logic(e, vm) != 0 { return drawLogic(e, desk, mut p, vm, mut th)? }
+        let op = vm.ld(e + 2)
+        let k = vm.cls(op)
+        if k == C_VCExprBoogieFunctionOp { return drawCall(e, desk, mut p, vm, mut th)? }
+        if k == C_VCExprIfThenElseOp { say(mut p, "(ite"); return drawParts(e, desk, mut p, vm, mut th)? }
+        if op == vm.ld(THE_NEQ) { say(mut p, "(not (="); drawParts(e, desk, mut p, vm, mut th)?; p.out.push(')'); return () }
+        let t = if k == C_VCExprNAryOp { operator(op, vm) } else { "" }
+        if t.len() > 0 { p.out.push('('); say(mut p, t); return drawParts(e, desk, mut p, vm, mut th)? }
+        return drawRare(e, desk, mut p, vm, mut th)?
+    }
+    if e == vm.ld(THE_TRUE) { say(mut p, "true"); return () }
+    if e == vm.ld(THE_FALSE) { say(mut p, "false"); return () }
+    if c == C_VCExprIntLit {
+        let n = (VCExprIntLit { r: e }).Val_(vm).val
+        if n.v_bits.r == 0 && n.v_sign >= 0 { sayNumber(mut p, n.v_sign); return () }
+        return drawRare(e, desk, mut p, vm, mut th)?
+    }
+    if c == C_VCExprLet { return drawLet(e, desk, mut p, vm, mut th)? }
+    if c == C_VCExprQuantifier { return drawQuantifier(e, desk, mut p, vm, mut th)? }
+    drawRare(e, desk, mut p, vm, mut th)?
+}
+/// Boogie opens a scope for a `let`, but its variables have names for the whole question.
+@overflow(wrap) fn drawLet(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, e); vm.root(sf + 1, desk)
+    let l = (VCExprLet { r: e }).Bindings_(vm)
+    vm.root(sf + 2, l.r)
+    let n = l._size_(vm).to_u32()
+    let i: u32 = 0
+    while i < n {
+        let b = VCExprLetBinding { r: vm.ld(l._items_(vm).r + 4 + i) }
+        vm.root(sf + 3, b.r)
+        say(mut p, "(let ((")
+        sayName(b.V_(vm).r, b.V_(vm).Name_(vm), desk, mut p, vm, mut th)?
+        p.out.push(' ')
+        draw(b.E_(vm).r, desk, mut p, vm, mut th)?
+        say(mut p, "))\n")
+        i += 1
+    }
+    draw((VCExprBinder { r: e }).Body_(vm).r, desk, mut p, vm, mut th)?
+    i = 0
+    while i < n { p.out.push(')'); i += 1 }
+    leave((), sf, mut th)
+}
+@overflow(wrap) fn drawQuantifier(e: u32, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let q = VCExprQuantifier { r: e }
+    let info = q.Info_(vm)
+    let weight = if p.weights { info.weight_(vm) } else { 1 }
+    if weight < 0 || info.uniqueId_(vm) < -1 { return drawRare(e, desk, mut p, vm, mut th)? }
+    let sf = th.enter(8, vm)
+    vm.root(sf, e); vm.root(sf + 1, desk); vm.root(sf + 2, info.r)
+    let vs = (VCExprBinder { r: e }).BoundVars_(vm)
+    vm.root(sf + 3, vs.r)
+    let n = vs._size_(vm).to_u32()
+    // A name counts from here to the end of the quantifier. If the variable had one before, that comes back.
+    let before = newArr(C_Object_s, n.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 4, before)
+    ScopedNamer.PushScope(ScopedNamer { r: vm.ld(desk + DESK_NAMER) }, vm, mut th)?
+    say(mut p, if q.Quan_(vm) == 0 { "(forall (" } else { "(exists (" })
+    let i: u32 = 0
+    while i < n {
+        let v = VCExprVar { r: vm.ld(vs._items_(vm).r + 4 + i) }
+        vm.root(sf + 5, v.r)
+        let s = SMTLibNameUtils.GetQuotedLocalName(UniqueNamer { r: vm.ld(desk + DESK_NAMER) }, Object { r: v.r }, v.Name_(vm), vm, mut th)?
+        vm.root(sf + 6, s.r)
+        vm.st(before + 4 + i, knownText(desk, v.r, vm))
+        keepText(desk, v.r, s.r, mut p, vm, mut th)?
+        p.out.push('(')
+        sayText(mut p, s.r, vm)
+        p.out.push(' ')
+        sayType(v.VarType_(vm), desk, mut p, vm, mut th)?
+        say(mut p, ") ")
+        i += 1
+    }
+    say(mut p, ") ")
+    let ts = q.Triggers_(vm)
+    vm.root(sf + 7, ts.r)
+    let more = ts._size_(vm) > 0 || weight != 1 || p.debug && (info.qid_(vm).r != 0 || info.uniqueId_(vm) != -1)
+    if more { say(mut p, "(! ") }
+    draw((VCExprBinder { r: e }).Body_(vm).r, desk, mut p, vm, mut th)?
+    if more {
+        p.out.push('\n')
+        if info.qid_(vm).r != 0 && p.debug {
+            say(mut p, " :qid ")
+            sayText(mut p, SMTLibNameUtils.QuoteId(info.qid_(vm), vm, mut th)?.r, vm)
+            p.out.push('\n')
+        }
+        if weight != 1 { say(mut p, " :weight "); sayNumber(mut p, weight); p.out.push('\n') }
+        if info.uniqueId_(vm) != -1 && p.debug { say(mut p, " :skolemid |"); sayNumber(mut p, info.uniqueId_(vm)); say(mut p, "|\n") }
+        drawTriggers(ts, desk, mut p, vm, mut th)?
+        p.out.push(')')
+    }
+    p.out.push(')')
+    i = 0
+    while i < n { keepText(desk, vm.ld(vs._items_(vm).r + 4 + i), vm.ld(before + 4 + i), mut p, vm, mut th)?; i += 1 }
+    ScopedNamer.PopScope(ScopedNamer { r: vm.ld(desk + DESK_NAMER) }, vm, mut th)?
+    leave((), sf, mut th)
+}
+/// Z3 ignores patterns that say what not to look for if there are others, so then they are not written.
+@overflow(wrap) fn drawTriggers(ts: List, desk: u32, mut p: Pen, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, ts.r); vm.root(sf + 1, desk)
+    let n = ts._size_(vm).to_u32()
+    let good = false
+    let i: u32 = 0
+    while i < n { if (VCTrigger { r: vm.ld(ts._items_(vm).r + 4 + i) }).Pos_(vm) { good = true }; i += 1 }
+    i = 0
+    while i < n {
+        let t = VCTrigger { r: vm.ld(ts._items_(vm).r + 4 + i) }
+        let es = t.Exprs_(vm)
+        vm.root(sf + 2, es.r)
+        if t.Pos_(vm) {
+            say(mut p, " :pattern (")
+            let k: u32 = 0
+            while k < es._size_(vm).to_u32() {
+                p.out.push(' ')
+                let x = vm.ld(es._items_(vm).r + 4 + k)
+                let c = vm.cls(x)
+                if isNAry(c) && (vm.ld(x + 2) == vm.ld(THE_NEQ) || vm.ld(x + 2) == vm.ld(THE_EQ)) {
+                    if vm.isA(part(x, c, 0, vm), C_VCExprLiteral) { x = part(x, c, 1, vm) } else if vm.isA(part(x, c, 1, vm), C_VCExprLiteral) { x = part(x, c, 0, vm) }
+                }
+                draw(x, desk, mut p, vm, mut th)?
+                k += 1
+            }
+            say(mut p, ")\n")
+        } else if !good {
+            say(mut p, " :no-pattern ")
+            draw(vm.ld(es._items_(vm).r + 4), desk, mut p, vm, mut th)?
+            p.out.push('\n')
+        }
+        i += 1
+    }
+    leave((), sf, mut th)
+}

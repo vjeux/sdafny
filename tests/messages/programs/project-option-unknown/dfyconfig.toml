@@ -1,0 +1,4 @@
+includes = ["a.dfy"]
+
+[options]
+no-such-option = true

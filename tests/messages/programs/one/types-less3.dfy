@@ -1,0 +1,12 @@
+class C<T> { }
+datatype D<T> = D(t: T)
+type S<T(==)> = seq<T>
+type U(00)
+method M4(a: C, i: map<C<int>, D>, j: array<U>) { var x: C<int> := a;
+  }
+method M5() { var y := new C;
+  }
+method M6() { var u := new array<int>[3];
+  var t := new U[3];
+  var s: set<iset<int>>;
+  }

@@ -1,0 +1,28 @@
+export-over-facade	one	export-over-facade.dfy
+newtype-under3	one	--type-system-refresh	--general-newtypes	newtype-under3.dfy
+attribute-error	one	attribute-error.dfy
+attribute-error2	one	attribute-error2.dfy
+ctor-names	one	ctor-names.dfy
+parser-type-predicate	one	parser-type-predicate.dfy
+parser-empty-type-list	one	parser-empty-type-list.dfy
+parser-type-list	one	parser-type-list.dfy
+export-over-facade-refresh	one	--type-system-refresh	export-over-facade.dfy
+updates-refresh	one	--type-system-refresh	updates.dfy
+attribute-error-refresh	one	--type-system-refresh	attribute-error.dfy
+attribute-error2-refresh	one	--type-system-refresh	attribute-error2.dfy
+yield-in-method-refresh	one	--type-system-refresh	yield-in-method.dfy
+ctor-names-refresh	one	--type-system-refresh	ctor-names.dfy
+yield-in-method-less2-refresh	one	--type-system-refresh	yield-in-method-less2.dfy
+parser-type-predicate-refresh	one	--type-system-refresh	parser-type-predicate.dfy
+parser-empty-type-list-refresh	one	--type-system-refresh	parser-empty-type-list.dfy
+parser-type-list-refresh	one	--type-system-refresh	parser-type-list.dfy
+export-over-facade-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	export-over-facade.dfy
+updates-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	updates.dfy
+attribute-error-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	attribute-error.dfy
+attribute-error2-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	attribute-error2.dfy
+yield-in-method-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	yield-in-method.dfy
+ctor-names-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	ctor-names.dfy
+yield-in-method-less2-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	yield-in-method-less2.dfy
+parser-type-predicate-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	parser-type-predicate.dfy
+parser-empty-type-list-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	parser-empty-type-list.dfy
+parser-type-list-general	one	--type-system-refresh	--general-traits	datatype	--general-newtypes	parser-type-list.dfy

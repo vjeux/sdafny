@@ -1,0 +1,1 @@
+method M(b: bv8, i: int, r: real) { var x := b << r; var y := b >> true; var z := i << 1; var w := b << b; var v := b << -1; var u := b.RotateLeft(true); var t := b.RotateLeft(1, 2); var s: int := b << 1; }

@@ -1,0 +1,1 @@
+twostate predicate P() { unchanged(*) }
