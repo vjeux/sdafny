@@ -73,3 +73,11 @@ pub fn noTrace(e: Exception) {}
 /// There is no file with settings beside Dafny, so .NET has none to give.
 /// .NET: System.Configuration.ConfigurationManager.GetSection(System.String)
 pub fn noSettings(name: Str) -> Object { Object.null }
+
+// ---------------------------------------------------------------- the seeds of hashes
+
+/// .NET takes a random number in each process. Here every run is the same, and has the order that .NET has with 0: see "What correct means" in PLAN.md.
+/// .NET: System.HashCode.GenerateGlobalSeed()
+pub fn seedOfHashes() -> u32 { 0 }
+/// .NET: System.Marvin.GenerateSeed()
+pub fn seedOfTexts() -> u64 { 0 }

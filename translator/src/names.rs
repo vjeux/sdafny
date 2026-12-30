@@ -83,7 +83,7 @@ pub struct Names {
 impl Names {
     /// Gives each definition a name of its own: the short one for the first, with more of its namespace for others.
     pub fn new(mut all: Vec<&'static TDef>) -> Names {
-        all.sort_by_key(|d| (d.module.m.name != "System.Private.CoreLib", d.ns.to_string(), d.full(), d.params));
+        all.sort_by_key(|d| (d.module.m.name != "System.Private.CoreLib", d.ns.to_string(), d.full(), d.params, d.module.m.name.clone(), d.row));
         all.dedup();
         let mut taken: HashSet<String> = TAKEN.iter().map(|s| s.to_string()).collect();
         let mut n = Names::default();

@@ -33,6 +33,7 @@ typedef struct { void *at; size_t n; } View;
 #include <errno.h>
 #include <pthread.h>
 #include <sched.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <stdlib.h>
@@ -74,6 +75,8 @@ __attribute__((visibility("hidden"))) float fmodf(float a, float b) { return sd_
 /// Takes the addresses for the heap, of which the program uses the first `bytes`. Where the system limits addresses (`ulimit -v`), it
 /// takes no more than these. Then a wrong index, which only a mistake in the runtime could make, is not sure to stop the program.
 int sd_reserve(size_t most, size_t bytes) {
+  // Who writes to a program that has ended gets an error and doesn't end, too. .NET does this as well.
+  signal(SIGPIPE, SIG_IGN);
   heap = block(BASE, whole = most, PROT_NONE);
   if (!heap) heap = block(BASE, whole = (bytes + PAGE - 1) & -(size_t) PAGE, PROT_NONE);
   return heap ? 0 : -1;
@@ -281,7 +284,7 @@ void sd_set(void *to, uint32_t v, size_t n) { memset(to, (int) v, n); }
 __attribute__((no_builtin)) void name(void *to, const void *from, size_t n) { \
   T *a = to; const T *b = from; \
   size_t i = 0; \
-  if (to - from >= n) { /* what is read does not begin before the target and end in it */ \
+  if ((size_t) a - (size_t) b >= n * sizeof(T)) { /* what is read does not begin before the target and end in it */ \
     for (; n - i >= 32 / sizeof(T); i += 32 / sizeof(T)) ONE(32, i); \
     if (n - i >= 16 / sizeof(T)) { ONE(16, i); i += 16 / sizeof(T); } \
     if (n - i >= 8 / sizeof(T)) { ONE(8, i); i += 8 / sizeof(T); } \

@@ -490,13 +490,20 @@ fn tables(p: &Program) -> String {
     // Ranges begin at even places.
     let (mut facts, mut refs, mut rows_of, mut fits) = (vec![], vec![0u32], vec![0u32], vec![0u32, 0]);
     let made: Vec<(u32, Ty)> = p.r.made.iter().map(|t| (p.id(*t), *t)).collect();
+    let arrays: Vec<(u32, Ty)> = made.iter().filter(|x| matches!(x.1.0.k, Kind::Array(_) | Kind::Multi(..))).copied().collect();
     // Which classes fit into a type that is no plain class: as ranges of numbers.
     let ask: Vec<Ty> = p.classes.iter().skip(1).copied().collect();
     let ranges = parallel(&ask, |t| {
         if matches!(t.0.k, Kind::Def(..)) && !t.is_interface() && !t.is_delegate() && !t.is_value() {
             return vec![];
         }
-        let mut ids: Vec<u32> = made.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect();
+        // Only those can fit that have the same definition above them. A struct only fits into itself, and into its `Nullable`.
+        let mut ids: Vec<u32> = match t.0.k {
+            Kind::Def(..) if t.is_value() => [Some(*t), t.nullable_of()].into_iter().flatten().filter(|m| p.r.is_made(*m)).map(|m| p.id(m)).collect(),
+            Kind::Def(d, _) => p.r.made_as(d).iter().filter(|m| m.fits(*t)).map(|m| p.id(*m)).collect(),
+            Kind::Array(_) | Kind::Multi(..) => arrays.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
+            _ => made.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
+        };
         ids.sort();
         let mut v: Vec<u32> = vec![];
         for i in ids {
@@ -616,8 +623,11 @@ fn tables(p: &Program) -> String {
     s.push_str(&numbers("FRAME_REFS", &list));
     // Texts and data.
     let texts = natives::texts();
-    for (i, at) in p.texts.iter().enumerate() {
-        writeln!(s, "pub const {}: Str = Str {{ r: {at} }}", emit::text_name(i as u32)).unwrap();
+    let mut named: HashMap<String, u32> = HashMap::new();
+    for (i, _) in &texts {
+        let n = emit::text_name(*i);
+        writeln!(s, "pub const {n}: Str = Str {{ r: {} }}", p.texts[*i as usize]).unwrap();
+        assert!(named.insert(n.clone(), *i).is_none(), "two texts with the name {n}");
     }
     let mut image: Vec<u32> = vec![];
     let from = p.types_at + p.type_words * n as u32;
@@ -632,10 +642,10 @@ fn tables(p: &Program) -> String {
         }
         image.extend(w);
     }
-    for (t, at) in texts.iter().zip(&p.texts) {
-        assert_eq!(from + image.len() as u32, *at);
+    for (i, t) in &texts {
+        assert_eq!(from + image.len() as u32, p.texts[*i as usize]);
         image.extend([p.id(Ty::string()), 0, t.len() as u32]);
-        let mut l = t.clone();
+        let mut l = t.to_vec();
         l.push(0);
         image.extend(l.chunks(2).map(|c| c[0] as u32 | (c.get(1).copied().unwrap_or(0) as u32) << 16));
         if image.len() % 2 == 1 {
@@ -696,6 +706,17 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
     writeln!(s, "\n/// Files in assemblies: for each one its assembly, place and length of its name, and place and length of what is in it.\npub const FILES: u64 = {}", rows.len() / 5).unwrap();
     s.push_str(&numbers("FILE_FACTS", &rows));
     s.push_str(&table("FILE_DATA", "u8", data.iter().chain([&0]).map(|b| b.to_string())));
+    // What the files say about their versions.
+    let mut versions: Vec<u32> = vec![];
+    let mut text: Vec<u8> = vec![];
+    for m in &p.modules {
+        let v = assembly(m).unwrap().attributes(0x2000_0001, "AssemblyFileVersionAttribute").first().map_or(vec![], |v| v[3..3 + v[2] as usize].to_vec());
+        versions.extend([text.len() as u32, v.len() as u32]);
+        text.extend(v);
+    }
+    s.push_str("/// The version of the file of each assembly: place and length of the text.\n");
+    s.push_str(&numbers("FILE_VERSIONS", &versions));
+    s.push_str(&table("VERSION_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
     s.push_str("\n/// A new object of the class with that number.\npub fn makeByClass(c: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {\n    match c {\n");
     let mut all = natives::by_name();
     all.sort_by_key(|t| p.id(*t));

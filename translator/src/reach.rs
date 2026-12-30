@@ -293,6 +293,10 @@ impl Reach {
     pub fn is_made(&self, t: Ty) -> bool {
         self.made_set.contains(&t)
     }
+    /// All types of which there can be an object that counts as one of this definition.
+    pub fn made_as(&self, d: &'static TDef) -> &[Ty] {
+        self.made_by_def.get(d).map_or(&[], |v| v)
+    }
     /// The runtime makes boxes for elements of arrays, for which nothing in the code asks.
     fn box_elements(&mut self, t: Ty) {
         if let Kind::Array(e) | Kind::Multi(e, _) = t.0.k {

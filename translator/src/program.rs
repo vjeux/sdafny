@@ -644,8 +644,10 @@ impl Program {
             self.data.insert(f, at);
             at += natives::data_size(f).div_ceil(8) * 2;
         }
-        for t in natives::texts() {
-            self.texts.push(at);
+        let texts = natives::texts();
+        self.texts = vec![0; texts.len()];
+        for (i, t) in texts {
+            self.texts[i as usize] = at;
             // Its head, how long it is, and the letters with a zero behind them.
             let w = 3 + (t.len() as u32 + 1).div_ceil(2);
             at += w + w % 2;
@@ -808,63 +810,91 @@ impl Program {
             }
             own.insert(*f, x);
         }
-        self.fx = own.clone();
-        loop {
-            let mut same = true;
-            let all: Vec<Fun> = self.fx.keys().copied().collect();
-            let new = parallel(&all, |f| {
-                let c = &self.r.codes[f];
-                let mut x = self.fx[f];
-                for s in c.unit.blocks.iter().flat_map(|b| &b.stms) {
-                    x |= self.call_fx(s);
+        // Who calls whom: functions, virtual methods, and delegates. What one needs, each of its callers needs, too.
+        #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+        enum At {
+            Fun(Fun),
+            Slot(Meth),
+            Invoke(Ty),
+        }
+        let all: Vec<Fun> = own.keys().copied().collect();
+        let calls = parallel(&all, |f| {
+            let mut v: Vec<At> = vec![];
+            let mut x = 0;
+            for s in self.r.codes[f].unit.blocks.iter().flat_map(|b| &b.stms) {
+                match &s.op {
+                    Op::Call(c) if c.by_class => {
+                        x |= VM | FAILS;
+                        v.push(At::Slot(c.m.shape()));
+                    }
+                    Op::Call(Call { m, lent, .. }) => match natives::of(*m) {
+                        Some(n) => x |= n.fx,
+                        None => v.push(At::Fun(self.code(Fun::Code(*m, *lent)))),
+                    },
+                    Op::New(m) => v.push(At::Fun(self.code(Fun::New(*m)))),
+                    Op::Invoke(m) => {
+                        x |= VM | FAILS;
+                        v.push(At::Invoke(m.0.owner.shape()));
+                    }
+                    _ => {}
                 }
-                // Who lets the collector run keeps references in a frame.
-                if x & GC != 0 {
-                    x |= VM | TH | OS | FAILS;
-                }
-                x
+            }
+            v.sort_by_key(|a| match a {
+                At::Fun(f) => (0, f.meth().0 as *const _ as usize, matches!(f, Fun::New(_)) as u64),
+                At::Slot(m) => (1, m.0 as *const _ as usize, 0),
+                At::Invoke(t) => (2, t.0 as *const _ as usize, 0),
             });
-            for (f, x) in all.into_iter().zip(new) {
-                if self.fx[&f] != x {
-                    self.fx.insert(f, x);
-                    same = false;
+            v.dedup();
+            (v, x)
+        });
+        let mut has: HashMap<At, u32> = HashMap::new();
+        let mut callers: HashMap<At, Vec<At>> = HashMap::new();
+        // What does not exist fails.
+        let missing = VM | TH | OS | FAILS | GC;
+        let mut add = |who: At, x: u32, to: Vec<At>, has: &mut HashMap<At, u32>| {
+            has.insert(who, x);
+            to.into_iter().for_each(|t| callers.entry(t).or_default().push(who));
+        };
+        for (f, (v, x)) in all.iter().zip(calls) {
+            let gone = v.iter().any(|a| matches!(a, At::Fun(g) if !self.r.codes.contains_key(g)));
+            add(At::Fun(*f), own[f] | x | if gone { missing } else { 0 }, v, &mut has);
+        }
+        let target = |m: Meth| match natives::of(m) {
+            Some(n) => (n.fx, None),
+            None => {
+                let g = self.code(Fun::Code(m, 0));
+                if self.r.codes.contains_key(&g) { (0, Some(At::Fun(g))) } else { (missing, None) }
+            }
+        };
+        let slots: Vec<(&Meth, &Slot)> = self.slots.iter().collect();
+        for ((m, _), l) in slots.iter().zip(parallel(&slots, |(_, s)| s.arms.iter().chain(s.exact.iter().flat_map(|e| &self.r.calls[e])).map(|(_, t)| target(*t)).collect::<Vec<_>>())) {
+            add(At::Slot(**m), l.iter().fold(VM | FAILS, |a, b| a | b.0), l.into_iter().filter_map(|b| b.1).collect(), &mut has);
+        }
+        for (t, l) in self.delegates.values() {
+            let l: Vec<(u32, Option<At>)> = l.iter().map(|d| if d.virt { (0, Some(At::Slot(d.m))) } else { target(d.m) }).collect();
+            add(At::Invoke(*t), l.iter().fold(VM | FAILS, |a, b| a | b.0), l.into_iter().filter_map(|b| b.1).collect(), &mut has);
+        }
+        let mut todo: Vec<At> = has.keys().copied().collect();
+        while let Some(a) = todo.pop() {
+            let mut x = has[&a];
+            // Who lets the collector run keeps references in a frame.
+            if x & GC != 0 && matches!(a, At::Fun(_)) {
+                x |= VM | TH | OS | FAILS;
+                has.insert(a, x);
+            }
+            for c in callers.get(&a).into_iter().flatten() {
+                let y = has.get_mut(c).unwrap();
+                if *y | x != *y {
+                    *y |= x;
+                    todo.push(*c);
                 }
-            }
-            let slots: Vec<(Meth, u32)> = self
-                .slots
-                .iter()
-                .map(|(m, s)| {
-                    let mut x = VM | FAILS;
-                    for (_, t) in s.arms.iter().chain(s.exact.iter().flat_map(|e| &self.r.calls[e])) {
-                        x |= self.fun_fx(Fun::Code(*t, 0));
-                    }
-                    (*m, x)
-                })
-                .collect();
-            for (m, x) in slots {
-                let s = self.slots.get_mut(&m).unwrap();
-                same &= s.fx == x;
-                s.fx = x;
-            }
-            let inv: Vec<(Ty, u32)> = self
-                .delegates
-                .values()
-                .map(|(t, l)| {
-                    let mut x = VM | FAILS;
-                    for d in l {
-                        x |= if d.virt { self.slots.get(&d.m).map_or(0, |s| s.fx) } else { self.fun_fx(Fun::Code(d.m, 0)) };
-                    }
-                    (*t, x)
-                })
-                .collect();
-            for (t, x) in inv {
-                if self.invoke_fx.insert(t, x) != Some(x) {
-                    same = false;
-                }
-            }
-            if same {
-                break;
             }
         }
+        self.fx = all.iter().map(|f| (*f, has[&At::Fun(*f)])).collect();
+        let l: Vec<Meth> = self.slots.keys().copied().collect();
+        for m in l {
+            self.slots.get_mut(&m).unwrap().fx = has[&At::Slot(m)];
+        }
+        self.invoke_fx = self.delegates.values().map(|(t, _)| (*t, has[&At::Invoke(*t)])).collect();
     }
 }

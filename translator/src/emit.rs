@@ -123,10 +123,13 @@ pub fn quote(s: &str) -> String {
 }
 /// The name of a text of the program.
 pub fn text_name(n: u32) -> String {
-    let t = &natives::texts()[n as usize];
+    // Its first letters, and a number that comes from all of it.
+    let t = natives::text_of(n);
     let s: String = String::from_utf16_lossy(t).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).take(24).collect();
     let s = s.split('_').filter(|x| !x.is_empty()).collect::<Vec<_>>().join("_");
-    if s.is_empty() { format!("S{n}") } else { format!("S{n}_{s}") }
+    let h = t.iter().fold(0xcbf29ce484222325u64, |h, c| (h ^ *c as u64).wrapping_mul(0x100000001b3));
+    let h = (h ^ h >> 32) as u32;
+    if s.is_empty() { format!("S_{h:x}") } else { format!("S_{s}_{h:x}") }
 }
 /// Words in front of a variable in the frame.
 pub const BOX: u32 = 2;

@@ -1751,7 +1751,15 @@ impl Builder {
                     by_class = false;
                     // Whether it has the very interface can depend on what the classes are.
                     self.apart |= t.0.any && m.0.owner.0.any;
-                    m = t.runs(m).unwrap_or_else(|| panic!("{}: {t} has no {m}", self.m));
+                    m = match t.runs(m) {
+                        Some(r) => r,
+                        // Only the exact types say that it has the interface.
+                        None if t.0.any || m.any() => {
+                            self.apart = true;
+                            return self.missing("a method of an interface that only exact types have");
+                        }
+                        None => panic!("{}: {t} has no {m}", self.m),
+                    };
                     if m.0.owner == t {
                         this = Some(Val::At(p, t));
                     } else {
@@ -1980,7 +1988,7 @@ impl Builder {
         let (name, targs) = (m.0.def.name, m.0.args);
         if texts::asks(d) {
             let key = match (name, a) {
-                ("GetResourceString", [Val::Op(Opd::Text(t), _), ..]) => String::from_utf16_lossy(&natives::texts()[*t as usize]),
+                ("GetResourceString", [Val::Op(Opd::Text(t), _), ..]) => String::from_utf16_lossy(natives::text_of(*t)),
                 _ => name.strip_prefix("get_").unwrap_or("").to_string(),
             };
             if let Some(t) = texts::of(d.module, &key) {

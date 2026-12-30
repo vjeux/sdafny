@@ -9,12 +9,13 @@ namespace sdafny
 // makes: System.Reflection.RuntimeAssembly
 // place: ASSEMBLY_NUMBER System.Reflection.RuntimeAssembly.m_assembly
 // no gap: System.Reflection.RuntimeAssembly.GetUnderlyingNativeHandle(
-// no gap: System.Reflection.RuntimeAssembly.GetManifestResourceStream(System.String)
 // no gap: System.Reflection.RuntimeAssembly.Equals(
 // no gap: System.Reflection.RuntimeAssembly.GetHashCode(
 // no gap: System.Reflection.RuntimeAssembly.ToString(
 // no gap: System.Reflection.RuntimeAssembly+ManifestResourceStream.
 // no gap: System.Reflection.RuntimeAssembly.<GetResource>
+// no gap: System.Reflection.RuntimeAssembly.GetResource(
+// no gap: System.Reflection.RuntimeAssembly.GetManifestResourceStream(
 
 /// Ends the program with a message about a class.
 @cold pub fn missingClass(what: str, c: u32) needs { Os } { let b: Vec<u8> = Vec.new(); put(mut b, what); typeName(c, mut b); missing(b.view_of()) }
@@ -78,6 +79,24 @@ pub fn assemblyPlace(a: RuntimeAssembly, vm: VM, mut th: Th) -> Str needs { Os }
     put(mut b, l[k])
     put(mut b, ".dll")
     newText8(b.view_of(), vm, mut th)?
+}
+// makes: System.Diagnostics.FileVersionInfo
+// place: VERSION_OF_FILE System.Diagnostics.FileVersionInfo._fileVersion
+// gap: System.Diagnostics.FileVersionInfo.
+// no gap: System.Diagnostics.FileVersionInfo.get_FileVersion(
+/// What the file of an assembly says about its version.
+/// .NET: System.Diagnostics.FileVersionInfo.GetVersionInfo(System.String)
+pub fn assemblyVersion(path: Str, vm: VM, mut th: Th) -> FileVersionInfo needs { Os } fails { Ex } {
+    let t: [u32] = FILE_VERSIONS
+    let d: [u8] = VERSION_TEXT
+    let sf = th.enter(2, vm)
+    let k = numberOf(assemblyLoad(path, vm, mut th)?.r, vm).to_u64() * 2
+    let v = newText8(d[t[k].to_u64()..(t[k] + t[k + 1]).to_u64()], vm, mut th)?
+    vm.root(sf, v.r)
+    let r = alloc(C_FileVersionInfo, fact(C_FileVersionInfo, F_SIZE), vm, mut th)?
+    vm.putL(r, VERSION_OF_FILE, v.r)
+    published()
+    leave(FileVersionInfo { r: r }, sf, mut th)
 }
 /// Its name with version and key.
 /// .NET: System.Reflection.RuntimeAssembly.get_FullName()

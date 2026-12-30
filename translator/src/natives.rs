@@ -39,8 +39,7 @@ static MAKES: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn makes() -> Vec<Ty> {
     let one = |n: &str| {
         let (e, array) = n.strip_suffix("[]").map_or((n, false), |e| (e, true));
-        let (ns, name) = e.rsplit_once('.').unwrap();
-        let t = Ty::named(ns, name);
+        let t = library_class(e).own();
         if array { Ty::array(t) } else { t }
     };
     MAKES.lock().unwrap().iter().map(|n| one(n)).collect()
@@ -72,17 +71,31 @@ static PLACES: Mutex<Vec<(String, String, String)>> = Mutex::new(vec![]);
 pub fn places() -> Vec<(String, u32)> {
     let l = PLACES.lock().unwrap();
     l.iter().map(|(n, c, f)| {
-        let t = core().types().iter().find(|t| t.full() == *c).unwrap_or_else(|| panic!("the runtime needs {c}, which does not exist"));
+        let t = library_class(c);
         (n.clone(), crate::layout::offset(t.own(), t.field(f)))
     }).collect()
 }
 /// Types that the runtime names.
 static NAMES: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn names() -> Vec<Ty> {
-    NAMES.lock().unwrap().iter().map(|n| {
-        let (ns, name) = n.rsplit_once('.').unwrap();
-        Ty::named(ns, name)
-    }).collect()
+    NAMES.lock().unwrap().iter().map(|n| library_class(n).own()).collect()
+}
+/// A class of .NET's library, by its whole name. It lies in the core, or in the library after which the beginning of its name is called.
+fn library_class(name: &str) -> &'static TDef {
+    let find = |m: &'static Mod| m.types().iter().copied().find(|t| t.full() == name);
+    if let Some(t) = find(core()) {
+        return t;
+    }
+    let mut n = name;
+    while let Some((a, _)) = n.rsplit_once(['.', '+']) {
+        if let Some(t) = assembly(a).and_then(find) {
+            return t;
+        }
+        n = a;
+    }
+    // Some lie in libraries with longer names.
+    let parts = ["System.Diagnostics.FileVersionInfo", "System.ComponentModel.Primitives"];
+    parts.iter().filter_map(|a| assembly(a)).find_map(find).unwrap_or_else(|| panic!("the runtime needs {name}, which does not exist"))
 }
 /// Parts of the library that are not there yet: whole classes, or methods, by the beginning of their names. Who calls one ends the program with a message.
 static GAPS: OnceLock<Vec<String>> = OnceLock::new();
@@ -302,7 +315,8 @@ pub fn data_size(f: &FDef) -> u32 {
 
 // ---------------------------------------------------------------- texts
 
-static TEXTS: Mutex<Option<(HashMap<Vec<u16>, u32>, Vec<Vec<u16>>)>> = Mutex::new(None);
+type Texts = (HashMap<&'static [u16], u32>, Vec<&'static [u16]>);
+static TEXTS: Mutex<Option<Texts>> = Mutex::new(None);
 /// The number of a text of the program.
 pub fn text(s: &[u16]) -> u32 {
     let mut t = TEXTS.lock().unwrap();
@@ -310,12 +324,19 @@ pub fn text(s: &[u16]) -> u32 {
     if let Some(i) = by.get(s) {
         return *i;
     }
-    all.push(s.to_vec());
-    by.insert(s.to_vec(), all.len() as u32 - 1);
+    let s: &'static [u16] = Vec::leak(s.to_vec());
+    all.push(s);
+    by.insert(s, all.len() as u32 - 1);
     all.len() as u32 - 1
 }
-pub fn texts() -> Vec<Vec<u16>> {
-    TEXTS.lock().unwrap().get_or_insert_default().1.clone()
+pub fn text_of(n: u32) -> &'static [u16] {
+    TEXTS.lock().unwrap().get_or_insert_default().1[n as usize]
+}
+/// All of them with their numbers, in an order that is the same in each run. The numbers are not: they depend on which method was looked at first.
+pub fn texts() -> Vec<(u32, &'static [u16])> {
+    let mut v: Vec<(u32, &'static [u16])> = TEXTS.lock().unwrap().get_or_insert_default().1.iter().enumerate().map(|(i, t)| (i as u32, *t)).collect();
+    v.sort_by_key(|x| x.1);
+    v
 }
 
 static MISSING: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
