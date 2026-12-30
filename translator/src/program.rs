@@ -98,6 +98,9 @@ pub struct Program {
     pub delegates: BTreeMap<String, (Ty, Vec<Target>)>,
     pub target_ids: HashMap<(Fun, bool, Ty), u32>,
     pub invoke_fx: HashMap<Ty, u32>,
+    /// Virtual calls and delegates that can come to a function written by hand. Such a function leaves it to its caller to keep the arguments.
+    pub slots_by_hand: HashSet<Meth>,
+    pub invokes_by_hand: HashSet<Ty>,
     /// Where data of the program lie, and their words.
     pub data: HashMap<&'static FDef, u32>,
     /// Where texts begin.
@@ -251,6 +254,8 @@ impl Program {
             delegates: BTreeMap::new(),
             target_ids: HashMap::new(),
             invoke_fx: HashMap::new(),
+            slots_by_hand: HashSet::new(),
+            invokes_by_hand: HashSet::new(),
             data: HashMap::new(),
             texts: vec![],
             types_at: 0,
@@ -942,5 +947,8 @@ impl Program {
             self.slots.get_mut(&m).unwrap().fx = has[&At::Slot(m)];
         }
         self.invoke_fx = self.delegates.values().map(|(t, _)| (*t, has[&At::Invoke(*t)])).collect();
+        let by_hand = |m: Meth| natives::of(m).is_some_and(|n| n.fx & GC != 0);
+        self.slots_by_hand = self.slots.iter().filter(|(_, s)| s.arms.iter().chain(s.exact.iter().flat_map(|e| &self.r.calls[e])).any(|(_, t)| by_hand(*t))).map(|(m, _)| *m).collect();
+        self.invokes_by_hand = self.delegates.values().filter(|(_, l)| l.iter().any(|d| if d.virt { self.slots_by_hand.contains(&d.m) } else { by_hand(d.m) })).map(|(t, _)| *t).collect();
     }
 }

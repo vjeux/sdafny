@@ -6,6 +6,7 @@ use crate::ir::*;
 use crate::layout;
 use crate::natives::{self, GC};
 use crate::program::Program;
+use crate::reach::Fun;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub struct Roots {
@@ -54,13 +55,13 @@ pub fn end_reads(e: &End) -> Vec<V> {
     }
 }
 
-pub fn roots(p: &Program, u: &Unit) -> Roots {
+pub fn roots(p: &Program, f: Fun, u: &Unit) -> Roots {
     let n = u.blocks.len();
     // Variables with references that lie in no frame.
     let refs: Vec<Vec<u32>> = u.vars.iter().map(|v| if v.framed { vec![] } else { layout::refs(v.ty) }).collect();
     let has = |v: V| !refs[v as usize].is_empty();
     let collects = |s: &Stm| (p.own_fx(s) | p.call_fx(s)) & GC != 0;
-    if !u.blocks.iter().any(|b| b.stms.iter().any(collects)) && u.regions.len() == 1 {
+    if p.fun_fx(f) & GC == 0 {
         return Roots { of: HashMap::new(), words: 0 };
     }
     let lent: Vec<V> = (0..u.vars.len() as V).filter(|v| matches!(u.vars[*v as usize].kind, VKind::Lent(_)) && has(*v)).collect();
@@ -157,7 +158,15 @@ pub fn roots(p: &Program, u: &Unit) -> Roots {
         let mut see = |s: &Stm, now: &HashSet<V>| {
             let mut now = now.clone();
             // These make an object and put their arguments into it. And the runtime's functions leave it to their caller to keep the arguments.
-            if matches!(s.op, Op::Box(_) | Op::Delegate(..) | Op::Extra(..)) || matches!(&s.op, Op::Call(c) if !c.by_class && natives::of(c.m).is_some()) {
+            // A virtual call or a delegate can come to one of them, too.
+            let by_hand = match &s.op {
+                Op::Box(_) | Op::Delegate(..) | Op::Extra(..) => true,
+                Op::Call(c) if c.by_class => p.slots_by_hand.contains(&c.m.shape()),
+                Op::Call(c) => natives::of(c.m).is_some(),
+                Op::Invoke(m) => p.invokes_by_hand.contains(&m.0.owner.shape()),
+                _ => false,
+            };
+            if by_hand {
                 now.extend(touches(s).0.into_iter().filter(|v| has(*v)));
             }
             if collects(s) {
@@ -174,7 +183,11 @@ pub fn roots(p: &Program, u: &Unit) -> Roots {
             need.extend(l);
         }
     }
-    need.extend(pinned);
+    need.extend(pinned.iter().copied());
+    // A method with a frame looks at its start whether another thread wants to collect. The caller does not keep the arguments, so all that are read later have to be in the frame by then.
+    if !need.is_empty() || u.vars.iter().any(|v| v.framed) || u.regions.iter().any(|r| matches!(r.part, Part::Try(_))) || u.blocks.iter().any(|b| b.stms.iter().any(|s| s.op == Op::Room)) {
+        need.extend(u.params.iter().filter(|v| live[0].contains(v)));
+    }
     // Two variables that never have a value at the same time can share a place.
     let list: Vec<V> = need.iter().copied().collect();
     let index: HashMap<V, usize> = list.iter().enumerate().map(|(i, v)| (*v, i)).collect();
@@ -188,22 +201,34 @@ pub fn roots(p: &Program, u: &Unit) -> Roots {
                 meets[*a].extend(&l);
             }
         }
-        // A new value must not overwrite one that is still needed.
+        // A new value must not overwrite one that is still needed. A statement can give values to several variables: they are written one after the other.
+        let mut meet = |a: V, b: V| {
+            if let (Some(i), Some(k)) = (index.get(&a), index.get(&b)) {
+                meets[*i].insert(*k);
+                meets[*k].insert(*i);
+            }
+        };
         for b in 0..n {
             let mut see = |s: &Stm, now: &HashSet<V>| {
                 let (_, dst, changes) = touches(s);
-                for d in dst.into_iter().chain(changes) {
-                    if let Some(i) = index.get(&d) {
-                        for v in now {
-                            if let Some(k) = index.get(v) {
-                                meets[*i].insert(*k);
-                                meets[*k].insert(*i);
-                            }
-                        }
-                    }
+                let new: Vec<V> = dst.into_iter().chain(changes).collect();
+                for d in &new {
+                    now.iter().chain(&new).for_each(|v| meet(*d, *v));
                 }
             };
             through(b, &live, Some(&mut see));
+        }
+        // All arguments are written when a method begins, also one whose value nobody reads.
+        for a in &u.params {
+            u.params.iter().for_each(|b| meet(*a, *b));
+        }
+        // So is an exception when its handler begins.
+        for (entry, v) in &caught {
+            live[*entry].iter().for_each(|w| meet(*v, *w));
+        }
+        // An address into a pinned object can be in use after the last look at its variable.
+        for a in &pinned {
+            list.iter().for_each(|v| meet(*a, *v));
         }
     }
     let mut of: HashMap<V, Vec<(u32, u32)>> = HashMap::new();

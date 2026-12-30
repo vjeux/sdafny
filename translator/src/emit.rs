@@ -164,7 +164,7 @@ pub fn function(p: &Program, f: Fun, texts: &[String]) -> String {
         }
         live::end_reads(&b.end).iter().for_each(|v| uses[*v as usize].1 += 1);
     }
-    let roots = live::roots(p, u);
+    let roots = live::roots(p, f, u);
     let mut e = Emit {
         p,
         f,

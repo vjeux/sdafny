@@ -29,7 +29,9 @@ impl Emit<'_> {
         if !fits || split && used.len() > 1 || clash {
             self.flush();
         }
-        let single = dst.is_some_and(|d| self.uses[d as usize] == (1, 1) && matches!(self.u.vars[d as usize].kind, VKind::Temp) && !self.roots.of.contains_key(&d) && !self.top.contains(&d));
+        let single = dst.is_some_and(|d| self.uses[d as usize] == (1, 1) && matches!(self.u.vars[d as usize].kind, VKind::Temp) && !self.roots.of.contains_key(&d) && !self.top.contains(&d))
+            // What it changes has to be in the frame right behind it, not behind the statement that takes its result.
+            && !changes.iter().any(|v| self.roots.of.contains_key(v));
         // Nobody reads it, and nothing else happens.
         if dst.is_some_and(|d| self.uses[d as usize] == (1, 0) && matches!(self.u.vars[d as usize].kind, VKind::Temp | VKind::Local(_)) && !self.roots.of.contains_key(&d)) && !matches!(s.op, Op::Call(_) | Op::New(_) | Op::Invoke(_)) && self.p.own_fx(s) & !VM == 0 {
             return;
