@@ -123,6 +123,13 @@ impl Names {
     pub fn def(&self, d: &'static TDef) -> &str {
         self.defs.get(d).unwrap_or_else(|| panic!("{} has no name", d.full()))
     }
+    /// Whether the program has the class of a type, so that there is a name for it.
+    pub fn has(&self, t: Ty) -> bool {
+        match t.0.k {
+            Kind::Def(d, a) => d.prim.is_some() || self.defs.contains_key(d) && a.iter().all(|t| t.is_ref() || self.has(*t)),
+            _ => true,
+        }
+    }
     /// The Blood type of a value. Classes differ by their definition, and by the structs among their arguments.
     pub fn ty(&self, t: Ty) -> String {
         match t.0.k {

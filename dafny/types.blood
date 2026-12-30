@@ -1,0 +1,116 @@
+namespace sdafny
+
+// What a type stands for. Dafny's resolver asks that more often than anything else.
+
+// own field: SCOPES_ENABLED DafnyCore Microsoft.Dafny.Type.scopesEnabled
+// fields: DafnyCore Microsoft.Dafny.TypeProxy
+// fields: DafnyCore Microsoft.Dafny.UserDefinedType
+// fields: DafnyCore Microsoft.Dafny.Declaration
+// fields: DafnyCore Microsoft.Dafny.ModuleDefinition
+// fields: DafnyCore Microsoft.Dafny.ModuleExportDecl
+// fields: DafnyCore Microsoft.Dafny.ExportSignature
+// names: DafnyCore Microsoft.Dafny.TypeProxy
+// names: DafnyCore Microsoft.Dafny.UserDefinedType
+// names: DafnyCore Microsoft.Dafny.RevealableTypeDecl
+// names: DafnyCore Microsoft.Dafny.TypeSynonymDecl
+// names: DafnyCore Microsoft.Dafny.SubsetTypeDecl
+// names: DafnyCore Microsoft.Dafny.InternalTypeSynonymDecl
+// names: DafnyCore Microsoft.Dafny.ModuleExportDecl
+// uses virtual: DafnyCore Microsoft.Dafny.Type.get_TypeArgs()
+// uses: DafnyCore Microsoft.Dafny.TypeSynonymDeclBase.RhsWithArgument(System.Collections.Generic.List`1<Microsoft.Dafny.Type>)
+// uses: DafnyCore Microsoft.Dafny.TypeSynonymDeclBase.RhsWithArgumentIgnoringScope(System.Collections.Generic.List`1<Microsoft.Dafny.Type>)
+// uses: DafnyCore Microsoft.Dafny.RevealableTypeDeclHelper.SelfSynonym(Microsoft.Dafny.RevealableTypeDecl,System.Collections.Generic.List`1<Microsoft.Dafny.Type>,Microsoft.Dafny.Expression)
+// uses: DafnyCore Microsoft.Dafny.ModuleDefinition.get_Name()
+// uses: DafnyCore Microsoft.Dafny.Declaration.get_Name()
+
+/// Whether an object is of this class or one below it.
+@inline(always) @overflow(wrap) fn VM.below(vm: VM, o: u32, c: u32) -> bool { vm.cls(o) - c <= fact(c, F_LAST) - c }
+
+/// The scope that a thread looks from, or null. In the original this makes an empty list if there is none.
+/// .NET: Microsoft.Dafny.Type.GetScope()
+@overflow(wrap) pub fn scopeNow(vm: VM, mut th: Th) -> VisibilityScope {
+    if !vm.getZ(th.own, SCOPES_ENABLED) { return VisibilityScope.null }
+    let l = List { r: vm.ld(th.own + SCOPES) }
+    if l.r == 0 { return VisibilityScope.null }
+    let n = l._size_(vm).to_u32()
+    if n == 0 { return VisibilityScope.null }
+    VisibilityScope { r: vm.ld(l._items_(vm).r + 3 + n) }
+}
+/// The type behind proxies and synonyms, as far as the scope shows them.
+/// The original also asks whether a declaration is visible, and does nothing with the answer: it stands in a contract that a release build does not check.
+/// .NET: Microsoft.Dafny.Type.NormalizeExpand(Microsoft.Dafny.Type+ExpandMode)
+@overflow(wrap) pub fn normalizeExpand(this: Type_Dafny, mode: i32, vm: VM, mut th: Th) -> Type_Dafny needs { Os } fails { Ex } {
+    let t = this.r
+    loop {
+        if vm.below(t, C_TypeProxy_0) {
+            let next = (TypeProxy_0 { r: t }).T_(vm).r
+            if next == 0 { return Type_Dafny { r: t } }
+            t = next
+            continue
+        }
+        if !vm.below(t, C_UserDefinedType) { return Type_Dafny { r: t } }
+        let d = (UserDefinedType { r: t }).ResolvedClass_(vm).r
+        if d == 0 { return Type_Dafny { r: t } }
+        let synonym = vm.below(d, C_TypeSynonymDecl_0)
+        if synonym || vm.isA(d, C_RevealableTypeDecl) {
+            let scope_ = scopeNow(vm, mut th)
+            let sf = th.enter(2, vm)
+            vm.root(sf, t); vm.root(sf + 1, d)
+            if !seenIn((Declaration_0 { r: d }).revealScope_(vm), scope_, vm, mut th)? {
+                return leave(Type_Dafny { r: RevealableTypeDeclHelper.SelfSynonym(RevealableTypeDecl { r: d }, Type_Dafny.get_TypeArgs_v(Type_Dafny { r: t }, vm)?, Expression.null, vm, mut th)?.r }, sf, mut th)
+            }
+            if mode == 0 || !synonym || mode != 2 && vm.below(d, C_SubsetTypeDecl) { return leave(Type_Dafny { r: t }, sf, mut th) }
+            t = leave(TypeSynonymDeclBase.RhsWithArgumentIgnoringScope(TypeSynonymDeclBase { r: d }, Type_Dafny.get_TypeArgs_v(Type_Dafny { r: t }, vm)?, vm, mut th)?.r, sf, mut th)
+            if t == 0 { fail nullRef() }
+            continue
+        }
+        if !vm.below(d, C_InternalTypeSynonymDecl) { return Type_Dafny { r: t } }
+        let scope_ = scopeNow(vm, mut th)
+        let sf = th.enter(4, vm)
+        vm.root(sf, t); vm.root(sf + 1, d); vm.root(sf + 2, scope_.r)
+        let shown = seenIn((Declaration_0 { r: d }).revealScope_(vm), scope_, vm, mut th)?
+        if !shown {
+            // Here the original casts, which can fail.
+            if !seenIn((Declaration_0 { r: d }).opaqueScope_(vm), scope_, vm, mut th)? {
+                let x = TypeSynonymDeclBase.RhsWithArgumentIgnoringScope(TypeSynonymDeclBase { r: d }, Type_Dafny.get_TypeArgs_v(Type_Dafny { r: t }, vm)?, vm, mut th)?.r
+                if x == 0 { fail nullRef() }
+                if !vm.below(x, C_UserDefinedType) { fail vm.badCast(x, C_UserDefinedType) }
+            }
+            return leave(Type_Dafny { r: t }, sf, mut th)
+        }
+        t = leave(TypeSynonymDeclBase.RhsWithArgument(TypeSynonymDeclBase { r: d }, Type_Dafny.get_TypeArgs_v(Type_Dafny { r: t }, vm)?, vm, mut th)?.r, sf, mut th)
+        if t == 0 { fail nullRef() }
+    }
+}
+
+/// Whether a module gives a declaration to others, and whether they see what is inside of it: the first export with that name, and there the first line about the declaration.
+/// .NET: Microsoft.Dafny.ModuleDefinition.IsDeclExported(Microsoft.Dafny.ModuleDefinition,System.String,Microsoft.Dafny.Declaration,System.Boolean&)
+@overflow(wrap) pub fn declExported(this: ModuleDefinition, m: ModuleDefinition, set: Str, decl: Declaration_0, revealed: Loc, vm: VM) -> bool fails { Ex } {
+    vm.putBat(revealed, 0, 1i8)
+    let name = if set.r != 0 { set } else { ModuleDefinition.get_Name(ModuleDefinition { r: there(m.r)? }, vm)? }
+    // The class for what stands outside of classes comes first in the original, but it is no export.
+    let x = exportNamed(m.SourceDecls_(vm), name, vm)?
+    if x == 0 { x = exportNamed(m.ResolvedPrefixNamedModules_(vm), name, vm)? }
+    if x == 0 { return true }
+    let l = (ModuleExportDecl { r: x }).Exports_(vm)
+    let n = l._size_(vm).to_u32()
+    let a = l._items_(vm).r
+    let i: u32 = 0
+    while i < n {
+        let e = ExportSignature { r: vm.ld(a + 4 + i) }
+        if e.Decl_(vm).r == decl.r { if e.Opaque_(vm) { vm.putBat(revealed, 0, 0i8) }; return true }
+        i += 1
+    }
+    false
+}
+@overflow(wrap) fn exportNamed(l: List, name: Str, vm: VM) -> u32 fails { Ex } {
+    let n = l._size_(vm).to_u32()
+    let a = l._items_(vm).r
+    let i: u32 = 0
+    while i < n {
+        let d = vm.ld(a + 4 + i)
+        if vm.below(d, C_ModuleExportDecl) && Str.op_Equality(Declaration_0.get_Name(Declaration_0 { r: d }, vm)?, name, vm)? { return d }
+        i += 1
+    }
+    0
+}

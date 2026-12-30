@@ -420,7 +420,8 @@ fn starts(p: &Program) -> String {
 
 fn types(p: &Program) -> String {
     for t in natives::with_fields() {
-        layout::layout(t).fields.iter().for_each(|f| crate::ops::accessors(p, crate::ir::Step(t, f.0)));
+        // A class that the program never uses has no name. Then nobody can use the field, either.
+        layout::layout(t).fields.iter().map(|f| crate::ir::Step(t, f.0)).filter(|s| p.names.has(crate::ir::Step(t.plain(), s.1).ty())).for_each(|s| crate::ops::accessors(p, s));
     }
     let mut s = String::from("// The types of the program. A reference is the number of the word that an object begins at.\n\n");
     let mut done: HashSet<String> = HashSet::new();

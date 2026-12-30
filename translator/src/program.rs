@@ -660,6 +660,11 @@ impl Program {
             at += k.div_ceil(8) * 2;
             self.statics.insert(t, s);
         }
+        for (n, t, f) in crate::natives::own_fields() {
+            let f = t.tdef().unwrap().field(&f);
+            assert!(!f.attributes("ThreadStaticAttribute").is_empty(), "{n} is no field of a thread");
+            self.own_places.push((n, self.statics[&t].fields[f]));
+        }
         for n in crate::natives::own() {
             self.local_bytes = self.local_bytes.div_ceil(4) * 4;
             self.local_refs.push(self.local_bytes / 4);

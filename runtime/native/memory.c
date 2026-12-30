@@ -320,8 +320,17 @@ int64_t sd_clock(int id) {
 }
 /// Bytes of the machine's memory.
 uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
-void sd_exit(int code) { _exit(code); }
-// Ends the program as .NET does when nobody catches an exception. Blood would print lines of its own about the signal. And no system has to write the memory to a file, with a large stack for each thread: what went wrong has been printed.
+#if defined(__linux__)
+/// A build that counts what runs how often (`--pgo generate`) has this. It is called when a program returns from `main`, which this one doesn't do.
+__attribute__((weak)) int __llvm_profile_write_file(void);
+#endif
+void sd_exit(int code) {
+#if defined(__linux__)
+  if (__llvm_profile_write_file) __llvm_profile_write_file();
+#endif
+  _exit(code);
+}
+/// Ends the program as .NET does when nobody catches an exception. Blood would print lines of its own about the signal. And no system has to write the memory to a file, with a large stack for each thread: what went wrong has been printed.
 void sd_abort(void) {
   signal(SIGABRT, SIG_DFL);
 #if defined(__linux__)
