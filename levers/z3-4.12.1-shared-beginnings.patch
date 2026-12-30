@@ -1,0 +1,80 @@
+--- a/src/shell/smtlib_frontend.cpp
++++ b/src/shell/smtlib_frontend.cpp
+@@ -119,7 +119,77 @@
+         std::cout << "- " << cmd->get_name() << " " << cmd->get_descr() << "\n";
+ }
+ 
++
++// ---- a measurement: FORKZ3_LIST names a list of recorded questions, FORKZ3_OUT the results. Questions with the same
++// beginning (up to and with "(push 1)") stand next to each other. Each group gets a process of its own that reads the
++// beginning; each question gets a copy of that process that reads the rest and answers.
++#include <fstream>
++#include <sstream>
++#include <sys/resource.h>
++#include <sys/wait.h>
++#include <unistd.h>
++#include <fcntl.h>
++static double fz_cpu(int who) { rusage r; getrusage(who, &r); return r.ru_utime.tv_sec + r.ru_stime.tv_sec + (r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6; }
++static std::string fz_field(std::string const & t, char const * k) {
++    size_t p = t.find(k); if (p == std::string::npos) return "";
++    p += strlen(k); while (p < t.size() && t[p] == ' ') p++;
++    size_t e = p; while (e < t.size() && t[e] != '\n' && t[e] != ')' && t[e] != ' ') e++;
++    return t.substr(p, e - p);
++}
++static void fz_install(cmd_context & ctx) {
++    ctx.set_solver_factory(mk_smt_strategic_solver_factory());
++    install_dl_cmds(ctx); install_dbg_cmds(ctx); install_polynomial_cmds(ctx); install_subpaving_cmds(ctx);
++    install_opt_cmds(ctx); install_smt2_extra_cmds(ctx); install_proof_cmds(ctx);
++}
++static void fz_group(std::vector<std::string> const & names, std::vector<std::string> const & texts, size_t cut, int out) {
++    std::ostringstream said; std::cout.rdbuf(said.rdbuf());
++    double a = fz_cpu(RUSAGE_SELF);
++    cmd_context * ctx = new cmd_context(); fz_install(*ctx);
++    { std::istringstream in(texts[0].substr(0, cut)); parse_smt2_commands(*ctx, in); }
++    double load = fz_cpu(RUSAGE_SELF) - a;
++    for (size_t i = 0; i < names.size(); i++) {
++        pid_t k = fork();
++        if (k == 0) {
++            double b = fz_cpu(RUSAGE_SELF);
++            { std::istringstream in(texts[i].substr(cut)); parse_smt2_commands(*ctx, in); }
++            ctx->display_statistics(true, 0.0);
++            std::string t = said.str(), l, answer = "?"; std::istringstream ls(t);
++            while (std::getline(ls, l)) if (l == "sat" || l == "unsat" || l == "unknown" || l == "timeout") { answer = l; break; }
++            size_t q = names[i].rfind('/'); std::string id = names[i].substr(q + 1, names[i].size() - q - 6);
++            std::ostringstream r; r << id << "\t" << answer << "\t" << fz_field(t, ":rlimit-count ") << "\t" << fz_field(t, ":conflicts ") << "\t" << fz_field(t, ":quant-instantiations ") << "\t" << fz_cpu(RUSAGE_SELF) - b << "\n";
++            std::string w = r.str(); if (write(out, w.data(), w.size()) < 0) _exit(3);
++            _exit(0);
++        }
++        int st; waitpid(k, &st, 0);
++        if (st) { std::ostringstream r; r << names[i] << "\tcrash " << st << "\t\t\t\t0\n"; std::string w = r.str(); if (write(out, w.data(), w.size()) < 0) _exit(3); }
++    }
++    std::ostringstream r; r << "#group\t" << names.size() << "\t" << load << "\t" << fz_cpu(RUSAGE_CHILDREN) << "\t" << fz_cpu(RUSAGE_SELF) << "\n";
++    std::string w = r.str(); if (write(out, w.data(), w.size()) < 0) _exit(3);
++    _exit(0);
++}
++static unsigned fz_main(char const * list, char const * outname) {
++    int out = open(outname, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
++    bool alone = getenv("FORKZ3_ALONE") != nullptr;
++    std::ifstream l(list); std::string name, held; std::vector<std::string> names, texts; size_t cut = 0;
++    auto flush = [&]() {
++        if (names.empty()) return;
++        pid_t k = fork(); if (k == 0) fz_group(names, texts, cut, out);
++        int st; waitpid(k, &st, 0); names.clear(); texts.clear();
++    };
++    while (std::getline(l, name)) {
++        std::ifstream s(name, std::ios::binary); std::stringstream b; b << s.rdbuf(); std::string t = b.str();
++        size_t p = t.find("(push 1)\n"); if (p == std::string::npos) continue; p += 9;
++        std::string head = t.substr(0, p);
++        if (head != held || alone) { flush(); held = head; cut = p; }
++        names.push_back(name); texts.push_back(t);
++    }
++    flush();
++    std::ostringstream r; r << "#total\t" << fz_cpu(RUSAGE_SELF) + fz_cpu(RUSAGE_CHILDREN) << "\n"; std::string w = r.str(); if (write(out, w.data(), w.size()) < 0) return 3;
++    return 0;
++}
++
+ unsigned read_smtlib2_commands(char const * file_name) {
++    if (getenv("FORKZ3_LIST")) return fz_main(getenv("FORKZ3_LIST"), getenv("FORKZ3_OUT"));
+     g_start_time = clock();
+     register_on_timeout_proc(on_timeout);
+     signal(SIGINT, on_ctrl_c);

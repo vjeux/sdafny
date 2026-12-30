@@ -1,0 +1,109 @@
+lib/examples/BinaryOperations.dfy	libraries	--allow-warnings	examples/BinaryOperations.dfy
+lib/examples/BoundedIntsExamples.dfy	libraries	--allow-warnings	examples/BoundedIntsExamples.dfy
+lib/examples/Collections/Arrays/BinarySearch.dfy	libraries	--allow-warnings	examples/Collections/Arrays/BinarySearch.dfy
+lib/examples/Collections/Sets/Sets.dfy	libraries	--allow-warnings	examples/Collections/Sets/Sets.dfy
+lib/examples/FileIO/ReadBytesFromFile.dfy	libraries	--allow-warnings	examples/FileIO/ReadBytesFromFile.dfy
+lib/examples/FileIO/WriteBytesToFile.dfy	libraries	--allow-warnings	examples/FileIO/WriteBytesToFile.dfy
+lib/examples/LittleEndianNat/LittleEndianNatCustomExample.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	examples/LittleEndianNat/LittleEndianNatCustomExample.dfy
+lib/examples/LittleEndianNat/LittleEndianNatExample.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	examples/LittleEndianNat/LittleEndianNatExample.dfy
+lib/examples/MathExamples.dfy	libraries	--allow-warnings	examples/MathExamples.dfy
+lib/examples/MutableMap/MutableMapDafny.dfy	libraries	--allow-warnings	examples/MutableMap/MutableMapDafny.dfy
+lib/examples/MutableMap/MutableMapExamples.dfy	libraries	--allow-warnings	examples/MutableMap/MutableMapExamples.dfy
+lib/examples/MutableMap/MutableMapTrait.dfy	libraries	--allow-warnings	examples/MutableMap/MutableMapTrait.dfy
+lib/examples/RelationsExamples.dfy	libraries	--allow-warnings	examples/RelationsExamples.dfy
+lib/examples/Unicode/UnicodeExamples.dfy	libraries	--allow-warnings	examples/Unicode/UnicodeExamples.dfy
+lib/examples/Unicode/Utf16EncodingFormExamples.dfy	libraries	--allow-warnings	examples/Unicode/Utf16EncodingFormExamples.dfy
+lib/examples/Unicode/Utf8EncodingFormExamples.dfy	libraries	--allow-warnings	examples/Unicode/Utf8EncodingFormExamples.dfy
+lib/examples/WrappersExamples.dfy	libraries	--allow-warnings	examples/WrappersExamples.dfy
+lib/src/BoundedInts.dfy	libraries	--allow-warnings	src/BoundedInts.dfy
+lib/src/Collections/Arrays/BinarySearch.dfy	libraries	--allow-warnings	src/Collections/Arrays/BinarySearch.dfy
+lib/src/Collections/Maps/Imaps.dfy	libraries	--allow-warnings	src/Collections/Maps/Imaps.dfy
+lib/src/Collections/Maps/Maps.dfy	libraries	--allow-warnings	src/Collections/Maps/Maps.dfy
+lib/src/Collections/Sequences/LittleEndianNatConversions.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/Collections/Sequences/LittleEndianNatConversions.dfy
+lib/src/Collections/Sequences/LittleEndianNat.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/Collections/Sequences/LittleEndianNat.dfy
+lib/src/Collections/Sequences/MergeSort.dfy	libraries	--allow-warnings	src/Collections/Sequences/MergeSort.dfy
+lib/src/Collections/Sequences/Seq.dfy	libraries	--allow-warnings	src/Collections/Sequences/Seq.dfy
+lib/src/Collections/Sets/Isets.dfy	libraries	--allow-warnings	src/Collections/Sets/Isets.dfy
+lib/src/Collections/Sets/Sets.dfy	libraries	--allow-warnings	src/Collections/Sets/Sets.dfy
+lib/src/dafny/BinaryOperations.dfy	libraries	--allow-warnings	src/dafny/BinaryOperations.dfy
+lib/src/dafny/BoundedInts.dfy	libraries	--allow-warnings	src/dafny/BoundedInts.dfy
+lib/src/dafny/Collections/Arrays.dfy	libraries	--allow-warnings	src/dafny/Collections/Arrays.dfy
+lib/src/dafny/Collections/Collections.dfy	libraries	--allow-warnings	src/dafny/Collections/Collections.dfy
+lib/src/dafny/Collections/Imaps.dfy	libraries	--allow-warnings	src/dafny/Collections/Imaps.dfy
+lib/src/dafny/Collections/Isets.dfy	libraries	--allow-warnings	src/dafny/Collections/Isets.dfy
+lib/src/dafny/Collections/LittleEndianNatConversions.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/Collections/LittleEndianNatConversions.dfy
+lib/src/dafny/Collections/LittleEndianNat.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/Collections/LittleEndianNat.dfy
+lib/src/dafny/Collections/Maps.dfy	libraries	--allow-warnings	src/dafny/Collections/Maps.dfy
+lib/src/dafny/Collections/Seqs.dfy	libraries	--allow-warnings	src/dafny/Collections/Seqs.dfy
+lib/src/dafny/Collections/Sets.dfy	libraries	--allow-warnings	src/dafny/Collections/Sets.dfy
+lib/src/dafny/DafnyCore.dfy	libraries	--allow-warnings	src/dafny/DafnyCore.dfy
+lib/src/dafny/FileIO/FileIO.dfy	libraries	--allow-warnings	src/dafny/FileIO/FileIO.dfy
+lib/src/dafny/Math.dfy	libraries	--allow-warnings	src/dafny/Math.dfy
+lib/src/dafny/NonlinearArithmetic/DivMod.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/DivMod.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/DivInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Internals/DivInternals.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/DivInternalsNonlinear.dfy	libraries	--allow-warnings	src/dafny/NonlinearArithmetic/Internals/DivInternalsNonlinear.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/GeneralInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Internals/GeneralInternals.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/Internals.dfy	libraries	--allow-warnings	src/dafny/NonlinearArithmetic/Internals/Internals.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/ModInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Internals/ModInternals.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/ModInternalsNonlinear.dfy	libraries	--allow-warnings	src/dafny/NonlinearArithmetic/Internals/ModInternalsNonlinear.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/MulInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Internals/MulInternals.dfy
+lib/src/dafny/NonlinearArithmetic/Internals/MulInternalsNonlinear.dfy	libraries	--allow-warnings	src/dafny/NonlinearArithmetic/Internals/MulInternalsNonlinear.dfy
+lib/src/dafny/NonlinearArithmetic/Multiply.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Multiply.dfy
+lib/src/dafny/NonlinearArithmetic/NonlinearArithmetic.dfy	libraries	--allow-warnings	src/dafny/NonlinearArithmetic/NonlinearArithmetic.dfy
+lib/src/dafny/NonlinearArithmetic/Power2.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Power2.dfy
+lib/src/dafny/NonlinearArithmetic/Power.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/dafny/NonlinearArithmetic/Power.dfy
+lib/src/dafny/Relations.dfy	libraries	--allow-warnings	src/dafny/Relations.dfy
+lib/src/dafny/Unicode/Unicode.dfy	libraries	--allow-warnings	src/dafny/Unicode/Unicode.dfy
+lib/src/dafny/Unicode/UnicodeEncodingForm.dfy	libraries	--allow-warnings	src/dafny/Unicode/UnicodeEncodingForm.dfy
+lib/src/dafny/Unicode/Utf16EncodingForm.dfy	libraries	--allow-warnings	src/dafny/Unicode/Utf16EncodingForm.dfy
+lib/src/dafny/Unicode/Utf8EncodingForm.dfy	libraries	--allow-warnings	src/dafny/Unicode/Utf8EncodingForm.dfy
+lib/src/dafny/Unicode/Utf8EncodingScheme.dfy	libraries	--allow-warnings	src/dafny/Unicode/Utf8EncodingScheme.dfy
+lib/src/dafny/Wrappers.dfy	libraries	--allow-warnings	src/dafny/Wrappers.dfy
+lib/src/FileIO/FileIO.dfy	libraries	--allow-warnings	src/FileIO/FileIO.dfy
+lib/src/Functions.dfy	libraries	--allow-warnings	src/Functions.dfy
+lib/src/JSON/API.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/API.dfy
+lib/src/JSON/ConcreteSyntax.Spec.dfy	libraries	--allow-warnings	src/JSON/ConcreteSyntax.Spec.dfy
+lib/src/JSON/ConcreteSyntax.SpecProperties.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/ConcreteSyntax.SpecProperties.dfy
+lib/src/JSON/Deserializer.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/Deserializer.dfy
+lib/src/JSON/Errors.dfy	libraries	--allow-warnings	src/JSON/Errors.dfy
+lib/src/JSON/Grammar.dfy	libraries	--allow-warnings	src/JSON/Grammar.dfy
+lib/src/JSON/Serializer.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/Serializer.dfy
+lib/src/JSON/Spec.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/Spec.dfy
+lib/src/JSON/Tests.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/Tests.dfy
+lib/src/JSON/Tutorial.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/Tutorial.dfy
+lib/src/JSON/Utils/Cursors.dfy	libraries	--allow-warnings	src/JSON/Utils/Cursors.dfy
+lib/src/JSON/Utils/Lexers.dfy	libraries	--allow-warnings	src/JSON/Utils/Lexers.dfy
+lib/src/JSON/Utils/Parsers.dfy	libraries	--allow-warnings	src/JSON/Utils/Parsers.dfy
+lib/src/JSON/Utils/Seq.dfy	libraries	--allow-warnings	src/JSON/Utils/Seq.dfy
+lib/src/JSON/Utils/Str.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/JSON/Utils/Str.dfy
+lib/src/JSON/Utils/Vectors.dfy	libraries	--allow-warnings	src/JSON/Utils/Vectors.dfy
+lib/src/JSON/Utils/Views.dfy	libraries	--allow-warnings	src/JSON/Utils/Views.dfy
+lib/src/JSON/Utils/Views.Writers.dfy	libraries	--allow-warnings	src/JSON/Utils/Views.Writers.dfy
+lib/src/JSON/Values.dfy	libraries	--allow-warnings	src/JSON/Values.dfy
+lib/src/JSON/ZeroCopy/API.dfy	libraries	--allow-warnings	--unicode-char:false	src/JSON/ZeroCopy/API.dfy
+lib/src/JSON/ZeroCopy/Deserializer.dfy	libraries	--allow-warnings	src/JSON/ZeroCopy/Deserializer.dfy
+lib/src/JSON/ZeroCopy/Serializer.dfy	libraries	--allow-warnings	src/JSON/ZeroCopy/Serializer.dfy
+lib/src/Math.dfy	libraries	--allow-warnings	src/Math.dfy
+lib/src/MutableMap/MutableMap.dfy	libraries	--allow-warnings	src/MutableMap/MutableMap.dfy
+lib/src/NonlinearArithmetic/DivMod.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/DivMod.dfy
+lib/src/NonlinearArithmetic/Internals/DivInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Internals/DivInternals.dfy
+lib/src/NonlinearArithmetic/Internals/DivInternalsNonlinear.dfy	libraries	--allow-warnings	src/NonlinearArithmetic/Internals/DivInternalsNonlinear.dfy
+lib/src/NonlinearArithmetic/Internals/GeneralInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Internals/GeneralInternals.dfy
+lib/src/NonlinearArithmetic/Internals/ModInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Internals/ModInternals.dfy
+lib/src/NonlinearArithmetic/Internals/ModInternalsNonlinear.dfy	libraries	--allow-warnings	src/NonlinearArithmetic/Internals/ModInternalsNonlinear.dfy
+lib/src/NonlinearArithmetic/Internals/MulInternals.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Internals/MulInternals.dfy
+lib/src/NonlinearArithmetic/Internals/MulInternalsNonlinear.dfy	libraries	--allow-warnings	src/NonlinearArithmetic/Internals/MulInternalsNonlinear.dfy
+lib/src/NonlinearArithmetic/Logarithm.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Logarithm.dfy
+lib/src/NonlinearArithmetic/Mul.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Mul.dfy
+lib/src/NonlinearArithmetic/Power2.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Power2.dfy
+lib/src/NonlinearArithmetic/Power.dfy	libraries	--allow-warnings	--disable-nonlinear-arithmetic	src/NonlinearArithmetic/Power.dfy
+lib/src/Relations.dfy	libraries	--allow-warnings	src/Relations.dfy
+lib/src/Unicode/Unicode.dfy	libraries	--allow-warnings	src/Unicode/Unicode.dfy
+lib/src/Unicode/UnicodeEncodingForm.dfy	libraries	--allow-warnings	src/Unicode/UnicodeEncodingForm.dfy
+lib/src/Unicode/UnicodeStrings.dfy	libraries	--allow-warnings	src/Unicode/UnicodeStrings.dfy
+lib/src/Unicode/UnicodeStringsWithoutUnicodeChar.dfy	libraries	--allow-warnings	--unicode-char:false	src/Unicode/UnicodeStringsWithoutUnicodeChar.dfy
+lib/src/Unicode/UnicodeStringsWithUnicodeChar.dfy	libraries	--allow-warnings	--unicode-char:true	src/Unicode/UnicodeStringsWithUnicodeChar.dfy
+lib/src/Unicode/Utf16EncodingForm.dfy	libraries	--allow-warnings	src/Unicode/Utf16EncodingForm.dfy
+lib/src/Unicode/Utf8EncodingForm.dfy	libraries	--allow-warnings	src/Unicode/Utf8EncodingForm.dfy
+lib/src/Unicode/Utf8EncodingScheme.dfy	libraries	--allow-warnings	src/Unicode/Utf8EncodingScheme.dfy
+lib/src/Wrappers.dfy	libraries	--allow-warnings	src/Wrappers.dfy

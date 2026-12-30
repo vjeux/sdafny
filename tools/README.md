@@ -1,0 +1,16 @@
+# Tools
+
+Programs that measure Dafny and compare two verifiers. They are written in Rust, need no other packages, and run on Linux: `cargo build --release`.
+
+- **`dafbench`** runs a list of command lines and writes down what each one cost and answered. It keeps the time of the verifier apart from the time of Z3. `dafbench check` holds a run against [the reference](../tests/reference/README.md), and `dafbench same` compares two runs byte by byte.
+- **`fakez3`** stands in for Z3. It says `unsat` to every question at once, and can write down each question (`FAKEZ3_DIR`) or its hash (`FAKEZ3_HASHES`). So it shows what Dafny itself costs, and what it asks.
+- **`askz3`** gives recorded questions to one or more solvers and compares their answers, their searches and their times. With `--shuffle K` it asks each question again with its axioms in K other orders.
+- **`resets`** checks whether an answer depends on what the solver did before.
+- **`cores`** asks each question again with only the axioms that its proof has used.
+- **`pieces`** counts how much of the text for Z3 is new and how much was sent before.
+- **`beginnings`** puts questions with the same beginning next to each other, for [the changed Z3](../levers/README.md).
+- **`perfphase`** sums up the stacks of `perf script`: which part of the program, what kind of work, whose code. The files in `phases/` say which functions belong to which part.
+
+The comment at the top of each file in `src/` says how to use it.
+
+`../tests/hook` is a small C# library for .NET's `DOTNET_STARTUP_HOOKS`. It gives .NET's hashes a fixed seed, so that two runs of Dafny can be compared, and can say which types the memory went to.

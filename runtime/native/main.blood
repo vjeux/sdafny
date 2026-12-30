@@ -1,0 +1,81 @@
+namespace stla
+
+// The program that the operating system starts: options, size of the heap, threads.
+
+/// The most that `-Xss` may say.
+pub const XSS_MOST: u64 = 1073741824
+
+/// Memory of the machine in bytes.
+fn physical() -> u64 needs { Os } { Os.sysconf(85).to_u64() * Os.sysconf(30).to_u64() }
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args_bytes()
+    let env: Vec<u8> = Vec.new()
+    for e in std.os.environ_bytes() { for c in e.view_of() { env.push(c) }; env.push(0) }
+    let before = provide { Os } { script(args, env) } ?? { return 1 }
+    let o = provide { Os } { options(before, args, env) }
+    provide { Os } { write(2, o.first); write(1, o.out); if !o.ready { write(2, o.err) } }
+    if !o.ready { return o.code }
+    // Before what the command line says, which counts more.
+    let system: Vec<Vec<u8>> = Vec.new()
+    for (k, name) in [(0i32, "os.name="), (1i32, "os.version="), (2i32, "os.arch="), (3i32, "java.io.tmpdir="), (4i32, "user.home="), (5i32, "user.name="), (7i32, "stdout.encoding="), (8i32, "stderr.encoding=")] {
+        let t: Vec<u8> = std.Vec.zeroed_u8(1024)
+        let n = provide { Os } { Os.about(k, mut t, 1024) }
+        if n > 0 { system.push(joined(name, t.view_of()[0..n])) }
+    }
+    if system.len() > 0 { for g in o.properties { system.push(g.clone()) }; o.properties = system }
+    let machine = o.physical
+    let heap = o.heap
+    let xss = o.stack
+    // What the program asks for later: a letter, and the text.
+    let told: Vec<Vec<u8>> = Vec.new()
+    for g in o.given { told.push(joined("g", g)) }
+    for g in o.switches { told.push(joined("s", g)) }
+    if o.hook.len() > 0 { told.push(joined("h", o.hook)) }
+    if o.last { told.push(joined("l", [])) }
+    if o.jar { told.push(joined("j", [])) }
+    if o.dry { told.push(joined("d", [])) }
+    if o.lone && !o.jar { told.push(joined("n", [])); o.properties.push(joined("java.class.path=", [])) }
+    if o.system { told.push(joined("e", [])) }
+    if o.collector != 0 { told.push(joined(if o.collector == 1 { "cSerial" } else if o.collector == 2 { "cParallel" } else if o.collector == 4 { "cG1" } else if o.collector == 8 { "cZ" } else if o.collector == 16 { "cShenandoah" } else { "cEpsilon" }, [])) }
+    // Words for which Windows' launcher puts names of files, by their places behind the main class: only words of the command line itself.
+    if std.os.windows() && o.typed > 0 {
+        let t: Vec<u8> = std.Vec.zeroed_u8(args.len() + 1)
+        let n = provide { Os } { try { Os.named(6, "\0", mut t)? } catch { std.os.Errno { .. } => 0i64 } }.to_u64()
+        let i: u64 = 0
+        if n == args.len() { while i < o.typed { if t[n - o.typed + i] == '1' { told.push(joined("x", "${o.rest.len() - 1 - o.typed + i}")) }; i += 1 } }
+    }
+    let command: Vec<u8> = joined("sun.java.command=", [])
+    let first = true
+    for g in o.rest { if !first { command.push(' ') }; append(mut command, g); first = false }
+    let rest = o.rest
+    o.properties.push(command)
+    // A call can need up to 3.7 times as much stack as in Java's compiled code, so each thread gets four times of what `-Xss` says, or of the 1 MB that Java gives without it, if that is not
+    // too much for this machine. More would do harm: an endless recursion ends only when the stack is full, and TLC's work for each level can grow with the depth.
+    let deep = std.num.max<u64>(NATIVE_STACK, std.num.min<u64>(xss * 4, std.num.max<u64>(xss, machine / 4)))
+    // Some of the 16 GiB of addresses are for the stacks: 1 GiB, and up to 4 GiB with a large `-Xss`.
+    let stacks = std.num.min<u64>(1073741824, std.num.max<u64>(268435456, shadow(deep).to_u64() * 64))
+    let words = std.num.min<u64>(std.num.min<u64>(heap / 4, 4294967295) + HEAP_START.to_u64(), 4294967295 - stacks)
+    // Half of the other addresses, at most four times as many as it has memory, are for large objects that find no place in the heap: see `elsewhere` in runtime/gc.blood.
+    let more = std.num.min<u64>(4 * (words - HEAP_START.to_u64()), (4294967295 - stacks - words) / 2) / BLOCK.to_u64()
+    if provide { Os } { Os.reserve(WHOLE * 4, words * 4) } != 0 || provide { Os } { Os.commit(words * 4) } != 0 { let _ = provide { Os } { try { Os.write(1, "Error occurred during initialization of VM\nCould not reserve enough space for ${heap / 1024}KB object heap\n")? } catch { std.os.Errno { .. } => 0 } }; return 1 }
+    let vm = provide { Os, std.Unsafe } { boot(Words.heap(), Pairs.heap(), Pairs.outside(Os.fits(physical() / 65536 * 65536)), words, o.logs, more.to_u32(), o.stress, o.count, o.properties, told, env, deep, Hardware { cores: o.cores, memory: machine, most: shown(o.collector, heap, o.least) }) }
+    provide { Os } { Os.stacks(deep + 1500000); Os.pipes() }
+    provide { std.tasks.Tasks = std.tasks.PoolTasks, Os } {
+        scope {
+            let s = fork { starter(vm) }
+            // As in Java, the main thread gets a stack like all others: the one that the program starts with may be shorter.
+            let (base, room) = if vm.words > MAIN_STACK { vm.outer(vm.words) } else { (0u32, 0u32) }
+            let t = fork { vm.release(GATE_BEGUN); launch(vm, rest, lowest(deep), base, room) }
+            // Who waits for a task may run it on its own stack, so it has to have begun.
+            let _ = vm.acquire(GATE_BEGUN, 0)
+            let code = t.join_ok()
+            // The number stands for "no more threads".
+            vm.fork(THREADS)
+            s.join_ok()
+            code
+        }
+    }
+}
+
+fn write(fd: i32, b: [u8]) needs { Os } { let i: u64 = 0; while i < b.len() { let n = try { Os.write(fd, b[i..b.len()])? } catch { std.os.Errno { .. } => { return () } }; i += n.to_u64() } }

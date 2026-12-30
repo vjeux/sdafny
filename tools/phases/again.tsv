@@ -1,0 +1,10 @@
+# Dafny's own time: what is done again for each question to Z3, and the rest
+for each question: walk through the whole program for the types in use	BasicTypeVisitor	FindCheckerFor&VisitProgram
+for each question: write the axioms	SetupAxioms
+for each question: make formulas of declarations and axioms	FindCheckerFor
+for each question: find the axioms that can matter	Pruner
+the proof itself: condition, formula, text	SMTLib	BeginCheck	VCExpr	VC.
+Dafny: translate to Boogie	BoogieGenerator
+Boogie: resolve, check types, other passes	Microsoft.Boogie.ExecutionEngine
+Dafny: parse, resolve, rewrite, other	Microsoft.Dafny.
+Boogie: other	Microsoft.Boogie.

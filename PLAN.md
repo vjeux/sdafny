@@ -1,0 +1,177 @@
+# Plan
+
+sDafny will be the [Dafny](https://dafny.org) verifier as one native program, without .NET. First, every C# file of Dafny and Boogie that `dafny verify` needs is ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
+
+Two goals, in this order:
+
+1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
+2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
+
+There is no code of the port yet. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+
+## What is in the first version
+
+- **`dafny verify` and `dafny resolve`** of Dafny 4.11.0, the current release (commit `fcb2042d`), with the same command line.
+- **786 C# files with 222,000 lines:** 134,000 lines from Dafny and 88,000 from Boogie 3.5.5, the layer between Dafny and Z3.
+- **What these files use of .NET.** On 2,714 programs, Dafny came to 2,887 methods in 566 classes of .NET's library, and to about 440 methods of other libraries.
+- **Z3 4.12.1**, the official program that comes with Dafny 4.11.0. At first it runs beside sDafny, as it does today.
+
+What is not in it:
+
+- **Compiling** (`build`, `run`, `translate`, `test`), 67,000 lines. This comes later, with a plan of its own. The cut is clean: without these files, the C# compiler misses a name in only 33 places.
+- **The language server,** except for the ten files of it that `verify` uses, and the other commands: `format`, `doc`, `audit`, `measure-complexity`, `generate-tests`, `find-dead-code`.
+- **`--plugin` and `--solver-plugin`**, because they load .NET programs.
+
+Whatever is left out ends with a message that says so. It never answers something else.
+
+## What "correct" means
+
+Three things have to be the same for every program:
+
+- the exit code,
+- everything that is printed,
+- the questions to Z3: as many of them, each with the same text.
+
+Z3 stays the same, so with the same questions it gives the same answers. A wrong proof could only be accepted if a question were missing or different, and that shows here. It can be checked without a solver: `fakez3` in [tools](tools/README.md) stands in for Z3, writes down each question, and answers at once. With it no proof fails, so the messages for proofs that fail are compared with the real Z3.
+
+**Dafny is not the same twice.** .NET gives `System.HashCode` a random seed in each process, and Boogie sorts axioms by hashes that come from it where a number of 2^31 or more stands in them. So in two runs of the same programs, 2,490 of 5,151 questions had their lines in another order. With the seed set from outside ([tests/hook](tests/hook)), all 5,151 had the same text, also with one solver instead of eight, and in five language settings of the machine.
+
+sDafny always takes the order that Dafny has with seed 0. Dafny can have that order by chance; here it is the same in each run.
+
+**The order matters.** Of 4,758 proofs whose axioms were shuffled four times, ten failed in at least one order. So "the same lines in some order" is not enough.
+
+**The rule for differences:** each one is a mistake in the port until shown otherwise, and no step below is done while one is unexplained.
+
+## How the port is made
+
+- **The translator** is a C# program that uses the C# compiler's own library (Roslyn). It gets the syntax trees with all names and types resolved, so overloads, conversions and the order of evaluation come from the compiler and not from a reader's memory. The files for `verify` have 850,000 operations of 97 kinds. The translator knows a kind or stops; it never guesses. [translator/survey](translator/survey) counts them.
+- **One Blood file for each C# file,** with the same path, names, order and comments, so that the two can be read side by side.
+- **.NET's library** is translated from its own sources (8.0.19, MIT), only what is reached. That keeps the order of a `Dictionary`, the text of a number and the result of a sort as they are in .NET.
+- **The runtime** (memory, garbage collector, threads, files) begins as a [copy of the one in sTLA+](runtime/README.md), which was written for Java, and is adapted to C#.
+- **Tools:** Blood 0.0.26, with Clang 23.1.8 or newer. Blood 0.0.21 and 0.0.22 can compile one kind of loop wrongly, and Blood warns that Clang 23.1.0 to 23.1.6 can, too.
+
+What C# has and Java doesn't, and how it is done:
+
+- **Structs, and generic code for them:** each instance for a value type becomes a function of its own, as in .NET. Instances for objects share one.
+- **`yield` (473 places) and `await` (344):** state machines, as the C# compiler makes them, so that everything happens in the same order.
+- **Attributes, reflection, and six calls through `dynamic`:** tables that the translator writes.
+
+## Steps
+
+Each step has a test that says when it is done. The third and the fourth can be worked on side by side, because Dafny can print the Boogie program that lies between them.
+
+1. **The reference: nearly done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Nine of the eleven lists ran a second time, with one solver instead of eight, and everything was the same: 3,109 runs with 37,478 questions. The standard library and AWS still have to run a second time.
+2. **C# programs run.** The translator, the runtime, and the first part of the library. *Done when* each of the 97 kinds of operations has a test program that prints the same as with .NET, random C# programs do, too, and the garbage collector passes with a collection at every few allocations.
+3. **Boogie** (88,000 lines). *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
+4. **Dafny's own part** (134,000 lines): parser, resolver, translation to Boogie. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
+5. **`sdafny verify`** as a whole. *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.
+6. **Try to break it.** The reference only reaches 69% of the code in Dafny's core, so this step is as large as the others. *Done when*:
+   - every call, name and exception in the C# compiler's trees is counted and found in the Blood code, and losses that are put in on purpose are found;
+   - each of the 1,164 places that report an error has a test that reaches it on both sides, or is listed as not reached;
+   - Dafny's own tests are the same with the options that each of them asks for;
+   - programs with small mistakes in them, and random programs, give no difference;
+   - somebody who did not write a part has read it against the original.
+
+   **The first release comes after this step,** as correct as we can show and not yet tuned.
+7. **The parts where the time goes, written anew** (levers 1 to 6), one at a time. *Each is done when* the whole reference is still the same, the new part and the translated one give the same on random programs, and the time is measured. Then the translated one leaves the program and stays as a test.
+8. **Z3** (levers 7 to 10). *Each is done when* all recorded questions have the same answers.
+9. **Macs, Linux on ARM, and Windows,** with the same reference.
+
+## The levers
+
+### Where the time goes today
+
+Over eight public projects, Dafny and Boogie take 6,615 seconds of processor time and Z3 takes 4,489. That is 60% and 40%, but Dafny's share ranges from 36% to 88% by project.
+
+### The port alone is not enough
+
+- **Small programs get faster at once,** because no .NET has to start and compile Dafny first. For a one-line program, that is 86% of the time.
+- **Large ones may not.** In sTLA+, the port alone took 1.3 times as long as Java on long runs, because Java's compiler is good at them. What made it fast came afterwards. Expect the same here: the port makes it correct, the levers make it fast.
+
+### Dafny's own part
+
+**1. From a Boogie program to a question: 72 to 74% of Dafny's own time.** This is the first part to write anew. Most of it (64%) is done again for each question. Boogie
+
+- writes all axioms as text again (27 to 32%),
+- goes through the whole program to list the types in it (21 to 23%),
+- makes formulas of all declarations again (8%),
+- looks which axioms can matter (3 to 6%).
+
+The new part does it like this:
+
+- **Each axiom is made once.** From question to question only the numbers in made-up names differ. Without those there is 32 to 229 times less text. So an axiom is kept with gaps for the numbers.
+- **Formulas are rows of numbers in arrays,** not objects with lists, arrays and iterators around them. Equal formulas are there once.
+- **The memory of a proof goes away at once** when the proof is done. For one large AWS file, Dafny allocates 25 GB, for its standard library 160 GB; collecting that is a third of its processor time there. 17 to 20% of it is text, and 6 to 8% are small functions that are made to look for one attribute.
+
+What comes out is the question itself, so every letter can be compared.
+
+**2. Libraries that are resolved already.** AWS runs Dafny once for each file, and parsing and resolving is 41% of Dafny's own time there: 8.9 seconds of processor time for the file in the middle. In a large file, only about 8% of that is parsing. The result can be written to disk once and loaded, found by the content of all files and options that went into it. It is right if the loaded trees are the same as the ones that are resolved again.
+
+**3. All processors.** Dafny's own part keeps 1.5 of them busy: it translates one module at a time and waits for all proofs of a module before the next one. The modules can be translated side by side, and the results printed in the same order as now.
+
+**4. Type inference.** When one method of a large file is checked, 41% of Dafny's own time is parsing and resolving. A third of resolving goes into solving type constraints, again and again.
+
+**5. A Boogie program that needs no check.** Boogie resolves and checks each program that Dafny has just made for it. With its other passes that is about 4% for whole files, and 12% when one method is checked. Dafny knows all these names and types when it writes the program. Boogie's check stays as a test.
+
+**6. Slow proofs first.** The next run begins with the proofs that took longest in the last one, so that at the end the other processors don't wait for one. What is printed stays in the same order.
+
+### Z3
+
+**7. Read shared beginnings once.** Each question begins with definitions and axioms, and many begin with the same ones. A changed Z3 4.12.1 ([levers](levers/README.md)) reads and simplifies each beginning once and answers each question in a copy of that process.
+
+- Over nine projects with 34,563 questions, Z3's time went from 4,632 to 3,680 seconds, 21% less. For AWS it was 46% less, for DaisyNFS 1%.
+- All answers were the same. For all but 25 questions the search was the same step for step, and those 25 have no answer with either.
+
+**8. Z3 inside of sDafny, without text in between.** sTLA+ has ports of Z3 4.14.1 and 5.4.1 to Blood, made by a translator for C++. It will be run on 4.12.1, because another version gives other answers: on the 601 proofs of the Ethereum VM, 4.16.0 differs in two and 5.4.1 in three.
+
+- **What goes away.** On 41 typical AWS questions, 89% of Z3's time is over before its search begins. Of that, 22% is reading text, and 18% is starting and ending a process. Half is simplifying the axioms and giving them to the solver, which lever 7 does once.
+- **Copies on every system.** The port keeps all of its memory in one block, so a solver that has read a beginning can be copied without the system's help. Windows has none to give.
+- **What it needs to be correct.** Z3's search depends on the order in which its terms are made. Its library already makes them in another order than its program: 149 of 11,684 questions took another path. So each term has to be made in the order of Z3's parser. The text stays as a test: what is built directly has to be the same as what the parser makes of it.
+- **What it costs at first.** On Dafny's questions, the two ports take 10 to 25% more time than the originals. That has to be won back, also with compact data in Z3's search.
+
+**9. Build Z3 better.** With a profile of Dafny proofs, Z3 4.16.0 took 11 to 16% less time with the same search. This has to be measured again for 4.12.1.
+
+**10. Remember proofs.** `dafny verify` keeps nothing between runs. If a question has the same text as one that Z3 has proved before, with the same Z3 and the same options, it is proved.
+
+- Over 14 versions of the Ethereum VM in a row, 99% of the questions had the same text as in the version before (median; the lowest was 69%).
+- It is only safe if an answer doesn't depend on what the solver did before. For 15,618 questions, a new process gave the same answer as the process that Dafny had used.
+- Only proofs are kept, never failures or timeouts, and only for the same text, all of it. Nothing is kept by a guess about what depends on what.
+
+### Levers that could change an answer
+
+These are not in the plan. If one of them comes, it is an option that is off by default.
+
+- **Only the axioms that a proof has used before.** It proves nothing wrong, because fewer axioms prove less. Those proofs took 1.6 to 6.9 times less time. But 1.5% of them were not found that way, and one could be found that Dafny misses.
+- **Another order of the axioms,** or several at once. The best of five orders is only 1.05 to 1.7 times as fast.
+- **Another version of Z3.** Each one finds a few proofs that the others don't.
+
+### What it adds up to
+
+Processor time for the eight projects, 11,104 seconds today:
+
+- **Without the work that is done again for each question:** 6,900 seconds, 1.6 times as fast.
+- **With shared beginnings and a better build of Z3, too:** 5,300 seconds, 2.1 times.
+- **Goal, with Dafny's own part at a tenth of today's:** 3,600 seconds, 3.1 times.
+- **The next run after a change, with remembered proofs:** 4,000 seconds, 2.8 times; at the goal 2,200, 5 times. More than half of that is one project, Dafny4.4, where Z3 spends 69% of its time on proofs that it doesn't find. Without it, the goal is 10 times.
+
+By the clock it can be more, because the work is spread over all processors. 80 AWS files in one run take 1,047 seconds today with eight solvers. At the goal it would be about 90 seconds on eight processors, if all of them are always busy.
+
+**The tenth is a goal, not a measurement.** Without the repeated work, Dafny's own part is a bit more than a third of today's. The rest has to come from compact data, less memory, and levers 2 to 6. That a tenth is possible shows [bayleaf](https://github.com/ontospace/bayleaf), a verifier for Dafny written anew in Rust: its type checker needs 18 times fewer instructions than Dafny's. It is no port, though, and checks many programs differently.
+
+**What stays is Z3's search.** It has no single slow spot. In DaisyNFS, a tenth of the proofs takes 86% of Z3's time. Levers 8 and 9 can make the same steps quicker, but not fewer.
+
+## Risks
+
+- **Blood is young.** Each version changes the language and can have mistakes of its own. So the version is fixed, and a new one only comes in when the whole reference is the same.
+- **C# is larger than Java.** Step 2 is where this shows first, before most of the work is done.
+- **Parts written by hand can go wrong in their own way,** and nobody can read them side by side with the original. That is why the translated part stays as a test, and why they come after the first release.
+- **Time limits depend on the machine.** Of 219 files of two projects, one gave another result in a second run of Dafny, because a proof came close to its limit. Such proofs can go either way with sDafny, too.
+- **Dafny goes on.** It had 201 commits in December 2026. A new version means running the translator again and looking at what is new. The parts written by hand have to follow by hand.
+
+## How this was measured
+
+On shared Linux machines with x86-64 processors (AMD EPYC), so most numbers are processor time. The projects are public; [tests/reference](tests/reference/README.md) names them with their commits and has the command lines. The programs are in [tools](tools/README.md).
+
+- The profile of Dafny's standard library is from a nightly version of December 26, 2026; all other numbers for Dafny are from 4.11.0.
+- The eight projects are the AWS cryptographic library, DaisyNFS, DafnyMPI, Dafny4.4, `dafny-lang/libraries`, e-voting, HumanEval and the Ethereum VM. The ninth, for lever 7, is DafnyBench.
+- The estimates under "What it adds up to" take Dafny's own part and Z3 apart, change one of them by the measured share, and add them up again.

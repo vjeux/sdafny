@@ -1,0 +1,5 @@
+# Z3 while it reads a question
+make the terms	ast_manager::mk	ast_manager::register_node	decl_plugin
+letters to words	smt2::scanner
+give the axioms to the solver	assert_expr
+the rest of the parser	smt2::parser

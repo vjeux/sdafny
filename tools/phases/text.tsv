@@ -1,0 +1,5 @@
+# Dafny's own time for the questions: how much of it is the text itself
+write letters	SMTLibExprLineariser	SMTLibOpLineariser	SMTLibNamer
+erase the types	TypeErasure	TypeEraser
+other passes over the formulas	VCExprAST	TypeDeclCollector
+send	SMTLibSolver	SMTLibProcess::Send	SendCommon	SendThisVC

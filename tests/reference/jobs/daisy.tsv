@@ -1,0 +1,35 @@
+daisy/compile.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/compile.dfy
+daisy/examples/bank.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/examples/bank.dfy
+daisy/fs/block_fs.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/block_fs.dfy
+daisy/fs/byte_fs.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/byte_fs.dfy
+daisy/fs/cursor.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/cursor.dfy
+daisy/fs/dir/dirent.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/dir/dirent.dfy
+daisy/fs/dir_fs.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/dir_fs.dfy
+daisy/fs/dir/mem_dirent.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/dir/mem_dirent.dfy
+daisy/fs/indirect_fs.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/indirect_fs.dfy
+daisy/fs/indirect/ind_block.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/indirect/ind_block.dfy
+daisy/fs/indirect/pos.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/indirect/pos.dfy
+daisy/fs/inode_fs.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/inode_fs.dfy
+daisy/fs/inode/inode.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/inode/inode.dfy
+daisy/fs/inode/mem_inode.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/inode/mem_inode.dfy
+daisy/fs/nfs.s.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/nfs.s.dfy
+daisy/fs/paths.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/paths.dfy
+daisy/fs/super.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/super.dfy
+daisy/fs/typed_fs.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/fs/typed_fs.dfy
+daisy/jrnl/jrnl.s.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/jrnl/jrnl.s.dfy
+daisy/jrnl/kinds_facts.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/jrnl/kinds_facts.dfy
+daisy/jrnl/kinds.s.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/jrnl/kinds.s.dfy
+daisy/machine/bytes.s.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/machine/bytes.s.dfy
+daisy/machine/bytes_test.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/machine/bytes_test.dfy
+daisy/machine/int_encoding.s.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/machine/int_encoding.s.dfy
+daisy/machine/machine.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/machine/machine.dfy
+daisy/machine/time.s.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/machine/time.s.dfy
+daisy/nonlin/arith.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	src/nonlin/arith.dfy
+daisy/nonlin/roundup.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	src/nonlin/roundup.dfy
+daisy/util/bytes.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/bytes.dfy
+daisy/util/collections.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/collections.dfy
+daisy/util/lock_order.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/lock_order.dfy
+daisy/util/marshal.i.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/marshal.i.dfy
+daisy/util/min_max.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/min_max.dfy
+daisy/util/pow.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/pow.dfy
+daisy/util/std.dfy	daisy-nfsd	--verification-time-limit	60	--allow-warnings	--disable-nonlinear-arithmetic	src/util/std.dfy
