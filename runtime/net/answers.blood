@@ -63,10 +63,13 @@ pub fn delegateIsForSystem(d: MulticastDelegate) -> bool { false }
     Object { r: r }
 }
 
-// ---------------------------------------------------------------- there are no stack traces yet
+// ---------------------------------------------------------------- there are no call stacks yet
 
 /// .NET: System.Exception.SetCurrentStackTrace()
 pub fn noTrace(e: Exception) {}
+/// The call stack of an exception that was thrown. An empty one, not null: Dafny puts it into a message.
+/// .NET: System.Exception.GetStackTrace()
+pub fn emptyTrace(e: Exception, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { newText8("", vm, mut th)? }
 
 // ---------------------------------------------------------------- settings in XML files
 

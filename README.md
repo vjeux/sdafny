@@ -4,7 +4,7 @@ The [Dafny](https://dafny.org) verifier as one native program, without .NET. Eve
 
 **Where it stands:** `verify` and `resolve` work, on Linux with an x86-64 processor. There is no release yet, because the step of [the plan](PLAN.md#steps) that tries to break it comes first.
 
-- **The same as Dafny:** of [3,294 runs](tests/reference/README.md), 3,292 have the same exit code, the same text, and the same questions to the solver Z3, letter for letter. In the other two, Dafny itself crashes, and sDafny prints the message without .NET's call stack. Of 30,846 command lines with [programs from the internet](tests/corpus/README.md), 30,824 are the same. In the other 22 Dafny crashes, too: sDafny prints what Dafny says then in another order or leaves a line out, and it verifies one program for which Dafny runs out of stack.
+- **The same as Dafny:** of [3,294 runs](tests/reference/README.md), 3,292 have the same exit code, the same text, and the same questions to the solver Z3, letter for letter. In the other two, Dafny itself crashes, and sDafny prints the message without .NET's call stack. Of 30,846 command lines with [programs from the internet](tests/corpus/README.md), 30,845 are the same, but for the call stacks of 79 crashes. In the other one, Dafny runs out of stack, and sDafny verifies it. All of 19,991 [programs with small mistakes](tests/mutants/README.md) are the same, too.
 - **Faster, without Z3's own time:** over these runs it takes a third of Dafny's processor time. The run in the middle of DafnyBench takes 0.15 seconds instead of 1.3, and Dafny's standard library 113 instead of 262. All of these were measured with a stand-in for Z3 that answers at once. Z3 itself is the same program and takes as long as before, so the harder the proofs are, the less a whole run gains.
 - **More memory:** about five times as much on large programs.
 
@@ -21,7 +21,7 @@ ln -s $DAFNY/z3 $DAFNY/DafnyPrelude.bpl $DAFNY/*.doo .
 ./sdafny verify FILE.dfy
 ```
 
-The options are those of Dafny. What is missing ends with a message that says so: compiling (`build`, `run`, `translate`, `test`), the language server, the other commands, and the command line of Dafny 3 (`dafny /compile:0 FILE.dfy`).
+The options are those of Dafny. What is missing ends with a message that says so: compiling (`build`, `run`, `translate`, `test`), the language server, and the other commands. The command line of Dafny 3 works as well if it doesn't compile (`sdafny /compile:0 FILE.dfy`).
 
 ## What is where
 
@@ -30,7 +30,7 @@ The options are those of Dafny. What is missing ends with a message that says so
 - **[runtime](runtime/README.md)** is what such a program needs besides: memory with a garbage collector, threads, and what .NET's library leaves to its runtime.
 - **[boogie](boogie/axioms.blood)** and **[dafny](dafny/types.blood)** have the parts that are written by hand, and name what Dafny and Boogie load by a name in a text, which no translator can see.
 - **[tests/reference](tests/reference/README.md)** has the programs on which sDafny has to do the same as Dafny 4.11.0, and what Dafny does with them.
-- **[tests/corpus](tests/corpus/README.md)** has the same for 30,846 command lines with programs from 2,390 places on the internet, **[tests/own-run](tests/own-run/README.md)** for Dafny's own tests with the options that each of them asks for, and **[tests/prints](tests/prints/README.md)** for what Dafny prints of a program.
+- **[tests/corpus](tests/corpus/README.md)** has the same for 30,846 command lines with programs from 2,390 places on the internet, **[tests/own-run](tests/own-run/README.md)** for Dafny's own tests with the options that each of them asks for, **[tests/prints](tests/prints/README.md)** for what Dafny prints of a program, and **[tests/mutants](tests/mutants/README.md)** for 19,991 programs with small mistakes.
 - **[tests/dotnet](tests/dotnet/README.md)** runs .NET's own tests with both and compares.
 - **[tools](tools/README.md)** has the programs that measure and compare.
 - **[levers](levers/README.md)** has the change to Z3 that was tried for the plan.

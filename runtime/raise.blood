@@ -14,10 +14,14 @@ namespace sdafny
 // uses: System.TypeInitializationException..ctor(System.String,System.Exception)
 // uses virtual: System.Object.ToString()
 
+// place: EXCEPTION_TRACE System.Exception._stackTrace
+
 /// The object of an exception that arrived in a handler. It stays alive at the place `at` of the frame.
+/// From then on it says that somebody has thrown it. .NET puts the call stack into that field; here it only must not be null, so the object itself is there.
 pub fn VM.hold(vm: VM, e: Ex, at: u32, mut th: Th) -> Ex needs { Os } {
     let r = if (e.v >> 63) == 0 { e.ref() } else { raised(e, vm, mut th) }
     vm.st(at, r)
+    vm.putL(r, EXCEPTION_TRACE, r)
     Ex { v: r.to_u64() }
 }
 /// Makes the object. If that fails too, it is the exception which said so.

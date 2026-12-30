@@ -178,6 +178,11 @@ static OWN: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn own() -> Vec<String> {
     OWN.lock().unwrap().clone()
 }
+/// References that all threads share, for functions that were written by hand: the names of the constants for their places.
+static SHARED: Mutex<Vec<String>> = Mutex::new(vec![]);
+pub fn shared() -> Vec<String> {
+    SHARED.lock().unwrap().clone()
+}
 /// Fields of which each thread has its own, for functions that were written by hand: the name of the constant for the place, the assembly, the class, and the field.
 static OWN_FIELDS: Mutex<Vec<(String, String, String, String)>> = Mutex::new(vec![]);
 pub fn own_fields() -> Vec<(String, Ty, String)> {
@@ -305,6 +310,8 @@ pub fn read(dirs: &str) {
                 OWN_FIELDS.lock().unwrap().push((n.into(), a.into(), c.into(), f.into()));
             } else if let Some(n) = l.trim().strip_prefix("// own: ") {
                 OWN.lock().unwrap().push(n.trim().into());
+            } else if let Some(n) = l.trim().strip_prefix("// shared: ") {
+                SHARED.lock().unwrap().push(n.trim().into());
             } else if let Some(n) = l.trim().strip_prefix("// fields: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
                 FIELDS.lock().unwrap().push((a.into(), c.into()));

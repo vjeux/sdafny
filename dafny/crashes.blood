@@ -1,0 +1,32 @@
+namespace sdafny
+
+// What Dafny prints when it crashes. Two threads do it at the same time: one says `Encountered internal compilation exception`, the other one ends the command with `Unhandled exception`. .NET needs so long for an exception that the first one always comes first. Here the second one waits for it.
+
+// shared: COMPILATION
+// adds: COMPILATION_LOG DafnyCore Microsoft.Dafny.Compilation
+// fields: DafnyCore Microsoft.Dafny.Compilation
+// uses: DafnyCore Microsoft.Dafny.Compilation.LogExceptions()
+// uses: System.Threading.Tasks.Task.get_IsFaulted()
+// uses: System.Threading.Tasks.Task.Wait()
+// uses: System.CommandLine System.CommandLine.IO.ConsoleExtensions.SetTerminalForegroundRed(System.CommandLine.IConsole)
+
+/// Starts the task that prints the first message, and remembers it.
+/// .NET in Microsoft.Dafny.Compilation..ctor: Microsoft.Dafny.Compilation.LogExceptions()
+@overflow(wrap) pub fn logExceptions(this: Compilation, vm: VM, mut th: Th) -> Task needs { Os } fails { Ex } {
+    let sf = th.enter(1, vm)
+    vm.root(sf, this.r)
+    let t = Compilation.LogExceptions(this, vm, mut th)?
+    vm.putLv(this.r, COMPILATION_LOG, t.r)
+    vm.stv(COMPILATION, this.r)
+    leave(t, sf, mut th)
+}
+/// Stands before the second message. The task that prints the first one ends in any case once the program could not be parsed or resolved.
+/// .NET in System.CommandLine.Builder.CommandLineBuilderExtensions+<>c__DisplayClass8_0.<UseExceptionHandler>g__Default|1: System.CommandLine.IO.ConsoleExtensions.SetTerminalForegroundRed(System.CommandLine.IConsole)
+@overflow(wrap) pub fn unhandled(console: IConsole, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let c = Compilation { r: vm.ldv(COMPILATION) }
+    if c.r != 0 {
+        let t = Task { r: c.Resolution_(vm).r }
+        if t.r != 0 && Task.get_IsFaulted(t, vm) { Task.Wait(Task { r: vm.getLv(c.r, COMPILATION_LOG) }, vm, mut th)? }
+    }
+    ConsoleExtensions.SetTerminalForegroundRed(console, vm, mut th)?
+}

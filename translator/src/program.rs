@@ -694,6 +694,11 @@ impl Program {
             self.own_places.push((n, self.local_bytes / 4));
             self.local_bytes += 4;
         }
+        for n in crate::natives::shared() {
+            self.static_refs.push(at);
+            self.own_places.push((n, at));
+            at += 2;
+        }
         self.assemblies_at = at;
         let n = self.modules.len() as u32;
         self.static_refs.extend(at..at + n);
