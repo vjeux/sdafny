@@ -10,7 +10,7 @@ It is written in Rust and uses no other library.
 
 ```
 cd translator && cargo build --release
-target/release/translator write ../runtime OUT PROGRAM.dll DIRECTORY-WITH-ITS-LIBRARIES...
+target/release/translator write ../runtime,MORE-DIRECTORIES OUT PROGRAM.dll DIRECTORY-WITH-ITS-LIBRARIES...
 cd OUT && blood build -o prog
 ```
 
@@ -27,7 +27,7 @@ In the order in which a program goes through:
 | `layout.rs` | where fields lie. A struct without references looks exactly as in .NET, because some code there reads it through addresses |
 | `reach.rs` | what the program can get to from `Main`. Only that is translated |
 | `build.rs`, `ir.rs` | a method as blocks of simple statements, with variables in the place of .NET's stack |
-| `natives.rs` | what the runtime does itself. The functions in `runtime/` name the methods of .NET that they stand for |
+| `natives.rs` | what is written by hand. The functions in `runtime/`, `boogie/` and `dafny/` name the methods that they stand for. Comments beside them say what else they need: fields and classes that they name, methods that they call, and places for data of their own |
 | `program.rs` | what methods have to know of each other: numbers of classes, static fields, what a method needs and whether it can fail |
 | `live.rs`, `polls.rs` | which references the garbage collector has to be told of, and which loops have to look whether it waits |
 | `flow.rs` | blocks as loops, conditions and `match`, because Blood has no `goto` |

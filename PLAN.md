@@ -1,13 +1,13 @@
 # Plan
 
-sDafny will be the [Dafny](https://dafny.org) verifier as one native program, without .NET. First, everything of Dafny and Boogie that `dafny verify` needs is ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
+sDafny is the [Dafny](https://dafny.org) verifier as one native program, without .NET. First, everything of Dafny and Boogie that `dafny verify` needs was ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
 
 Two goals, in this order:
 
 1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
 2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
 
-**Where it stands:** step 2 of [the steps](#steps) is under way. C# programs run as Blood programs: 6,419 of 7,920 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. Boogie runs as one, too: its own 688 tests print the same, and all 6,596 questions to Z3 are the same. (In nine of the tests, threads of Boogie race. There the result is one that Boogie with .NET has in some runs, too.) Dafny's own part does not run yet. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+**Where it stands:** `verify` and `resolve` run without .NET. Steps 1 and 3 to 5 of [the steps](#steps) are done up to what each of them names, and the first parts of lever 1 are in. Step 6, trying to break it, is next and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
 
 ## What is in the first version
 
@@ -62,10 +62,10 @@ What C# has and Java doesn't, and how it is done:
 Each step has a test that says when it is done. The third and the fourth can be worked on side by side, because Dafny can print the Boogie program that lies between them.
 
 1. **The reference: done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Each ran twice, once with eight solvers and once with one, and everything was the same.
-2. **C# programs run: under way.** The translator, the runtime, and the first part of the library. *Done when* [.NET's own tests](tests/dotnet/README.md) do the same as with .NET or are listed with the reason why Dafny doesn't need them, random C# programs do the same, too, and the garbage collector passes with a collection at every few allocations.
-3. **Boogie** (88,000 lines). *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
-4. **Dafny's own part** (134,000 lines): parser, resolver, translation to Boogie. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
-5. **`sdafny verify`** as a whole. *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.
+2. **C# programs run: mostly done.** The translator, the runtime, and the library. 6,578 of 7,920 of .NET's own tests do the same as with .NET, and what is missing is [listed](tests/dotnet/README.md). Random C# programs are still to come. *Done when* [.NET's own tests](tests/dotnet/README.md) do the same as with .NET or are listed with the reason why Dafny doesn't need them, random C# programs do the same, too, and the garbage collector passes with a collection at every few allocations.
+3. **Boogie: done** (88,000 lines). Its own 688 tests print the same, and all of their 6,596 questions are the same. In nine of the tests, threads of Boogie race; there the result is one that Boogie with .NET has in some runs, too. *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
+4. **Dafny's own part: runs** (134,000 lines): parser, resolver, translation to Boogie. It was checked through step 5; what the three options print has not been compared yet. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
+5. **`sdafny verify` as a whole: nearly done.** 3,292 of the 3,294 runs are the same. In the other two, Dafny itself crashes, and .NET's call stack is missing in what sDafny prints. *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.
 6. **Try to break it.** DafnyBench and Dafny's own tests only reach 69% of the code in Dafny's core, so this step is as large as the others. *Done when*:
    - every call, name and exception in the C# compiler's trees is counted and found in the Blood code, and losses that are put in on purpose are found;
    - each of the 1,164 places that report an error has a test that reaches it on both sides, or is listed as not reached;
@@ -100,7 +100,7 @@ Over eight public projects, Dafny and Boogie take 6,615 seconds of processor tim
 
 The new part does it like this:
 
-- **Each axiom is made once.** From question to question only the numbers in made-up names differ. Without those there is 32 to 229 times less text. So an axiom is kept with gaps for the numbers.
+- **Each axiom is made once: done.** From question to question only the numbers in made-up names differ. Without those there is 32 to 229 times less text. So an axiom is kept with gaps for the numbers. The types in the program are listed once, too. Together this took more than half of Dafny's own time away for the standard library, and 40% for AWS.
 - **Formulas are rows of numbers in arrays,** not objects with lists, arrays and iterators around them. Equal formulas are there once.
 - **The memory of a proof goes away at once** when the proof is done. For one large AWS file, Dafny allocates 25 GB, for its standard library 160 GB; collecting that is a third of its processor time there. 17 to 20% of it is text, and 6 to 8% are small functions that are made to look for one attribute.
 

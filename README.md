@@ -1,16 +1,37 @@
 # sDafny
 
-The [Dafny](https://dafny.org) verifier as one native program, without .NET. Everything of Dafny and Boogie that `dafny verify` needs is being ported to [Blood](https://blood-lang.org/) line by line, in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus). Then the parts where the time goes are written anew.
+The [Dafny](https://dafny.org) verifier as one native program, without .NET. Everything of Dafny 4.11.0 and Boogie that `dafny verify` needs is translated to [Blood](https://blood-lang.org/) line by line, in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus). The parts where the time goes are being written anew.
 
-**There is nothing to use yet.** C# programs run as Blood programs now, and so does Boogie, the layer between Dafny and Z3: Boogie's own 688 tests print the same as with .NET, and all of their 6,596 questions to Z3 are the same, letter for letter. Dafny's own part does not run yet.
+**Where it stands:** `verify` and `resolve` work, on Linux with an x86-64 processor. There is no release yet, because the step of [the plan](PLAN.md#steps) that tries to break it comes first.
 
-- **[PLAN.md](PLAN.md)** says what will be ported and what not, how we make sure that it is correct, in which steps it goes, and what will make it fast.
-- **[tests/reference](tests/reference/README.md)** has the programs on which sDafny has to do the same as Dafny 4.11.0, and what Dafny does with them.
-- **[tools](tools/README.md)** has the programs that measure and compare.
+- **The same as Dafny:** of [3,294 runs](tests/reference/README.md), 3,292 have the same exit code, the same text, and the same questions to the solver Z3, letter for letter. In the other two, Dafny itself crashes, and sDafny prints the message without .NET's call stack.
+- **Faster, without Z3's own time:** over these runs it takes a third of Dafny's processor time. The run in the middle of DafnyBench takes 0.15 seconds instead of 1.3, and Dafny's standard library 113 instead of 262. All of these were measured with a stand-in for Z3 that answers at once. Z3 itself is the same program and takes as long as before, so the harder the proofs are, the less a whole run gains.
+- **More memory:** about five times as much on large programs.
+
+## Build
+
+You need Rust, Blood 0.0.26, Clang 23.1.8 or newer (`BLOOD_CC` says where it is), and the release of Dafny 4.11.0. sDafny is made from the files of that release, and uses its Z3, its prelude and its standard libraries.
+
+```
+DAFNY=/path/to/dafny
+cargo build --release --manifest-path translator/Cargo.toml
+translator/target/release/translator write runtime,boogie,dafny out $DAFNY/Dafny.dll $DAFNY
+(cd out && blood build -o ../sdafny)
+ln -s $DAFNY/z3 $DAFNY/DafnyPrelude.bpl $DAFNY/*.doo .
+./sdafny verify FILE.dfy
+```
+
+The options are those of Dafny. What is missing ends with a message that says so: compiling (`build`, `run`, `translate`, `test`), the language server, and the other commands.
+
+## What is where
+
+- **[PLAN.md](PLAN.md)** says what is ported and what not, how we make sure that it is correct, in which steps it goes, and what makes it fast.
 - **[translator](translator/README.md)** turns a .NET program into a Blood program.
-- **[dafny](dafny/names.blood)** names what Dafny and Boogie load by a name in a text, which no translator can see.
 - **[runtime](runtime/README.md)** is what such a program needs besides: memory with a garbage collector, threads, and what .NET's library leaves to its runtime.
+- **[boogie](boogie/axioms.blood)** and **[dafny](dafny/types.blood)** have the parts that are written by hand, and name what Dafny and Boogie load by a name in a text, which no translator can see.
+- **[tests/reference](tests/reference/README.md)** has the programs on which sDafny has to do the same as Dafny 4.11.0, and what Dafny does with them.
 - **[tests/dotnet](tests/dotnet/README.md)** runs .NET's own tests with both and compares.
+- **[tools](tools/README.md)** has the programs that measure and compare.
 - **[levers](levers/README.md)** has the change to Z3 that was tried for the plan.
 
 ## License
