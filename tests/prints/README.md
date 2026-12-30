@@ -1,6 +1,6 @@
 # What Dafny prints of a program
 
-Dafny can print a program after it has read it (`--print`), after it has resolved it (`--rprint`), and as the Boogie program that comes out (`--bprint`). Here is what Dafny 4.11.0 prints for the 3,294 runs of [the reference](../reference/README.md) and for 3,016 command lines of the list `first` of [the corpus](../corpus/README.md): 1 GB of Dafny programs and 5 GB of Boogie programs, kept as hashes. They show where a difference begins, and they also compare what Z3 is never asked about.
+Dafny can print a program after it has read it (`--print`), after it has resolved it (`--rprint`), and as the Boogie program that comes out (`--bprint`). Here is what Dafny 4.11.0 prints for the 3,294 runs of [the reference](../reference/README.md) and for the 3,015 command lines of the list `first` of [the corpus](../corpus/README.md): 1 GB of Dafny programs and 5 GB of Boogie programs, kept as hashes. They show where a difference begins, and they also compare what Z3 is never asked about.
 
 All of it ran twice, and everything was the same: the parsed and the resolved programs in both runs, and the Boogie programs with one solver and with eight. The only exceptions are the programs for which Dafny crashes; see below.
 
