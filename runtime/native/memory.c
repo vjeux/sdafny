@@ -315,7 +315,8 @@ int64_t sd_clock(int id) {
 /// Bytes of the machine's memory.
 uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
 void sd_exit(int code) { _exit(code); }
-void sd_abort(void) { abort(); }
+// Blood would print lines of its own about the signal.
+void sd_abort(void) { signal(SIGABRT, SIG_DFL); abort(); }
 
 // ---------------------------------------------------------------- the processor
 

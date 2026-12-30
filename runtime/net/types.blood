@@ -195,6 +195,7 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
 // makes: System.Reflection.RuntimePropertyInfo
 // makes: System.Reflection.PropertyInfo[]
 // makes: System.Reflection.ParameterInfo[]
+// makes: System.Reflection.RuntimeMethodInfo
 // place: PROPERTY_AT System.Reflection.RuntimePropertyInfo.m_token
 // names: System.Reflection.PropertyInfo
 // names: System.Reflection.MethodInfo
@@ -229,6 +230,9 @@ pub fn propertyType(p: RuntimePropertyInfo, vm: VM) -> Type { Type { r: typeOf(p
 pub fn propertyReads(p: RuntimePropertyInfo) -> bool { true }
 /// .NET: System.Reflection.RuntimePropertyInfo.get_CanWrite()
 pub fn propertyWrites(p: RuntimePropertyInfo, vm: VM) -> bool { propertyFact(p, 4, vm) != 0 }
+/// The method that sets it. Tomlyn asks whether there is one, and nobody calls it. Nobody else can: it knows nothing.
+/// .NET: System.Reflection.RuntimePropertyInfo.GetSetMethod(System.Boolean)
+pub fn propertySetter(p: RuntimePropertyInfo, all: bool, vm: VM, mut th: Th) -> MethodInfo needs { Os } fails { Ex } { if propertyFact(p, 4, vm) == 0 { return MethodInfo.null }; MethodInfo { r: alloc(C_RuntimeMethodInfo, fact(C_RuntimeMethodInfo, F_SIZE), vm, mut th)? } }
 /// .NET: System.Reflection.RuntimePropertyInfo.GetIndexParameters()
 pub fn propertyArguments(p: RuntimePropertyInfo, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { Arr { r: newArr(C_ParameterInfo_s, 0, 4, vm, mut th)? } }
 /// .NET: System.Reflection.RuntimePropertyInfo.GetValue(System.Object,System.Object[])
