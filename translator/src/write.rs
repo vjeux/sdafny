@@ -917,7 +917,13 @@ fn calls(p: &Program) -> String {
 pub fn package(dirs: &str, out: &Path) {
     let mut symbols: Vec<String> = vec![];
     let mut sources = vec![];
+    let first = Path::new(dirs.split(',').next().unwrap());
+    std::fs::write(out.join("gen/icu.blood"), crate::icu::tables(first, |n, t, v| table(n, t, v))).unwrap();
     for (i, f) in dirs.split(',').enumerate().flat_map(|(i, d)| natives::files(Path::new(d)).into_iter().map(move |f| ((i, d), f))) {
+        // Data that only the translator reads.
+        if f.extension().is_some_and(|e| ["icu", "txt"].iter().any(|x| e == *x)) && f.file_name().unwrap() != "LICENSE.TXT" {
+            continue;
+        }
         let dir = if i.0 == 0 { "runtime" } else { Path::new(i.1).file_name().unwrap().to_str().unwrap() };
         let to = Path::new(dir).join(f.strip_prefix(i.1).unwrap());
         std::fs::create_dir_all(out.join(&to).parent().unwrap()).unwrap();

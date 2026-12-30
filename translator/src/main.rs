@@ -5,6 +5,7 @@
 mod build;
 mod emit;
 mod flow;
+mod icu;
 mod il;
 mod ir;
 mod layout;

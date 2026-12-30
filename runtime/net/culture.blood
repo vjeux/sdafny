@@ -170,48 +170,33 @@ pub fn icuEra() -> i32 { 0 }
 
 // ---------------------------------------------------------------- order
 
-/// ICU's order of ASCII letters, but for case. 0 is for those that do not count at all.
-const ORDER: [u8; 128] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    6, 12, 16, 28, 38, 29, 27, 15, 17, 18, 24, 32, 9, 8, 14, 25, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 11, 10, 33, 34, 35, 13,
-    23, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 19, 26, 20, 31, 7,
-    30, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 21, 36, 22, 37, 0,
-]
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_GetSortHandle
 pub fn icuSort(name: u64, out: u64, vm: VM) -> i32 fails { Ex } { vm.putJodd(out, 1)?; 0 }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_CloseSortHandle
 pub fn icuSortEnd(h: i64) {}
-/// Compares two texts: their letters without case count first, all of them, and then the first difference in case, where small letters come first.
-/// .NET: libSystem.Globalization.Native!GlobalizationNative_CompareString
-@overflow(wrap) pub fn icuCompare(h: i64, a: u64, n: i32, b: u64, k: i32, options: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
-    let w: [u8] = ORDER
+/// The letters at an address. `options`: 1 is "ignore case", and only that is here. For that, .NET changes ICU's order of the wide letters of East Asia, which would need all of ICU's rules.
+fn VM.letters(vm: VM, p: u64, n: i32, options: i32) -> Vec<u16> needs { Os } fails { Ex } {
+    if (options & 0x0fffffff & ~1) != 0 { missing("an order of texts that ignores something else than case") }
+    let r: Vec<u16> = Vec.with_capacity(n.to_u64())
     let i: u64 = 0
-    let j: u64 = 0
-    let case: i32 = 0
-    // The same letters are the same, whatever they are.
-    while i < n.to_u64() && i < k.to_u64() && vm.getCodd(a + i * 2)? == vm.getCodd(b + i * 2)? { i += 1 }
-    if i == n.to_u64() && n == k { return 0 }
-    i = 0
-    loop {
-        let x: u16 = 0
-        let y: u16 = 0
-        let p: u8 = 0
-        let q: u8 = 0
-        while i < n.to_u64() && p == 0 { x = vm.getCodd(a + i * 2)?; i += 1; if x > 127 { missing("the order of texts with letters that are not ASCII") }; p = w[x.to_u64() & 127] }
-        while j < k.to_u64() && q == 0 { y = vm.getCodd(b + j * 2)?; j += 1; if y > 127 { missing("the order of texts with letters that are not ASCII") }; q = w[y.to_u64() & 127] }
-        if p != q { return if p < q { -1 } else { 1 } }
-        if p == 0 { return if (options & 1) != 0 { 0 } else { case } }
-        if case == 0 && x != y { case = if x > y { -1 } else { 1 } }
+    while i < n.to_u64() {
+        let c = vm.getCodd(p + i * 2)?
+        if (options & 1) != 0 && (c >= 0x3041 && c <= 0x30ff || c >= 0xff00) && c != 0xfffd { missing("an order of texts with letters of East Asia that ignores case") }
+        r.push(c)
+        i += 1
     }
+    r
 }
+/// .NET: libSystem.Globalization.Native!GlobalizationNative_CompareString
+pub fn icuCompare(h: i64, a: u64, n: i32, b: u64, k: i32, options: i32, vm: VM) -> i32 needs { Os } fails { Ex } { compareTexts(vm.letters(a, n, options)?, vm.letters(b, k, options)?, (options & 1) == 0) }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_IndexOf
 pub fn icuIndex(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a search in texts with letters that are not ASCII"); -1 }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_LastIndexOf
 pub fn icuLastIndex(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a search in texts with letters that are not ASCII"); -1 }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_StartsWith
-pub fn icuStarts(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a comparison of the beginning of texts with letters that are not ASCII"); 0 }
+pub fn icuStarts(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } fails { Ex } { let r = affix(vm.letters(text, k, options)?, vm.letters(what, n, options)?, (options & 1) == 0, true); if r == NOTHING { return 0 }; if matched != 0 { vm.putUodd(matched, r)? }; 1 }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_EndsWith
-pub fn icuEnds(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } { missing("a comparison of the end of texts with letters that are not ASCII"); 0 }
+pub fn icuEnds(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, matched: u64, vm: VM) -> i32 needs { Os } fails { Ex } { let r = affix(vm.letters(text, k, options)?, vm.letters(what, n, options)?, (options & 1) == 0, false); if r == NOTHING { return 0 }; if matched != 0 { vm.putUodd(matched, r)? }; 1 }
 
 // ---------------------------------------------------------------- upper and lower case
 
