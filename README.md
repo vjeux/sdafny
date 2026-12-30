@@ -4,6 +4,8 @@ The [Dafny](https://dafny.org) verifier as one native program, without .NET. Eve
 
 **Where it stands:** `verify` and `resolve` work, on Linux with an x86-64 processor. There is no release yet, because the step of [the plan](PLAN.md#steps) that tries to break it comes first.
 
+**Don't rely on its answers yet.** sDafny can use memory that its garbage collector has already freed. A test that collects much more often than usual found this on December 30, 2026. In normal runs it has shown up once, as a stop with exit code 70, and a wrong answer can't be ruled out. This is fixed before anything else.
+
 - **The same as Dafny:** of [3,294 runs](tests/reference/README.md), 3,292 have the same exit code, the same text, and the same questions to the solver Z3, letter for letter. In the other two, Dafny itself crashes, and sDafny prints the message without .NET's call stack.
 - **Faster, without Z3's own time:** over these runs it takes a third of Dafny's processor time. The run in the middle of DafnyBench takes 0.15 seconds instead of 1.3, and Dafny's standard library 113 instead of 262. All of these were measured with a stand-in for Z3 that answers at once. Z3 itself is the same program and takes as long as before, so the harder the proofs are, the less a whole run gains.
 - **More memory:** about five times as much on large programs.
