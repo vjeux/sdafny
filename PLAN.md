@@ -7,7 +7,7 @@ Two goals, in this order:
 1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
 2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
 
-**Where it stands:** step 2 of [the steps](#steps) is under way. C# programs run as Blood programs: 6,419 of 7,920 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. Boogie builds as a Blood program and starts, but doesn't check a proof yet. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+**Where it stands:** step 2 of [the steps](#steps) is under way. C# programs run as Blood programs: 6,419 of 7,920 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. Boogie runs as one, too, and asks the same questions on a first program that Dafny wrote; more programs are next. Dafny's own part does not run yet. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
 
 ## What is in the first version
 
