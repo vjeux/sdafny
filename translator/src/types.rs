@@ -1289,24 +1289,26 @@ impl Ty {
                 return h.methods.iter().find(|x| x.name == m.0.def.name).map(|x| Meth::new(x, Ty::def(h, &[]), &[e]));
             }
         }
-        let has = self.interfaces();
-        // The very interface counts first, then the first one that fits.
-        let i = if has.contains(&m.0.owner) { m.0.owner } else { *has.iter().find(|i| i.varies(m.0.owner))? };
-        let want = Meth::open(m.0.def, i);
+        // As in .NET: from the class up, and for each one first what it has for the very interface, then what it has for another one that fits.
         for k in self.chain() {
             let Kind::Def(d, args) = k.0.k else { continue };
-            let found = d
-                .impls()
-                .iter()
-                .find(|(_, decl)| decl.0.def == m.0.def && decl.0.owner.with(args, &[]) == i)
-                .map(|(b, _)| Meth::open(b.0.def, b.0.owner.with(args, &[])))
-                .or_else(|| if k.declared().contains(&i) { k.public_virtual(want) } else { None });
+            let what = |i: Ty| {
+                d.impls()
+                    .iter()
+                    .find(|(_, decl)| decl.0.def == m.0.def && decl.0.owner.with(args, &[]) == i)
+                    .map(|(b, _)| Meth::open(b.0.def, b.0.owner.with(args, &[])))
+                    .or_else(|| if k.declared().contains(&i) { k.public_virtual(Meth::open(m.0.def, i)) } else { None })
+            };
+            // What a class names itself comes in the order of its declaration, those of its interfaces included.
+            let found = what(m.0.owner).or_else(|| k.interfaces().iter().filter(|i| **i != m.0.owner && i.varies(m.0.owner)).find_map(|i| what(*i)));
             if let Some(f) = found {
                 let f = if f.0.def.is_virtual() { self.slots()[f.slot()].runs } else { f };
                 return (!f.0.def.is_abstract()).then(|| Meth::new(f.0.def, f.0.owner, m.0.args));
             }
         }
-        self.runs_default(want, m.0.args)
+        let has = self.interfaces();
+        let i = if has.contains(&m.0.owner) { m.0.owner } else { *has.iter().find(|i| i.varies(m.0.owner))? };
+        self.runs_default(Meth::open(m.0.def, i), m.0.args)
     }
     /// A public virtual method of a class, or of those that it extends, with the name and signature of another.
     fn public_virtual(self, want: Meth) -> Option<Meth> {

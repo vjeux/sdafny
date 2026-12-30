@@ -219,6 +219,11 @@ pub fn needs() -> Vec<(&'static MDef, bool)> {
         .collect()
 }
 
+/// Names of types, constants and functions that the runtime itself has: no class of the program can have one of them.
+static TAKEN: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+pub fn taken() -> Vec<String> {
+    TAKEN.lock().unwrap().iter().cloned().collect()
+}
 /// Reads the functions of the runtime. More directories can stand behind it, with commas between them, for one program alone.
 pub fn read(dirs: &str) {
     let mut all = HashMap::new();
@@ -229,6 +234,13 @@ pub fn read(dirs: &str) {
         let mut names: Vec<String> = vec![];
         let mut boxes = false;
         for l in text.lines() {
+            // At the beginning of a line: something for the whole program. A method of a type has a dot in its name.
+            let word = ["struct ", "enum ", "const ", "service ", "trait ", "type "].iter().find_map(|w| {
+                let at = if l.starts_with(w) { 0 } else { l.find(&format!(" {w}"))? + 1 };
+                let first = l.starts_with("pub ") || l.starts_with('@') || at == 0;
+                first.then(|| l[at + w.len()..].split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap().to_string())
+            });
+            TAKEN.lock().unwrap().extend(word.filter(|w| w.starts_with(|c: char| c.is_ascii_uppercase())));
             if l.trim() == "// makes boxes for elements" {
                 boxes = true;
             } else if let Some(n) = l.trim().strip_prefix("// makes: ") {

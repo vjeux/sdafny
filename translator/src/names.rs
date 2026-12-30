@@ -85,7 +85,7 @@ impl Names {
     pub fn new(mut all: Vec<&'static TDef>) -> Names {
         all.sort_by_key(|d| (d.module.m.name != "System.Private.CoreLib", d.ns.to_string(), d.full(), d.params, d.module.m.name.clone(), d.row));
         all.dedup();
-        let mut taken: HashSet<String> = TAKEN.iter().map(|s| s.to_string()).collect();
+        let mut taken: HashSet<String> = TAKEN.iter().map(|s| s.to_string()).chain(crate::natives::taken()).collect();
         let mut n = Names::default();
         for d in all {
             let s = match (d.is("System", "Object"), d.is("System", "String")) {

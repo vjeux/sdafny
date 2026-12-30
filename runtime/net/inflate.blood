@@ -1,0 +1,347 @@
+namespace sdafny
+
+// Unpacking zip files: `inflate` after zlib's inflate.c and inftrees.c, which .NET calls for that. Only for data without a head, as they are in zip files.
+
+// What has to be there from one call to the next lies outside of the heap. These are words of it.
+const Z_MODE: u32 = 0
+const Z_LAST: u32 = 1
+const Z_HOLD: u32 = 2
+const Z_BITS: u32 = 3
+const Z_LENGTH: u32 = 4
+const Z_OFFSET: u32 = 5
+const Z_EXTRA: u32 = 6
+const Z_LENBITS: u32 = 7
+const Z_DISTCODE: u32 = 8
+const Z_DISTBITS: u32 = 9
+const Z_NCODE: u32 = 10
+const Z_NLEN: u32 = 11
+const Z_NDIST: u32 = 12
+const Z_HAVE: u32 = 13
+/// The last 32 KiB of the output: how many there are, and where the next byte goes.
+const Z_WHAVE: u32 = 14
+const Z_WNEXT: u32 = 15
+const Z_LENS: u32 = 16
+const Z_WORK: u32 = Z_LENS + 320
+/// Entries of the tables: what to do, how many bits, and a value from bit 16 on.
+const Z_CODES: u32 = Z_WORK + 288
+const Z_WINDOW: u32 = Z_CODES + 1444
+const Z_WORDS: u32 = Z_WINDOW + 8192
+
+// What comes next in the data.
+const Z_TYPE: u32 = 0
+const Z_STORED: u32 = 1
+const Z_COPY: u32 = 2
+const Z_TABLE: u32 = 3
+const Z_LENLENS: u32 = 4
+const Z_CODELENS: u32 = 5
+const Z_LEN: u32 = 6
+const Z_LENEXT: u32 = 7
+const Z_DIST: u32 = 8
+const Z_DISTEXT: u32 = 9
+const Z_MATCH: u32 = 10
+const Z_LIT: u32 = 11
+const Z_DONE: u32 = 12
+const Z_BAD: u32 = 13
+
+// Answers of zlib.
+const Z_OK: i32 = 0
+const Z_END: i32 = 1
+const Z_DATA_ERROR: i32 = -3
+const Z_BUF_ERROR: i32 = -5
+
+/// The input and output of one call, and the bits that are on their way.
+struct Flow { next: u64, have: u32, put: u64, left: u32, hold: u32, bits: u32 }
+@inline(always) @overflow(wrap) fn VM.byteAt(vm: VM, a: u64) -> u32 { let m: [std.sync.Atomic<u8>] = vm.byte.view_of(); m[a - BASE].load(std.sync.Ordering.Relaxed).to_u32() }
+@inline(always) @overflow(wrap) fn VM.byteSet(vm: VM, a: u64, v: u32) { let m: [std.sync.Atomic<u8>] = vm.byte.view_of(); m[a - BASE].store(v.to_u8(), std.sync.Ordering.Relaxed) }
+/// Whether there are so many bits.
+@inline(always) @overflow(wrap) fn Flow.need(mut f: Flow, n: u32, vm: VM) -> bool { while f.bits < n { if f.have == 0 { return false }; f.hold |= vm.byteAt(f.next) << f.bits; f.next += 1; f.have -= 1; f.bits += 8 }; true }
+@inline(always) @overflow(wrap) fn Flow.drop(mut f: Flow, n: u32) { f.hold >>= n; f.bits -= n }
+@inline(always) @overflow(wrap) fn Flow.low(f: Flow, n: u32) -> u32 { f.hold & ((1u32 << n) - 1) }
+/// The entry of a table that the next bits lead to, and 0xffffffff if there are not enough of them.
+@inline(always) @overflow(wrap) fn Flow.code(mut f: Flow, table: u32, bits: u32, vm: VM) -> u32 {
+    loop {
+        let h = vm.ld(table + f.low(bits))
+        if ((h >> 8) & 0xff) <= f.bits { return h }
+        if !f.need(f.bits + 8, vm) { return 0xffffffff }
+    }
+}
+/// Puts a byte into the output, and remembers it.
+@inline(always) @overflow(wrap) fn Flow.out(mut f: Flow, s: u32, b: u32, vm: VM) {
+    vm.byteSet(f.put, b)
+    f.put += 1
+    f.left -= 1
+    let w = vm.ld(s + Z_WNEXT)
+    vm.byteSet(BASE + ((s + Z_WINDOW).to_u64() << 2) + w.to_u64(), b)
+    vm.st(s + Z_WNEXT, (w + 1) & 32767)
+    if vm.ld(s + Z_WHAVE) < 32768 { vm.st(s + Z_WHAVE, vm.ld(s + Z_WHAVE) + 1) }
+}
+
+const LBASE: [u32; 31] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 0, 0]
+const LEXT: [u32; 31] = [16, 16, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18, 19, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 16, 203, 77]
+const DBASE: [u32; 32] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 0, 0]
+const DEXT: [u32; 32] = [16, 16, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, 64, 64]
+const ZORDER: [u32; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+/// Makes the table for a code from the lengths of its symbols, as `inflate_table` does. `kind`: 0 for lengths of codes, 1 for letters and lengths, 2 for distances. `lens`, `table`: words. Answers how many entries it has, and how many bits lead into it; 0 entries if the code is wrong.
+@overflow(wrap) fn codeTable(kind: u32, lens: u32, codes: u32, table: u32, bits: u32, work: u32, vm: VM) -> (u32, u32) {
+    let count: [u32; 16] = [0; 16]
+    let sym: u32 = 0
+    while sym < codes { count[vm.ld(lens + sym).to_u64()] += 1; sym += 1 }
+    let max: u32 = 15
+    while max >= 1 && count[max.to_u64()] == 0 { max -= 1 }
+    let root = std.num.min<u32>(bits, max)
+    if max == 0 { vm.st(table, 64 | 1 << 8); vm.st(table + 1, 64 | 1 << 8); return (2, 1) }
+    let min: u32 = 1
+    while min < max && count[min.to_u64()] == 0 { min += 1 }
+    root = std.num.max<u32>(root, min)
+    let left: i32 = 1
+    let len: u32 = 1
+    while len <= 15 { left = left * 2 - count[len.to_u64()].to_i32(); if left < 0 { return (0, 0) }; len += 1 }
+    if left > 0 && (kind == 0 || max != 1) { return (0, 0) }
+    // The symbols in the order of their lengths.
+    let offs: [u32; 16] = [0; 16]
+    len = 1
+    while len < 15 { offs[len.to_u64() + 1] = offs[len.to_u64()] + count[len.to_u64()]; len += 1 }
+    sym = 0
+    while sym < codes { let l = vm.ld(lens + sym).to_u64(); if l != 0 { vm.st(work + offs[l], sym); offs[l] += 1 }; sym += 1 }
+    let first: u32 = if kind == 0 { 20 } else if kind == 1 { 257 } else { 0 }
+    let huff: u32 = 0
+    sym = 0
+    len = min
+    let next = table
+    let curr = root
+    let drop: u32 = 0
+    let low: u32 = 0xffffffff
+    let used: u32 = 1u32 << root
+    let mask = used - 1
+    let most: u32 = if kind == 1 { 852 } else { 592 }
+    if kind != 0 && used > most { return (0, 0) }
+    loop {
+        let w = vm.ld(work + sym)
+        let here = (len - drop) << 8
+        if w + 1 < first { here |= w << 16 } else if w >= first {
+            let k = (w - first).to_u64()
+            here |= if kind == 1 { LEXT[k] | LBASE[k] << 16 } else { DEXT[k] | DBASE[k] << 16 }
+        } else { here |= 96 }
+        let step: u32 = 1u32 << (len - drop)
+        let fill: u32 = 1u32 << curr
+        min = fill
+        while fill != 0 { fill -= step; vm.st(next + (huff >> drop) + fill, here) }
+        step = 1u32 << (len - 1)
+        while (huff & step) != 0 { step >>= 1 }
+        huff = if step != 0 { (huff & (step - 1)) + step } else { 0 }
+        sym += 1
+        count[len.to_u64()] -= 1
+        if count[len.to_u64()] == 0 { if len == max { break }; len = vm.ld(lens + vm.ld(work + sym)) }
+        if len > root && (huff & mask) != low {
+            if drop == 0 { drop = root }
+            next += min
+            curr = len - drop
+            left = (1u32 << curr).to_i32()
+            while curr + drop < max { left -= count[(curr + drop).to_u64()].to_i32(); if left <= 0 { break }; curr += 1; left *= 2 }
+            used += 1u32 << curr
+            if kind != 0 && used > most { return (0, 0) }
+            low = huff & mask
+            vm.st(table + low, curr | root << 8 | (next - table) << 16)
+        }
+    }
+    if huff != 0 { vm.st(next + huff, 64 | (len - drop) << 8) }
+    (used, root)
+}
+/// The tables for blocks that use the codes of the standard.
+@overflow(wrap) fn fixedTables(s: u32, vm: VM) {
+    let i: u32 = 0
+    while i < 288 { vm.st(s + Z_LENS + i, if i < 144 { 8 } else if i < 256 { 9 } else if i < 280 { 7 } else { 8 }); i += 1 }
+    let (n, bits) = codeTable(1, s + Z_LENS, 288, s + Z_CODES, 9, s + Z_WORK, vm)
+    i = 0
+    while i < 32 { vm.st(s + Z_LENS + i, 5); i += 1 }
+    let (_, far) = codeTable(2, s + Z_LENS, 32, s + Z_CODES + n, 5, s + Z_WORK, vm)
+    vm.st(s + Z_LENBITS, bits)
+    vm.st(s + Z_DISTCODE, s + Z_CODES + n)
+    vm.st(s + Z_DISTBITS, far)
+}
+
+/// Goes on as long as there is input, and room for output. Answers what comes next, or -1 if this was not all of a step.
+@overflow(wrap) fn Flow.step(mut f: Flow, s: u32, mode: u32, vm: VM) -> i32 {
+    let codes = s + Z_CODES
+    match mode {
+        Z_TYPE => {
+            if vm.ld(s + Z_LAST) != 0 { f.drop(f.bits & 7); return Z_DONE.to_i32() }
+            if !f.need(3, vm) { return -1 }
+            vm.st(s + Z_LAST, f.low(1))
+            f.drop(1)
+            let kind = f.low(2)
+            f.drop(2)
+            if kind == 1 { fixedTables(s, vm); return Z_LEN.to_i32() }
+            (if kind == 0 { Z_STORED } else if kind == 2 { Z_TABLE } else { Z_BAD }).to_i32()
+        },
+        Z_STORED => {
+            f.drop(f.bits & 7)
+            if !f.need(32, vm) { return -1 }
+            if (f.hold & 0xffff) != ((f.hold >> 16) ^ 0xffff) { return Z_BAD.to_i32() }
+            vm.st(s + Z_LENGTH, f.hold & 0xffff)
+            f.hold = 0
+            f.bits = 0
+            Z_COPY.to_i32()
+        },
+        Z_COPY => {
+            let n = vm.ld(s + Z_LENGTH)
+            if n == 0 { return Z_TYPE.to_i32() }
+            if f.have == 0 || f.left == 0 { return -1 }
+            while n > 0 && f.have > 0 && f.left > 0 { f.out(s, vm.byteAt(f.next), vm); f.next += 1; f.have -= 1; n -= 1 }
+            vm.st(s + Z_LENGTH, n)
+            Z_COPY.to_i32()
+        },
+        Z_TABLE => {
+            if !f.need(14, vm) { return -1 }
+            vm.st(s + Z_NLEN, f.low(5) + 257)
+            f.drop(5)
+            vm.st(s + Z_NDIST, f.low(5) + 1)
+            f.drop(5)
+            vm.st(s + Z_NCODE, f.low(4) + 4)
+            f.drop(4)
+            if vm.ld(s + Z_NLEN) > 286 || vm.ld(s + Z_NDIST) > 30 { return Z_BAD.to_i32() }
+            vm.st(s + Z_HAVE, 0)
+            Z_LENLENS.to_i32()
+        },
+        Z_LENLENS => {
+            let i = vm.ld(s + Z_HAVE)
+            while i < vm.ld(s + Z_NCODE) {
+                if !f.need(3, vm) { vm.st(s + Z_HAVE, i); return -1 }
+                vm.st(s + Z_LENS + ZORDER[i.to_u64()], f.low(3))
+                f.drop(3)
+                i += 1
+            }
+            while i < 19 { vm.st(s + Z_LENS + ZORDER[i.to_u64()], 0); i += 1 }
+            let (n, bits) = codeTable(0, s + Z_LENS, 19, codes, 7, s + Z_WORK, vm)
+            if n == 0 { return Z_BAD.to_i32() }
+            vm.st(s + Z_LENBITS, bits)
+            vm.st(s + Z_HAVE, 0)
+            Z_CODELENS.to_i32()
+        },
+        Z_CODELENS => {
+            let nlen = vm.ld(s + Z_NLEN)
+            let ndist = vm.ld(s + Z_NDIST)
+            let i = vm.ld(s + Z_HAVE)
+            while i < nlen + ndist {
+                let h = f.code(codes, vm.ld(s + Z_LENBITS), vm)
+                if h == 0xffffffff { vm.st(s + Z_HAVE, i); return -1 }
+                let n = (h >> 8) & 0xff
+                let v = h >> 16
+                if v < 16 { f.drop(n); vm.st(s + Z_LENS + i, v); i += 1; continue }
+                let more: u32 = if v == 16 { 2 } else if v == 17 { 3 } else { 7 }
+                if !f.need(n + more, vm) { vm.st(s + Z_HAVE, i); return -1 }
+                f.drop(n)
+                if v == 16 && i == 0 { return Z_BAD.to_i32() }
+                let len = if v == 16 { vm.ld(s + Z_LENS + i - 1) } else { 0 }
+                let k = f.low(more) + if v == 18 { 11 } else { 3 }
+                f.drop(more)
+                if i + k > nlen + ndist { return Z_BAD.to_i32() }
+                while k > 0 { vm.st(s + Z_LENS + i, len); i += 1; k -= 1 }
+            }
+            if vm.ld(s + Z_LENS + 256) == 0 { return Z_BAD.to_i32() }
+            let (n, bits) = codeTable(1, s + Z_LENS, nlen, codes, 9, s + Z_WORK, vm)
+            if n == 0 { return Z_BAD.to_i32() }
+            let (m, far) = codeTable(2, s + Z_LENS + nlen, ndist, codes + n, 6, s + Z_WORK, vm)
+            if m == 0 { return Z_BAD.to_i32() }
+            vm.st(s + Z_LENBITS, bits)
+            vm.st(s + Z_DISTCODE, codes + n)
+            vm.st(s + Z_DISTBITS, far)
+            Z_LEN.to_i32()
+        },
+        Z_LEN | Z_DIST => {
+            let table = if mode == Z_LEN { codes } else { vm.ld(s + Z_DISTCODE) }
+            let h = f.code(table, vm.ld(s + if mode == Z_LEN { Z_LENBITS } else { Z_DISTBITS }), vm)
+            if h == 0xffffffff { return -1 }
+            if (h & 0xf0) == 0 && (mode == Z_DIST || (h & 0xff) != 0) {
+                // The entry leads to a second table for the bits behind these.
+                let n = (h >> 8) & 0xff
+                let second = h
+                loop {
+                    h = vm.ld(table + (second >> 16) + (f.low(n + (second & 0xff)) >> n))
+                    if n + ((h >> 8) & 0xff) <= f.bits { break }
+                    if !f.need(f.bits + 8, vm) { return -1 }
+                }
+                f.drop(n)
+            }
+            f.drop((h >> 8) & 0xff)
+            let op = h & 0xff
+            if mode == Z_LEN {
+                vm.st(s + Z_LENGTH, h >> 16)
+                if op == 0 { return Z_LIT.to_i32() }
+                if (op & 32) != 0 { return Z_TYPE.to_i32() }
+            }
+            if (op & 64) != 0 { return Z_BAD.to_i32() }
+            vm.st(s + Z_EXTRA, op & 15)
+            if mode == Z_LEN { return Z_LENEXT.to_i32() }
+            vm.st(s + Z_OFFSET, h >> 16)
+            Z_DISTEXT.to_i32()
+        },
+        Z_LENEXT | Z_DISTEXT => {
+            let n = vm.ld(s + Z_EXTRA)
+            if !f.need(n, vm) { return -1 }
+            let at = s + if mode == Z_LENEXT { Z_LENGTH } else { Z_OFFSET }
+            vm.st(at, vm.ld(at) + f.low(n))
+            f.drop(n)
+            (if mode == Z_LENEXT { Z_DIST } else { Z_MATCH }).to_i32()
+        },
+        Z_MATCH => {
+            if f.left == 0 { return -1 }
+            let far = vm.ld(s + Z_OFFSET)
+            if far > vm.ld(s + Z_WHAVE) { return Z_BAD.to_i32() }
+            let n = vm.ld(s + Z_LENGTH)
+            let w = BASE + ((s + Z_WINDOW).to_u64() << 2)
+            while n > 0 && f.left > 0 { f.out(s, vm.byteAt(w + ((vm.ld(s + Z_WNEXT) - far) & 32767).to_u64()), vm); n -= 1 }
+            vm.st(s + Z_LENGTH, n)
+            (if n == 0 { Z_LEN } else { Z_MATCH }).to_i32()
+        },
+        Z_LIT => {
+            if f.left == 0 { return -1 }
+            f.out(s, vm.ld(s + Z_LENGTH), vm)
+            Z_LEN.to_i32()
+        },
+        _ => -1,
+    }
+}
+
+// .NET's struct for a call: where the input and the output are, a message, our own state, and how many bytes of both.
+const ZS_IN: u32 = 0
+const ZS_OUT: u32 = 8
+const ZS_MESSAGE: u32 = 16
+const ZS_STATE: u32 = 24
+const ZS_HAVE: u32 = 32
+const ZS_LEFT: u32 = 36
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_InflateInit2_
+pub fn zipBegin(z: u64, bits: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    if bits != -15 { missing("to unpack data that are not from a zip file") }
+    let p = Os.take(Z_WORDS.to_u64() * 4)
+    if p == 0 { return -4 }
+    vm.set_(p, 0, Z_WORDS.to_u64() * 4)?
+    vm.putQodd(z + ZS_STATE.to_u64(), p)?
+    0
+}
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_InflateEnd
+pub fn zipEnd(z: u64, vm: VM) -> i32 needs { Os } fails { Ex } { Os.give(vm.getQodd(z + ZS_STATE.to_u64())?); vm.putQodd(z + ZS_STATE.to_u64(), 0)?; 0 }
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_Inflate
+@overflow(wrap) pub fn zipMore(z: u64, flush: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    let p = vm.getQodd(z + ZS_STATE.to_u64())?
+    let s = ((p - BASE) >> 2).to_u32()
+    let had = vm.getUodd(z + ZS_HAVE.to_u64())?
+    let room = vm.getUodd(z + ZS_LEFT.to_u64())?
+    let f = Flow { next: vm.getQodd(z + ZS_IN.to_u64())?, have: had, put: vm.getQodd(z + ZS_OUT.to_u64())?, left: room, hold: vm.ld(s + Z_HOLD), bits: vm.ld(s + Z_BITS) }
+    if f.put == 0 || f.next == 0 && had != 0 { return -2 }
+    let mode = vm.ld(s + Z_MODE)
+    while mode < Z_DONE { let to = f.step(s, mode, vm); if to < 0 { break }; mode = to.to_u32() }
+    vm.st(s + Z_MODE, mode)
+    vm.st(s + Z_HOLD, f.hold)
+    vm.st(s + Z_BITS, f.bits)
+    vm.putQodd(z + ZS_IN.to_u64(), f.next)?
+    vm.putQodd(z + ZS_OUT.to_u64(), f.put)?
+    vm.putUodd(z + ZS_HAVE.to_u64(), f.have)?
+    vm.putUodd(z + ZS_LEFT.to_u64(), f.left)?
+    if mode == Z_DONE { return Z_END }
+    if mode == Z_BAD { return Z_DATA_ERROR }
+    if had == f.have && room == f.left || flush == 4 { Z_BUF_ERROR } else { Z_OK }
+}
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_Crc32
+pub fn zipSum(crc: u32, p: u64, n: i32, vm: VM) -> u32 { std.hash.crc32_from(crc, vm.bytes(p - BASE, n.to_u64()).view_of()) }
