@@ -19,8 +19,8 @@ pub enum Row {
 impl Row {
     fn text(self) -> String {
         match self {
-            Row::Type(t) => t.to_string(),
-            Row::Meth(m) => m.to_string(),
+            Row::Type(t) => t.exact(),
+            Row::Meth(m) => m.exact(),
         }
     }
 }
@@ -35,8 +35,8 @@ pub enum Look {
 impl Look {
     fn text(self) -> String {
         match self {
-            Look::Class(t) => format!("0 {t}"),
-            Look::Statics(t) => format!("1 {t}"),
+            Look::Class(t) => format!("0 {}", t.exact()),
+            Look::Statics(t) => format!("1 {}", t.exact()),
             Look::Row(r) => format!("2 {}", r.text()),
         }
     }
@@ -283,13 +283,13 @@ impl Program {
 
     fn number_delegates(&mut self) {
         let mut all: Vec<(Ty, Meth, bool)> = self.r.delegates.iter().copied().collect();
-        all.sort_by_cached_key(|(t, m, v)| (t.shape().to_string(), m.to_string(), *v, t.to_string()));
+        all.sort_by_cached_key(|(t, m, v)| (t.shape().exact(), m.exact(), *v, t.exact()));
         let mut n = 0;
         for (t, m, virt) in all {
             let virt = virt && m.0.def.is_virtual();
             let s = t.shape();
             let f = if virt { Fun::Code(m.shape(), 0) } else { self.code(Fun::Code(m, 0)) };
-            let e = self.delegates.entry(s.to_string()).or_insert((s, vec![]));
+            let e = self.delegates.entry(s.exact()).or_insert((s, vec![]));
             self.target_ids.entry((f, virt, s)).or_insert_with(|| {
                 n += 1;
                 e.1.push(Target { m: f.meth(), virt, id: n });
@@ -300,9 +300,10 @@ impl Program {
 
     fn make_slots(&mut self) {
         let mut l: Vec<(&Meth, &Vec<(Ty, Meth)>)> = self.r.calls.iter().collect();
-        l.sort_by_cached_key(|x| x.0.to_string());
+        l.sort_by_cached_key(|x| x.0.exact());
         let mut taken = HashSet::new();
         let mut twice: HashSet<(Meth, Ty)> = HashSet::new();
+        let mut has: HashMap<(Meth, Ty), Meth> = HashMap::new();
         for (m, arms) in l {
             let s = m.shape();
             let name = || {
@@ -329,13 +330,16 @@ impl Program {
             });
             if m.0.args.is_empty() {
                 for a in arms {
-                    if !e.arms.contains(a) && !twice.contains(&(s, a.0)) {
-                        if e.arms.iter().any(|b| b.0 == a.0) {
+                    match has.get(&(s, a.0)) {
+                        Some(m) if *m == a.1 || twice.contains(&(s, a.0)) => {}
+                        Some(_) => {
                             // Only the exact types of the call would say which one it is.
                             crate::natives::note_missing(&format!("{} has two methods for {s}", a.0));
                             e.arms.retain(|b| b.0 != a.0);
                             twice.insert((s, a.0));
-                        } else {
+                        }
+                        None => {
+                            has.insert((s, a.0), a.1);
                             e.arms.push(*a);
                         }
                     }
@@ -551,7 +555,7 @@ impl Program {
         for t in &all {
             below.entry(t.parent()).or_default().push(*t);
         }
-        below.values_mut().for_each(|v| v.sort_by_cached_key(|t| t.to_string()));
+        below.values_mut().for_each(|v| v.sort_by_cached_key(|t| t.exact()));
         self.classes.push(Ty::object());
         self.last.push(0);
         fn visit(p: &mut Program, t: Ty, below: &HashMap<Option<Ty>, Vec<Ty>>) {
@@ -601,7 +605,7 @@ impl Program {
             }
         }
         let mut all: Vec<(Ty, Vec<&'static FDef>)> = by.into_iter().collect();
-        all.sort_by_cached_key(|x| x.0.to_string());
+        all.sort_by_cached_key(|x| x.0.exact());
         let mut at = FIRST_STATIC;
         for (t, mut l) in all {
             // All fields of a generic type, because other exact types can use others of them, and they have to be at the same places.

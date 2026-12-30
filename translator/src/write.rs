@@ -56,7 +56,7 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     let _ = std::fs::remove_dir_all(out);
     let texts: Vec<String> = vec![];
     let mut all: Vec<Fun> = p.r.codes.keys().copied().collect();
-    all.sort_by_cached_key(|f| (p.names.fun(*f).to_string(), f.meth().to_string()));
+    all.sort_by_cached_key(|f| (p.names.fun(*f).to_string(), f.meth().exact()));
     let codes = parallel(&all, |f| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| emit::function(p, *f, &texts))).unwrap_or_else(|e| {
             let why = e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
@@ -269,7 +269,7 @@ fn delegates(p: &Program) -> String {
     let mut all: BTreeMap<String, (Ty, Vec<Target>)> = p.delegates.clone();
     for m in &p.r.invoked {
         let t = m.0.owner.shape();
-        all.entry(t.to_string()).or_insert((t, vec![]));
+        all.entry(t.exact()).or_insert((t, vec![]));
     }
     for (t, l) in all.values() {
         let inv = Meth::new(t.tdef().unwrap().method("Invoke"), *t, &[]);
@@ -490,16 +490,32 @@ fn tables(p: &Program) -> String {
     // Ranges begin at even places.
     let (mut facts, mut refs, mut rows_of, mut fits) = (vec![], vec![0u32], vec![0u32], vec![0u32, 0]);
     let made: Vec<(u32, Ty)> = p.r.made.iter().map(|t| (p.id(*t), *t)).collect();
+    let ask_all: Vec<Ty> = p.classes.iter().skip(1).copied().collect();
     let arrays: Vec<(u32, Ty)> = made.iter().filter(|x| matches!(x.1.0.k, Kind::Array(_) | Kind::Multi(..))).copied().collect();
+    // An array has more interfaces than it names.
+    let mut having: HashMap<Ty, Vec<u32>> = HashMap::new();
+    for (id, t) in &made {
+        t.interfaces().iter().for_each(|i| having.entry(*i).or_default().push(*id));
+    }
+    for t in &ask_all {
+        if let Some(d) = t.tdef().filter(|d| t.is_interface() && ["IList`1", "ICollection`1"].iter().any(|n| d.is("System.Collections.Generic", n))) {
+            let of_arrays = arrays.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect::<Vec<_>>();
+            let l = having.entry(*t).or_default();
+            l.extend(of_arrays);
+            l.sort();
+            l.dedup();
+            assert!(d.variance.iter().all(|v| *v == 0));
+        }
+    }
     // Which classes fit into a type that is no plain class: as ranges of numbers.
-    let ask: Vec<Ty> = p.classes.iter().skip(1).copied().collect();
-    let ranges = parallel(&ask, |t| {
+    let ranges = parallel(&ask_all, |t| {
         if matches!(t.0.k, Kind::Def(..)) && !t.is_interface() && !t.is_delegate() && !t.is_value() {
             return vec![];
         }
         // Only those can fit that have the same definition above them. A struct only fits into itself, and into its `Nullable`.
         let mut ids: Vec<u32> = match t.0.k {
             Kind::Def(..) if t.is_value() => [Some(*t), t.nullable_of()].into_iter().flatten().filter(|m| p.r.is_made(*m)).map(|m| p.id(m)).collect(),
+            Kind::Def(d, _) if t.is_interface() && d.variance.iter().all(|v| *v == 0) => having.get(t).cloned().unwrap_or_default(),
             Kind::Def(d, _) => p.r.made_as(d).iter().filter(|m| m.fits(*t)).map(|m| p.id(*m)).collect(),
             Kind::Array(_) | Kind::Multi(..) => arrays.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
             _ => made.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
@@ -516,7 +532,7 @@ fn tables(p: &Program) -> String {
     });
     for (i, t) in p.classes.iter().enumerate() {
         let id = i as u32;
-        let object = i > 0 && !t.is_interface() && !matches!(t.0.k, Kind::ByRef(_) | Kind::Ptr(_) | Kind::Missing(_)) && !t.is_void() && !(t.args().is_empty() && t.tdef().is_some_and(|d| d.params > 0));
+        let object = i > 0 && !t.0.open && !t.is_interface() && !matches!(t.0.k, Kind::ByRef(_) | Kind::Ptr(_) | Kind::Missing(_)) && !t.is_void() && !(t.args().is_empty() && t.tdef().is_some_and(|d| d.params > 0));
         let (mut kind, mut size, mut l) = (PLAIN, HEAD / 4, vec![]);
         if object {
             match t.0.k {
@@ -664,7 +680,7 @@ pub fn callback(m: Meth) -> u32 {
 /// What the system calls, by its number. It passes up to two numbers.
 fn callbacks(p: &Program) -> String {
     let mut all: Vec<Meth> = p.r.codes.values().flat_map(|c| c.unit.blocks.iter().flat_map(|b| &b.stms)).filter_map(|s| if let Op::Callback(m) = &s.op { Some(*m) } else { None }).collect();
-    all.sort_by_cached_key(|m| m.to_string());
+    all.sort_by_cached_key(|m| m.exact());
     all.dedup();
     let mut s = String::from("namespace sdafny\n\n// Methods that the system calls, each by its number.\npub fn callBack(id: u32, a0: i32, a1: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {\n    match id {\n");
     for m in all {

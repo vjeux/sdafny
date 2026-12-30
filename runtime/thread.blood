@@ -48,6 +48,8 @@ pub const W_EVENT: u32 = 4
 /// No longer in a queue: it was called, or interrupted.
 pub const W_CALLED: u32 = 5
 pub const W_STOPPED: u32 = 6
+/// For another thread to initialize a class: with its flag.
+pub const W_CLASS: u32 = 0x80000000
 
 // A lock: the number of the thread that has it, how often that entered again, and whether others wait.
 pub const M_OWNER: u32 = 0x7ff
@@ -63,6 +65,8 @@ pub struct Park {
     pub tails: Vec<std.sync.Atomic<u32>>
     pub locks: Vec<std.sync.Atomic<u32>>
 }
+/// Behind the locks of the queues: for the threads that wait for each other's classes.
+pub const PARK_INIT: u32 = 64
 /// Nobody ever opens this gate: for short waits.
 pub const GATE_NEVER: u32 = THREADS
 /// Opens for each new thread.
@@ -76,7 +80,7 @@ pub fn Park.new() -> Park {
         gates: Gates.new((THREADS + 4).to_u64())
         heads: Vec.zeroed_atomic_u32(64)
         tails: Vec.zeroed_atomic_u32(64)
-        locks: Vec.zeroed_atomic_u32(1024)
+        locks: Vec.zeroed_atomic_u32(1040)
     }
 }
 
@@ -346,21 +350,33 @@ pub fn initBegin(flag: u32, cls: u32, vm: VM, mut th: Th) -> bool needs { Os } f
     loop {
         let s = vm.ldv(flag)
         if s == 0 { if vm.cas(flag, 0, 16 + th.id) { return true }; continue }
-        // Two threads that wait for each other's classes: .NET lets one of them go on.
-        if s == 1 || s == 16 + th.id || vm.waitsFor(s - 16, th.id) { return false }
+        if s == 1 || s == 16 + th.id { return false }
         if s == 3 { fail badType(flag, vm) }
-        vm.setT(th.id, T_WHY, 0x1000000 | (s - 16))
+        // Two threads that wait for each other's classes: as in .NET, the one that sees it goes on. Under a lock, so that it is only one.
+        vm.park.lock(PARK_INIT)
+        let both = vm.waitsFor(flag, th.id)
+        if !both { vm.setT(th.id, T_WHY, W_CLASS | flag) }
+        vm.park.unlock(PARK_INIT)
+        if both { return false }
         th.outside(vm)
-        vm.nap(20)
+        while vm.ldv(flag) == s { vm.nap(20) }
         th.inside(vm)
         vm.setT(th.id, T_WHY, 0)
     }
 }
-/// Whether the thread `a` waits for a class that `b` initializes, or for a thread that does.
-fn VM.waitsFor(vm: VM, a: u32, b: u32) -> bool {
-    let i = a
+/// Whether the class behind the flag waits for a thread: the one that initializes it, or one that this waits for. Who has a class now decides. That a thread waits can be old news.
+fn VM.waitsFor(vm: VM, flag: u32, id: u32) -> bool {
+    let f = flag
     let n: u32 = 0
-    while i != b && n < 64 { let w = if i < THREADS { vm.t(i, T_WHY) } else { 0 }; if (w >> 24) != 1 { return false }; i = w & 0xffffff; n += 1 }
-    i == b
+    while n < THREADS {
+        let s = vm.ldv(f)
+        if s < 16 { return false }
+        if s == 16 + id { return true }
+        let w = vm.t(s - 16, T_WHY)
+        if (w & W_CLASS) == 0 { return false }
+        f = w & ~W_CLASS
+        n += 1
+    }
+    false
 }
 pub fn initEnd(flag: u32, vm: VM) { vm.stv(flag, 1) }

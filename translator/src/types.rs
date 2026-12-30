@@ -5,7 +5,7 @@
 
 use crate::meta::*;
 use std::collections::HashMap;
-use std::fmt;
+use std::fmt::{self, Write};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -39,6 +39,9 @@ pub struct TDef {
     pub fields: Vec<&'static FDef>,
     pub methods: Vec<&'static MDef>,
     pub prim: Option<Prim>,
+    value: OnceLock<bool>,
+    number: OnceLock<Option<Prim>>,
+    nullable: OnceLock<bool>,
     parent: OnceLock<Option<Ty>>,
     interfaces: OnceLock<Vec<Ty>>,
     impls: OnceLock<Vec<(Meth, Meth)>>,
@@ -391,6 +394,9 @@ impl Mod {
                 fields: m.list(TYPE_DEF, r, 4, FIELD).map(|i| fields[i as usize - 1]).collect(),
                 methods: m.list(TYPE_DEF, r, 5, METHOD_DEF).map(|i| methods[i as usize - 1]).collect(),
                 prim: if ns == "System" && around.is_none() && m.name == "System.Private.CoreLib" { Prim::named(name) } else { None },
+                value: OnceLock::new(),
+                number: OnceLock::new(),
+                nullable: OnceLock::new(),
                 parent: OnceLock::new(),
                 interfaces: OnceLock::new(),
                 impls: OnceLock::new(),
@@ -953,10 +959,12 @@ impl Ty {
     /// What an enum is stored as.
     pub fn underlying(self) -> Option<Prim> {
         let d = self.tdef()?;
-        if d.parent()? != Ty::enum_class() {
-            return None;
-        }
-        d.fields.iter().find(|f| !f.is_static()).and_then(|f| f.ty().as_prim())
+        *d.number.get_or_init(|| {
+            if d.parent()? != Ty::enum_class() {
+                return None;
+            }
+            d.fields.iter().find(|f| !f.is_static()).and_then(|f| f.ty().as_prim())
+        })
     }
     /// The number that a value of this type is, enums too.
     pub fn number(self) -> Option<Prim> {
@@ -970,11 +978,10 @@ impl Ty {
     pub fn is_value(self) -> bool {
         match self.0.k {
             Kind::Def(d, _) => {
-                if d.prim.is_some() {
-                    return true;
-                }
-                let p = d.parent();
-                p == Some(Ty::value_type()) && Ty::def(d, &[]) != Ty::enum_class() || p == Some(Ty::enum_class())
+                d.prim.is_some() || *d.value.get_or_init(|| {
+                    let p = d.parent();
+                    p == Some(Ty::value_type()) && Ty::def(d, &[]) != Ty::enum_class() || p == Some(Ty::enum_class())
+                })
             }
             Kind::Ptr(_) | Kind::Fn(_) => true,
             _ => false,
@@ -999,9 +1006,26 @@ impl Ty {
     }
     pub fn nullable_of(self) -> Option<Ty> {
         match self.0.k {
-            Kind::Def(d, [a]) if Ty::def(d, &[]) == Ty::nullable() => Some(*a),
+            Kind::Def(d, [a]) if *d.nullable.get_or_init(|| Ty::def(d, &[]) == Ty::nullable()) => Some(*a),
             _ => None,
         }
+    }
+
+    /// The type as a text that no other type has: names alone can be the same in two assemblies.
+    pub fn exact(self) -> String {
+        let mut s = self.to_string();
+        fn homes(t: Ty, s: &mut String) {
+            match t.0.k {
+                Kind::Def(d, a) => {
+                    write!(s, " {}:{}", d.module.m.name, d.row).unwrap();
+                    a.iter().for_each(|t| homes(*t, s));
+                }
+                Kind::Array(t) | Kind::Multi(t, _) | Kind::ByRef(t) | Kind::Ptr(t) => homes(t, s),
+                _ => {}
+            }
+        }
+        homes(self, &mut s);
+        s
     }
 
     /// The type with arguments in the place of parameters.
@@ -1421,6 +1445,12 @@ impl Meth {
         Meth::new(self.0.def, self.0.owner.fill(c, m), &self.0.args.iter().map(|t| t.fill(c, m)).collect::<Vec<_>>())
     }
     /// Whether it stands for several, see `Ty::any`.
+    /// The method as a text that no other one has.
+    pub fn exact(self) -> String {
+        let mut s = format!("{self} {}:{} {}", self.0.def.module.m.name, self.0.def.row, self.0.owner.exact());
+        self.0.args.iter().for_each(|t| s.push_str(&t.exact()));
+        s
+    }
     pub fn any(self) -> bool {
         self.0.owner.0.any || self.0.args.iter().any(|t| t.0.any)
     }
