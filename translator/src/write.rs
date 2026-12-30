@@ -64,6 +64,8 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
             String::new()
         })
     });
+    let unmet = natives::unmet(&all.iter().map(|f| f.meth().0.def.full()).collect());
+    assert!(unmet.is_empty(), "nobody makes these calls, for which the runtime has functions:\n{}", unmet.join("\n"));
     // One file for each type that stands in no other one, in the order of the original.
     let mut files: BTreeMap<String, Vec<(u32, String)>> = BTreeMap::new();
     let mut n = 0;
@@ -659,7 +661,7 @@ fn tables(p: &Program) -> String {
         }
     }
     facts.extend([0, 0, 0, 0, refs.len() as u32, rows_of.len() as u32, fits.len() as u32, 0]);
-    for (n, at) in natives::places().into_iter().chain(natives::added_places()) {
+    for (n, at) in natives::places().into_iter().chain(natives::added_places()).chain(p.own_places.iter().cloned()) {
         writeln!(s, "pub const {n}: u32 = {at}").unwrap();
     }
     writeln!(s, "\npub const CLASS_COUNT: u32 = {n}\npub const STATICS_END: u32 = {}\npub const TYPES_AT: u32 = {}\npub const TYPE_WORDS: u32 = {}\npub const IMAGE_END: u32 = {}\npub const OWN_WORDS: u32 = {}\n", p.statics_end, p.types_at, p.type_words, p.image_end, p.local_bytes.div_ceil(8) * 2).unwrap();

@@ -45,7 +45,21 @@ pub fn inside(by: Meth, m: Meth) -> Option<&'static Native> {
         return None;
     }
     let by = by.0.def.full();
-    all.keys().any(|k| k.0 == by).then(|| all.get(&(by, key(m.0.def)))).flatten()
+    if !all.keys().any(|k| k.0 == by) {
+        return None;
+    }
+    let k = (by, key(m.0.def));
+    let f = all.get(&k)?;
+    MET.lock().unwrap().insert(k);
+    Some(f)
+}
+static MET: Mutex<std::collections::BTreeSet<(String, String)>> = Mutex::new(std::collections::BTreeSet::new());
+/// Functions for calls in one method that no method has made: a name could be wrong. Only of methods that the program has.
+pub fn unmet(has: &std::collections::HashSet<String>) -> Vec<String> {
+    let met = MET.lock().unwrap();
+    let mut v: Vec<String> = INSIDE.get().unwrap().keys().filter(|k| !met.contains(*k) && has.contains(&k.0)).map(|k| format!("{}: {}", k.0, k.1)).collect();
+    v.sort();
+    v
 }
 /// Methods that the runtime needs: each one, and whether the class of the object says which one runs.
 static NEEDS: Mutex<Vec<(String, bool)>> = Mutex::new(vec![]);
@@ -158,6 +172,11 @@ pub fn added(t: Ty) -> Vec<String> {
 pub fn added_places() -> Vec<(String, u32)> {
     let l = ADDED.lock().unwrap().clone();
     l.iter().map(|(n, a, c)| (n.clone(), crate::layout::layout(written(assembly(a).unwrap(), c).unwrap()).added.iter().find(|x| x.0 == *n).unwrap().1)).collect()
+}
+/// References of which each thread has its own, for functions that were written by hand: the names of the constants for their places.
+static OWN: Mutex<Vec<String>> = Mutex::new(vec![]);
+pub fn own() -> Vec<String> {
+    OWN.lock().unwrap().clone()
 }
 /// Classes whose fields the functions that were written by hand read or write by their names.
 static FIELDS: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
@@ -274,6 +293,8 @@ pub fn read(dirs: &str) {
                 let (n, c) = n.trim().split_once(' ').unwrap();
                 let (a, c) = c.split_once(' ').unwrap();
                 ADDED.lock().unwrap().push((n.into(), a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// own: ") {
+                OWN.lock().unwrap().push(n.trim().into());
             } else if let Some(n) = l.trim().strip_prefix("// fields: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
                 FIELDS.lock().unwrap().push((a.into(), c.into()));

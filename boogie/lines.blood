@@ -1,0 +1,22 @@
+namespace sdafny
+
+/// Windows' ends of lines in a text for Z3: `msg.Replace("\r", "").Replace("\n", "\r\n")`, if there is a line break behind the first letter. Boogie goes three times through all the text for that.
+/// .NET: Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver.Sanitize(System.String)
+@overflow(wrap) pub fn sanitize(s: Str, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    if s.r == 0 { fail nullRef() }
+    let n = vm.ld(s.r + 2)
+    let first = n
+    let lines: u32 = 0
+    let returns: u32 = 0
+    let i: u32 = 0
+    while i < n { let c = vm.letter(s.r, i); if c == 10 { if lines == 0 { first = i }; lines += 1 } else if c == 13 { returns += 1 }; i += 1 }
+    if lines == 0 || first == 0 { return s }
+    let sf = th.enter(2, vm)
+    vm.root(sf, s.r)
+    let r = newString((n + lines - returns).to_i32(), vm, mut th)?
+    let o: u32 = 0
+    i = 0
+    while i < n { let c = vm.letter(s.r, i); if c == 10 { vm.letter_set(r.r, o, 13); vm.letter_set(r.r, o + 1, 10); o += 2 } else if c != 13 { vm.letter_set(r.r, o, c); o += 1 }; i += 1 }
+    published()
+    leave(r, sf, mut th)
+}

@@ -1,0 +1,41 @@
+namespace sdafny
+
+// Which declarations a module sees. Dafny asks that whenever it looks at a type, thousands of times with the same answer.
+
+// own: SCOPES
+// adds: SCOPE_LAST DafnyCore Microsoft.Dafny.VisibilityScope
+// fields: DafnyCore Microsoft.Dafny.VisibilityScope
+// uses: DafnyCore Microsoft.Dafny.VisibilityScope.VisibleInScope(Microsoft.Dafny.VisibilityScope)
+
+/// The scopes of a thread. In the original this is a `ThreadLocal` that only the next two functions and nobody else use.
+/// .NET in Microsoft.Dafny.Type.get_Scopes: System.Threading.ThreadLocal`1.get_Value()
+@inline(always) @overflow(wrap) pub fn scopesOf(t: ThreadLocal, vm: VM, mut th: Th) -> Object { Object { r: vm.ld(th.own + SCOPES) } }
+/// .NET in Microsoft.Dafny.Type.get_Scopes: System.Threading.ThreadLocal`1.set_Value(!0)
+@inline(always) @overflow(wrap) pub fn scopesSet(t: ThreadLocal, l: Object, vm: VM, mut th: Th) { vm.st(th.own + SCOPES, l.r) }
+/// .NET in Microsoft.Dafny.Type.ResetScopes: System.Threading.ThreadLocal`1.set_Value(!0)
+@inline(always) @overflow(wrap) pub fn scopesReset(t: ThreadLocal, l: Object, vm: VM, mut th: Th) { vm.st(th.own + SCOPES, l.r) }
+
+/// Whether two scopes have something in common. The last answer is kept: with the other scope, and how large both were. They only grow, so the same size means the same scope.
+/// .NET in Microsoft.Dafny.Declaration.IsRevealedInScope: Microsoft.Dafny.VisibilityScope.VisibleInScope(Microsoft.Dafny.VisibilityScope)
+@overflow(wrap) pub fn seenIn(this: VisibilityScope, other: VisibilityScope, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if other.r == 0 { return true }
+    let had = vm.getLv(this.r, SCOPE_LAST)
+    if had != 0 && vm.ld(had + 4) == other.r {
+        let k = vm.ld(had + 5)
+        if vm.ld(k + 4) == other.scopeTokens_(vm).count_(vm).to_u32() && vm.ld(k + 5) == this.scopeTokens_(vm).count_(vm).to_u32() { return vm.ld(k + 6) != 0 }
+    }
+    let sf = th.enter(4, vm)
+    vm.root(sf, this.r); vm.root(sf + 1, other.r)
+    let a = other.scopeTokens_(vm).count_(vm).to_u32()
+    let b = this.scopeTokens_(vm).count_(vm).to_u32()
+    let r = VisibilityScope.VisibleInScope(this, other, vm, mut th)?
+    let k = newArr(C_Int32_s, 3, 4, vm, mut th)?
+    vm.root(sf + 2, k)
+    vm.st(k + 4, a); vm.st(k + 5, b); vm.st(k + 6, if r { 1 } else { 0 })
+    let o = newArr(C_Object_s, 2, 4, vm, mut th)?
+    vm.st(o + 4, other.r); vm.st(o + 5, k)
+    vm.putLv(this.r, SCOPE_LAST, o)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Dafny.Declaration.IsVisibleInScope: Microsoft.Dafny.VisibilityScope.VisibleInScope(Microsoft.Dafny.VisibilityScope)
+@inline(always) pub fn seenIn2(this: VisibilityScope, other: VisibilityScope, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } { seenIn(this, other, vm, mut th)? }

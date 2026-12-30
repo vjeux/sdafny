@@ -35,6 +35,9 @@ typedef struct { void *at; size_t n; } View;
 #include <sched.h>
 #include <signal.h>
 #include <sys/mman.h>
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
 #include <sys/resource.h>
 #include <stdlib.h>
 #include <time.h>
@@ -45,9 +48,12 @@ typedef struct { void *at; size_t n; } View;
 static char *block(char *at, size_t bytes, int access) {
   char *p = mmap(at, bytes, access, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (p == MAP_FAILED) return 0;
-  if (p == at) return p;
-  munmap(p, bytes);
-  return 0;
+  if (p != at) { munmap(p, bytes); return 0; }
+#ifdef MADV_DONTDUMP
+  // When the program ends with a signal, the system can write its memory to a file, and looks at all of these addresses for that: up to a minute. .NET leaves its heap out, too.
+  madvise(p, bytes, MADV_DONTDUMP);
+#endif
+  return p;
 }
 
 /// Takes the memory of a part away, but not its addresses.
@@ -315,8 +321,14 @@ int64_t sd_clock(int id) {
 /// Bytes of the machine's memory.
 uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
 void sd_exit(int code) { _exit(code); }
-// Blood would print lines of its own about the signal.
-void sd_abort(void) { signal(SIGABRT, SIG_DFL); abort(); }
+// Ends the program as .NET does when nobody catches an exception. Blood would print lines of its own about the signal. And no system has to write the memory to a file, with a large stack for each thread: what went wrong has been printed.
+void sd_abort(void) {
+  signal(SIGABRT, SIG_DFL);
+#if defined(__linux__)
+  prctl(PR_SET_DUMPABLE, 0);
+#endif
+  abort();
+}
 
 // ---------------------------------------------------------------- the processor
 

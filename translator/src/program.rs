@@ -80,6 +80,8 @@ pub struct Program {
     pub statics: HashMap<Ty, Statics>,
     pub static_refs: Vec<u32>,
     pub statics_end: u32,
+    /// References of each thread that functions written by hand have: the name of the constant, and the word.
+    pub own_places: Vec<(String, u32)>,
     /// Static fields of which each thread has its own: how many words, and where references are.
     pub local_bytes: u32,
     pub local_refs: Vec<u32>,
@@ -236,6 +238,7 @@ impl Program {
             statics: HashMap::new(),
             static_refs: vec![],
             statics_end: 0,
+            own_places: vec![],
             local_bytes: 0,
             local_refs: vec![],
             looks: HashMap::new(),
@@ -656,6 +659,12 @@ impl Program {
             }
             at += k.div_ceil(8) * 2;
             self.statics.insert(t, s);
+        }
+        for n in crate::natives::own() {
+            self.local_bytes = self.local_bytes.div_ceil(4) * 4;
+            self.local_refs.push(self.local_bytes / 4);
+            self.own_places.push((n, self.local_bytes / 4));
+            self.local_bytes += 4;
         }
         self.assemblies_at = at;
         let n = self.modules.len() as u32;
