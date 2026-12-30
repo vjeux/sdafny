@@ -1,5 +1,8 @@
 target/
-out/
-obj/
-bin/
 .blood/
+/tests/hook/out/
+/tests/hook/obj/
+/tests/hook/bin/
+/translator/survey/out/
+/translator/survey/obj/
+/translator/survey/bin/
