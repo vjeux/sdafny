@@ -228,10 +228,12 @@ pub fn needs() -> Vec<(&'static MDef, bool)> {
     want.iter()
         .map(|(n, v)| {
             // The class is what stands in front of the last dot of the name, which can be that of `.ctor`.
+            // A class of another library has the name of that in front.
+            let (from, n) = n.split_once(' ').map_or((None, n.as_str()), |(a, n)| (Some(a), n));
             let c = n.split('(').next().unwrap();
             let c = c.strip_suffix("..ctor").unwrap_or_else(|| c.rsplit_once('.').unwrap().0);
-            let d = library_class(c);
-            (*d.methods.iter().find(|m| key(m) == *n).unwrap_or_else(|| panic!("the runtime needs {n}, which does not exist")), *v)
+            let d = from.map_or_else(|| library_class(c), |a| written(assembly(a).unwrap(), c).unwrap().tdef().unwrap());
+            (*d.methods.iter().find(|m| key(m) == n).unwrap_or_else(|| panic!("the runtime needs {n}, which does not exist")), *v)
         })
         .collect()
 }

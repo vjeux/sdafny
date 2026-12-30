@@ -1,0 +1,598 @@
+namespace sdafny
+
+// The text of each axiom is made once. From question to question only the numbers in its names differ: `$generated@@12`.
+//
+// The first time, Boogie's own code makes the text, and a log says what it asked the builder of types for. Then the text is written again with names of its own: first the symbols of the program, in the order in which Boogie declares them, then the variables that the axiom binds. The next time the builder is asked for the same things in the same order, the symbols are declared, and their names of this time are put into the text. What cannot be kept goes Boogie's way each time.
+
+// adds: BUILDER_LOG Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder
+// adds: AXIOM_TEXTS Boogie.Core Microsoft.Boogie.Axiom
+// fields: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.ScopedNamer
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprNAry
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprVar
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBoogieFunctionOp
+// fields: Boogie.Core Microsoft.Boogie.Axiom
+// fields: Boogie.Core Microsoft.Boogie.CtorType
+// fields: Boogie.Core Microsoft.Boogie.Variable
+// fields: Boogie.Core Microsoft.Boogie.TypedIdent
+// fields: Boogie.Provers.SMTLib Microsoft.Boogie.DeclFreeProverContext
+// fields: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver
+// names: Boogie.Core Microsoft.Boogie.Axiom
+// names: Boogie.Core Microsoft.Boogie.Function
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprVar
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.NormalizeNamer
+
+// What the builder was asked for. The key is a thing of the Boogie program, which is the same for each question.
+const ASK_FUNCTION: u32 = 1
+const ASK_VARIABLE: u32 = 2
+const ASK_CAST_TO: u32 = 3
+const ASK_CAST_FROM: u32 = 4
+const ASK_BASIC: u32 = 5
+const ASK_CTOR: u32 = 6
+const ASK_ABSTRACT: u32 = 7
+const ASK_MAP_CTOR: u32 = 8
+const ASK_SELECT: u32 = 9
+const ASK_STORE: u32 = 10
+/// Something that a text cannot be kept for.
+const ASK_OTHER: u32 = 11
+/// How much one log can hold: its kinds behind a count, and for each one the key and the answer.
+const LOG_MOST: u32 = 400
+
+@overflow(wrap) fn logged(b: u32, kind: u32, key: u32, answer: u32, vm: VM) {
+    let log = vm.getL(b, BUILDER_LOG)
+    if log == 0 { return () }
+    let k = vm.ld(log + 4)
+    let n = vm.ld(k + 4)
+    if n >= LOG_MOST { vm.st(k + 5, 1); return () }
+    if kind == ASK_OTHER { vm.st(k + 5, 1) }
+    vm.st(k + 6 + n, kind)
+    vm.st(log + 5 + 2 * n, key)
+    vm.st(log + 6 + 2 * n, answer)
+    vm.st(k + 4, n + 1)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.OpTypeEraserArguments.VisitBoogieFunctionOp: Microsoft.Boogie.TypeErasure.TypeAxiomBuilderArguments.Typed2Untyped(Microsoft.Boogie.Function)
+pub fn askFunction(b: TypeAxiomBuilderArguments, f: Function, vm: VM, mut th: Th) -> Function needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, b.r); vm.root(sf + 1, f.r)
+    let r = TypeAxiomBuilderArguments.Typed2Untyped(b, f, vm, mut th)?
+    logged(b.r, ASK_FUNCTION, f.r, r.r, vm)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.TypeEraser.Visit: Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Typed2Untyped(Microsoft.Boogie.VCExprAST.VCExprVar)
+pub fn askVariable(b: TypeAxiomBuilder, v: VCExprVar, vm: VM, mut th: Th) -> VCExprVar needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, b.r); vm.root(sf + 1, v.r)
+    let r = TypeAxiomBuilder.Typed2Untyped_VCExprVar(b, v, vm, mut th)?
+    let of = vm.getL(v.r, VARIABLE_OF)
+    logged(b.r, if of == 0 { ASK_OTHER } else { ASK_VARIABLE }, of, r.r, vm)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Type2Term: Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Typed2Untyped(Microsoft.Boogie.TypeVariable)
+pub fn askTypeVariable(b: TypeAxiomBuilder, v: TypeVariable, vm: VM, mut th: Th) -> VCExprVar needs { Os } fails { Ex } {
+    logged(b.r, ASK_OTHER, v.r, 0, vm)
+    TypeAxiomBuilder.Typed2Untyped_TypeVariable(b, v, vm, mut th)?
+}
+/// .NET in Microsoft.Boogie.TypeErasure.TypeAxiomBuilderIntBoolU.Cast: Microsoft.Boogie.TypeErasure.TypeAxiomBuilderIntBoolU.CastTo(Microsoft.Boogie.Type)
+pub fn askCastTo(b: TypeAxiomBuilderIntBoolU, t: Type_0, vm: VM, mut th: Th) -> Function needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, b.r); vm.root(sf + 1, t.r)
+    let r = TypeAxiomBuilderIntBoolU.CastTo(b, t, vm, mut th)?
+    logged(b.r, ASK_CAST_TO, t.r, r.r, vm)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.TypeAxiomBuilderIntBoolU.Cast: Microsoft.Boogie.TypeErasure.TypeAxiomBuilderIntBoolU.CastFrom(Microsoft.Boogie.Type)
+pub fn askCastFrom(b: TypeAxiomBuilderIntBoolU, t: Type_0, vm: VM, mut th: Th) -> Function needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, b.r); vm.root(sf + 1, t.r)
+    let r = TypeAxiomBuilderIntBoolU.CastFrom(b, t, vm, mut th)?
+    logged(b.r, ASK_CAST_FROM, t.r, r.r, vm)
+    leave(r, sf, mut th)
+}
+/// Whether a text begins with these letters.
+@overflow(wrap) fn begins(s: Str, b: str, vm: VM) -> bool { let t: [u8] = b; if vm.ld(s.r + 2).to_u64() < t.len() { return false }; let i: u32 = 0; for x in t { if vm.letter(s.r, i) != x.to_u16() { return false }; i += 1 }; true }
+/// The function of a term `f(…)`.
+fn functionOf(e: VCExpr, vm: VM) -> u32 { vm.ld(vm.ld(e.r + 2) + 2) }
+/// .NET in Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Type2Term: Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.GetBasicTypeRepr(Microsoft.Boogie.Type)
+pub fn askBasic(b: TypeAxiomBuilder, t: Type_0, vm: VM, mut th: Th) -> VCExpr needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, b.r); vm.root(sf + 1, t.r)
+    let r = TypeAxiomBuilder.GetBasicTypeRepr(b, t, vm, mut th)?
+    logged(b.r, ASK_BASIC, t.r, functionOf(r, vm), vm)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Type2Term: Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.GetTypeCtorRepr(Microsoft.Boogie.TypeCtorDecl)
+@overflow(wrap) pub fn askCtor(b: TypeAxiomBuilder, d: TypeCtorDecl, vm: VM, mut th: Th) -> Function needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, b.r); vm.root(sf + 1, d.r)
+    let r = TypeAxiomBuilder.GetTypeCtorRepr(b, d, vm, mut th)?
+    let log = vm.getL(b.r, BUILDER_LOG)
+    if log != 0 {
+        // What stands for a kind of maps is new for each question, so the map is the key.
+        let k = vm.ld(log + 4)
+        let i: u32 = 0
+        let map: u32 = 0
+        while i < vm.ld(k + 4) { if vm.ld(k + 6 + i) == ASK_ABSTRACT && vm.ld(log + 6 + 2 * i) == d.r { map = vm.ld(log + 5 + 2 * i) }; i += 1 }
+        // One that stands for a map inside of another is not in the log.
+        let name = NamedDeclaration.get_Name(NamedDeclaration { r: d.r }, vm)
+        if map != 0 { logged(b.r, ASK_MAP_CTOR, map, r.r, vm) } else { logged(b.r, if begins(name, "MapType", vm) { ASK_OTHER } else { ASK_CTOR }, d.r, r.r, vm) }
+    }
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Type2Term: Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.AbstractMapType(Microsoft.Boogie.MapType)
+pub fn askAbstract(m: MapTypeAbstractionBuilder, t: MapType, vm: VM, mut th: Th) -> CtorType needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, m.r); vm.root(sf + 1, t.r)
+    let r = MapTypeAbstractionBuilder.AbstractMapType(m, t, vm, mut th)?
+    logged(m.AxBuilder_(vm).r, ASK_ABSTRACT, t.r, r.Decl_(vm).r, vm)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.OpTypeEraserArguments.VisitSelectOp: Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.Select(Microsoft.Boogie.MapType,System.Collections.Generic.List`1<Microsoft.Boogie.Type>&)
+pub fn askSelect(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut th: Th) -> Function needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm); vm.root(sf, m.r); vm.root(sf + 1, t.r); vm.root(sf + 2, out.o)
+    let r = MapTypeAbstractionBuilder.Select_at(m, t, out, vm, mut th)?
+    logged(m.AxBuilder_(vm).r, ASK_SELECT, t.r, r.r, vm)
+    leave(r, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.TypeErasure.OpTypeEraserArguments.VisitStoreOp: Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.Store(Microsoft.Boogie.MapType,System.Collections.Generic.List`1<Microsoft.Boogie.Type>&)
+pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut th: Th) -> Function needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm); vm.root(sf, m.r); vm.root(sf + 1, t.r); vm.root(sf + 2, out.o)
+    let r = MapTypeAbstractionBuilder.Store_at(m, t, out, vm, mut th)?
+    logged(m.AxBuilder_(vm).r, ASK_STORE, t.r, r.r, vm)
+    leave(r, sf, mut th)
+}
+
+// ---------------------------------------------------------------- what is kept
+
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.DeclFreeProverContext.get_Axioms()
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilderArguments.Typed2Untyped(Microsoft.Boogie.Function)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Typed2Untyped(Microsoft.Boogie.VCExprAST.VCExprVar)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.Typed2Untyped(Microsoft.Boogie.TypeVariable)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilderIntBoolU.CastTo(Microsoft.Boogie.Type)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilderIntBoolU.CastFrom(Microsoft.Boogie.Type)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.GetBasicTypeRepr(Microsoft.Boogie.Type)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder.GetTypeCtorRepr(Microsoft.Boogie.TypeCtorDecl)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.AbstractMapType(Microsoft.Boogie.MapType)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.Select(Microsoft.Boogie.MapType,System.Collections.Generic.List`1<Microsoft.Boogie.Type>&)
+// uses: Boogie.VCExpr Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder.Store(Microsoft.Boogie.MapType,System.Collections.Generic.List`1<Microsoft.Boogie.Type>&)
+// uses: Boogie.VCExpr Microsoft.Boogie.VCExprAST.Boogie2VCExprTranslator.LookupVariable(Microsoft.Boogie.Variable)
+// uses: Boogie.VCExpr Microsoft.Boogie.VCExprAST.ScopedNamer.NextFreeName(System.Object,System.String)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.DeclFreeProverContext.Reset()
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.DeclFreeProverContext.AddAxiom(Microsoft.Boogie.Axiom,System.String)
+// uses: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.TypeDeclCollector.Collect(Microsoft.Boogie.VCExprAST.VCExpr)
+// adds: COLLECTOR_LOG Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.TypeDeclCollector
+// adds: VARIABLE_OF Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprVar
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprUnary
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBinary
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprMultiAry
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBinder
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprQuantifier
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCTrigger
+// fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLiteral
+// fields: Boogie.Provers.SMTLib Microsoft.Boogie.ProverInterface
+// fields: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibProverContext
+// fields: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibSolverOptions
+// fields: Boogie.VCExpr Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder
+// names: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibProverContext
+// names: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilderArguments
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLiteral
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprIntLit
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprRealLit
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprConstant
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprNullary
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprUnary
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBinary
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprMultiAry
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprQuantifier
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprNAryOp
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprIfThenElseOp
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBvOp
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBvExtractOp
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBvConcatOp
+// names: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprBoogieFunctionOp
+
+// An axiom has an array with its expression and pieces, one for each part of an `&&` around all of it, because Boogie writes each into an assertion of its own. Without pieces its text cannot be kept.
+// A piece is an array of four things: numbers, the text without names, how the declaration of each symbol ends, and the keys of the log.
+// The numbers: how many symbols, bound variables, entries of the log, and gaps; for each symbol, which entry it is the answer of; the kinds of the entries; for each gap, the letter it stands before, and the name that goes there.
+
+/// Whether the text of an axiom depends on nothing else than what is looked at here.
+fn keeps(p: SMTLibProcessTheoremProver, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    let o = p.libOptions_(vm)
+    if vm.cls(p.AxBuilder_(vm).r) != C_TypeAxiomBuilderArguments || !p.options_(vm).UseWeights_(vm) { return false }
+    if CoreOptions.get_Trace_v(CoreOptions { r: o.r }, vm)? || SMTLibOptions.get_EmitDebugInformation_v(o, vm)? || SMTLibOptions.get_TrackVerificationCoverage_v(o, vm)? { return false }
+    vm.cls(SMTLibProcessTheoremProver.get_Namer_v(p, vm, mut th)?.r) == C_NormalizeNamer
+}
+/// .NET in Microsoft.Boogie.VCExprAST.Boogie2VCExprTranslator.VisitIdentifierExpr: Microsoft.Boogie.VCExprAST.Boogie2VCExprTranslator.LookupVariable(Microsoft.Boogie.Variable)
+pub fn lookVariable(t: Boogie2VCExprTranslator, v: Variable, vm: VM, mut th: Th) -> VCExprVar needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm); vm.root(sf, v.r)
+    let r = Boogie2VCExprTranslator.LookupVariable(t, v, vm, mut th)?
+    if r.r != 0 { vm.putL(r.r, VARIABLE_OF, v.r) }
+    leave(r, sf, mut th)
+}
+/// Into the list of formulas go: the pieces of an axiom whose text is known; an axiom and its formula, if nobody has tried it yet; and else the formula alone.
+/// .NET in Microsoft.Boogie.Checker.Setup: Microsoft.Boogie.ProverContext.AddAxiom(Microsoft.Boogie.Axiom,System.String)
+pub fn addAxiom(c: ProverContext, a: Axiom, s: Str, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm); vm.root(sf, c.r); vm.root(sf + 1, a.r)
+    if vm.cls(c.r) != C_SMTLibProverContext { missing("an axiom for a solver that Dafny does not have") }
+    let d = DeclFreeProverContext { r: c.r }
+    if keeps((SMTLibProverContext { r: c.r }).parent_(vm), vm, mut th)? {
+        let known = vm.getLv(a.r, AXIOM_TEXTS)
+        vm.root(sf + 2, known)
+        if known == 0 || vm.ld(known + 4) != a.expression_(vm).r { append(d, a.r, vm, mut th)? } else if vm.ld(known + 2) > 1 { append(d, known, vm, mut th)?; return leave((), sf, mut th) }
+    }
+    DeclFreeProverContext.AddAxiom_Axiom_String(d, a, s, vm, mut th)?
+    leave((), sf, mut th)
+}
+/// Something that is no formula, into the list of formulas.
+@overflow(wrap) fn append(c: DeclFreeProverContext, o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let l = c.axiomConjuncts_(vm)
+    List.Add(l, Object.null, vm, mut th)?
+    vm.st(l._items_(vm).r + 3 + l._size_(vm).to_u32(), o)
+}
+/// Writes all axioms, and leaves nothing for Boogie's own code but `true` or `false`.
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver.SetupAxioms: Microsoft.Boogie.DeclFreeProverContext.get_Axioms()
+@overflow(wrap) pub fn writeAxioms(c: DeclFreeProverContext, vm: VM, mut th: Th) -> VCExpr needs { Os } fails { Ex } {
+    let sf = th.enter(8, vm)
+    vm.root(sf, c.r)
+    let all = c.axiomConjuncts_(vm)
+    vm.root(sf + 1, all.r)
+    let size = all._size_(vm).to_u32()
+    let some = false
+    let i: u32 = 0
+    while i < size { let k = vm.cls(vm.ld(all._items_(vm).r + 4 + i)); if k == C_Axiom || k == C_Object_s { some = true }; i += 1 }
+    if !some { return leave(DeclFreeProverContext.get_Axioms(c, vm, mut th)?, sf, mut th) }
+    let p = (SMTLibProverContext { r: c.r }).parent_(vm)
+    // Without axioms, only what says that constants are different is left. It comes first.
+    let distinct = c.distincts_(vm)
+    vm.root(sf + 7, distinct.r)
+    DeclFreeProverContext.Reset(c, vm, mut th)?
+    c.distincts_set(distinct, vm)
+    let none = c.axiomConjuncts_(vm)
+    let unique = DeclFreeProverContext.get_Axioms(c, vm, mut th)?
+    vm.root(sf + 2, unique.r)
+    let no = VCExpressionGenerator.NAry_VCExprOp_List(c.gen_(vm), VCExprOp.null, none, vm, mut th)?
+    vm.root(sf + 3, no.r)
+    let and = VCExprOp { r: vm.ld(VCExpressionGenerator.And(c.gen_(vm), no, no, vm, mut th)?.r + 2) }
+    let yes = VCExpressionGenerator.NAry_VCExprOp_List(c.gen_(vm), and, none, vm, mut th)?
+    vm.root(sf + 4, yes.r)
+    c.axiomConjuncts_set(all, vm)
+    // One axiom that says `false` makes all of them `false`.
+    i = 0
+    while i < size { if vm.ld(all._items_(vm).r + 4 + i) == no.r { return leave(no, sf, mut th) }; i += 1 }
+    if unique.r != yes.r { SMTLibProcessTheoremProver.AddAxiom(p, SMTLibProcessTheoremProver.VCExpr2String(p, unique, -1, vm, mut th)?, vm, mut th)? }
+    let begin = newText8("(declare-fun ", vm, mut th)?
+    vm.root(sf + 5, begin.r)
+    let name = newText8("$$generated", vm, mut th)?
+    vm.root(sf + 6, name.r)
+    i = 0
+    while i < size {
+        th.poll(vm)
+        let o = vm.ld(all._items_(vm).r + 4 + i)
+        if vm.cls(o) == C_Object_s {
+            let k: u32 = 1
+            while k < vm.ld(o + 2) { SMTLibProcessTheoremProver.AddAxiom(p, fillPiece(p, vm.ld(o + 4 + k), yes, begin, name, vm, mut th)?, vm, mut th)?; k += 1 }
+        } else if vm.cls(o) == C_Axiom { i += 1; writeFormula(p, VCExpr { r: vm.ld(all._items_(vm).r + 4 + i) }, and, yes, o, vm, mut th)? } else { writeFormula(p, VCExpr { r: o }, and, yes, 0, vm, mut th)? }
+        i += 1
+    }
+    leave(yes, sf, mut th)
+}
+/// Boogie's way for one formula. If it is that of an `axiom`, its text is kept.
+@overflow(wrap) fn writeFormula(p: SMTLibProcessTheoremProver, e: VCExpr, and: VCExprOp, yes: VCExpr, axiom: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if e.r == yes.r { return () }
+    let sf = th.enter(2, vm)
+    // The parts of `&&`, from the left to the right.
+    let parts: Vec<u32> = Vec.new()
+    let todo: Vec<u32> = Vec.new()
+    todo.push(e.r)
+    while todo.len() > 0 {
+        let x = todo[todo.len() - 1]
+        todo.truncate(todo.len() - 1)
+        if vm.cls(x) == C_VCExprBinary && vm.ld(x + 2) == and.r { todo.push((VCExprBinary { r: x }).Argument1_(vm).r); todo.push((VCExprBinary { r: x }).Argument0_(vm).r) } else { parts.push(x) }
+    }
+    if axiom != 0 { vm.root(sf, newArr(C_Object_s, parts.len().to_i64() + 1, 4, vm, mut th)?) }
+    let good = true
+    let i: u64 = 0
+    while i < parts.len() {
+        let x = VCExpr { r: parts[i] }
+        if axiom == 0 { SMTLibProcessTheoremProver.AddAxiom(p, SMTLibProcessTheoremProver.VCExpr2String(p, x, -1, vm, mut th)?, vm, mut th)? } else {
+            let k = makePiece(p, x, yes, vm, mut th)?
+            if k == 0 { good = false } else { vm.st(vm.ld(sf) + 5 + i.to_u32(), k) }
+        }
+        i += 1
+    }
+    if axiom != 0 { if !good { vm.root(sf, newArr(C_Object_s, 1, 4, vm, mut th)?) }; vm.st(vm.ld(sf) + 4, (Axiom { r: axiom }).expression_(vm).r); vm.putLv(axiom, AXIOM_TEXTS, vm.ld(sf)) }
+    leave((), sf, mut th)
+}
+/// The symbols of a formula in the order in which Boogie declares them. False if there is something in it that a text cannot be kept for.
+@overflow(wrap) fn symbols(e: u32, l: SMTLibExprLineariser, mut found: Vec<u32>, mut bound: Vec<u32>, mut binds: u32, deep: u32, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if deep > 1000 { return false }
+    let c = vm.cls(e)
+    if c == C_VCExprLiteral || c == C_VCExprIntLit || c == C_VCExprRealLit { return true }
+    if c == C_VCExprVar || c == C_VCExprConstant {
+        for b in bound.view_of() { if b == e { return true } }
+        if (VCExprVar { r: e }).VarKind_(vm) != 0 { return false }
+        for f in found.view_of() { if f == e { return true } }
+        found.push(e)
+        return true
+    }
+    if c == C_VCExprQuantifier {
+        let q = VCExprBinder { r: e }
+        let had = bound.len()
+        let l0 = q.BoundVars_(vm)
+        let i: u32 = 0
+        while i < l0._size_(vm).to_u32() {
+            let v = vm.ld(l0._items_(vm).r + 4 + i)
+            // Boogie keeps these two names as they are.
+            if begins((VCExprVar { r: v }).Name_(vm), "type", vm) || begins((VCExprVar { r: v }).Name_(vm), "ControlFlow", vm) { return false }
+            bound.push(v)
+            binds += 1
+            i += 1
+        }
+        let ts = (VCExprQuantifier { r: e }).Triggers_(vm)
+        i = 0
+        while i < ts._size_(vm).to_u32() {
+            let es = (VCTrigger { r: vm.ld(ts._items_(vm).r + 4 + i) }).Exprs_(vm)
+            let k: u32 = 0
+            while k < es._size_(vm).to_u32() { if !symbols(vm.ld(es._items_(vm).r + 4 + k), l, mut found, mut bound, mut binds, deep + 1, vm, mut th)? { return false }; k += 1 }
+            i += 1
+        }
+        let r = symbols(q.Body_(vm).r, l, mut found, mut bound, mut binds, deep + 1, vm, mut th)?
+        bound.truncate(had)
+        return r
+    }
+    if c != C_VCExprNullary && c != C_VCExprUnary && c != C_VCExprBinary && c != C_VCExprMultiAry { return false }
+    let op = vm.ld(e + 2)
+    let k = vm.cls(op)
+    if k == C_VCExprBoogieFunctionOp {
+        let f = Function { r: vm.ld(op + 2) }
+        if vm.cls(f.r) != C_Function { return false }
+        let had = false
+        for x in found.view_of() { if x == f.r { had = true } }
+        if !had && SMTLibExprLineariser.ExtractBuiltin(l, f, vm, mut th)?.r == 0 { found.push(f.r) }
+    } else if k != C_VCExprNAryOp && k != C_VCExprIfThenElseOp && k != C_VCExprBvOp && k != C_VCExprBvExtractOp && k != C_VCExprBvConcatOp { return false }
+    if c == C_VCExprNullary { return true }
+    if c == C_VCExprUnary { return symbols((VCExprUnary { r: e }).Argument_(vm).r, l, mut found, mut bound, mut binds, deep + 1, vm, mut th)? }
+    if c == C_VCExprBinary { return symbols((VCExprBinary { r: e }).Argument0_(vm).r, l, mut found, mut bound, mut binds, deep + 1, vm, mut th)? && symbols((VCExprBinary { r: e }).Argument1_(vm).r, l, mut found, mut bound, mut binds, deep + 1, vm, mut th)? }
+    let a = (VCExprMultiAry { r: e }).arguments_(vm)
+    let i: u32 = 0
+    while i < a._size_(vm).to_u32() { if !symbols(vm.ld(a._items_(vm).r + 4 + i), l, mut found, mut bound, mut binds, deep + 1, vm, mut th)? { return false }; i += 1 }
+    true
+}
+
+/// The answer of today's builder to the question that an earlier one was asked.
+fn ask(b: TypeAxiomBuilderArguments, kind: u32, key: u32, translator: Boogie2VCExprTranslator, at: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let a = TypeAxiomBuilder { r: b.r }
+    let i = TypeAxiomBuilderIntBoolU { r: b.r }
+    match kind {
+        ASK_FUNCTION => TypeAxiomBuilderArguments.Typed2Untyped(b, Function { r: key }, vm, mut th)?.r,
+        ASK_VARIABLE => { let v = Boogie2VCExprTranslator.LookupVariable(translator, Variable { r: key }, vm, mut th)?; vm.root(at, v.r); vm.putL(v.r, VARIABLE_OF, key); TypeAxiomBuilder.Typed2Untyped_VCExprVar(a, v, vm, mut th)?.r },
+        ASK_CAST_TO => TypeAxiomBuilderIntBoolU.CastTo(i, Type_0 { r: key }, vm, mut th)?.r,
+        ASK_CAST_FROM => TypeAxiomBuilderIntBoolU.CastFrom(i, Type_0 { r: key }, vm, mut th)?.r,
+        ASK_BASIC => functionOf(TypeAxiomBuilder.GetBasicTypeRepr(a, Type_0 { r: key }, vm, mut th)?, vm),
+        ASK_CTOR => TypeAxiomBuilder.GetTypeCtorRepr(a, TypeCtorDecl { r: key }, vm, mut th)?.r,
+        ASK_ABSTRACT => MapTypeAbstractionBuilder.AbstractMapType(TypeAxiomBuilder.get_MapTypeAbstracter_v(a, vm, mut th)?, MapType { r: key }, vm, mut th)?.Decl_(vm).r,
+        ASK_MAP_CTOR => { let t = MapTypeAbstractionBuilder.AbstractMapType(TypeAxiomBuilder.get_MapTypeAbstracter_v(a, vm, mut th)?, MapType { r: key }, vm, mut th)?; vm.root(at, t.r); TypeAxiomBuilder.GetTypeCtorRepr(a, t.Decl_(vm), vm, mut th)?.r },
+        ASK_SELECT => MapTypeAbstractionBuilder.Select_at(TypeAxiomBuilder.get_MapTypeAbstracter_v(a, vm, mut th)?, MapType { r: key }, Loc { o: at, k: 0 }, vm, mut th)?.r,
+        ASK_STORE => MapTypeAbstractionBuilder.Store_at(TypeAxiomBuilder.get_MapTypeAbstracter_v(a, vm, mut th)?, MapType { r: key }, Loc { o: at, k: 0 }, vm, mut th)?.r,
+        _ => { missing("an axiom's text with a question that is not known"); 0 },
+    }
+}
+/// The number in a name `$generated` or `$generated@@12` that begins at a letter of a text, one higher so that the first has 0, and where the name ends. -1 if there is none.
+@overflow(wrap) fn madeName(s: u32, from: u32, n: u32, vm: VM, mut end: u32) -> i32 {
+    let g = "$$generated"
+    let b: [u8] = g
+    let i: u32 = 0
+    while i < 10 { if from + i >= n || vm.letter(s, from + i) != b[i.to_u64()].to_u16() { return -1 }; i += 1 }
+    end = from + 10
+    if end + 2 < n && vm.letter(s, end) == '@' && vm.letter(s, end + 1) == '@' && vm.letter(s, end + 2) >= '0' && vm.letter(s, end + 2) <= '9' {
+        let k: i32 = 0
+        end += 2
+        while end < n && vm.letter(s, end) >= '0' && vm.letter(s, end) <= '9' { k = k * 10 + (vm.letter(s, end) - '0').to_i32(); end += 1 }
+        return k + 1
+    }
+    0
+}
+/// Boogie's text for one part of an axiom, and what is needed to write it again. 0 if it cannot be kept.
+@overflow(wrap) fn makePiece(p: SMTLibProcessTheoremProver, e: VCExpr, yes: VCExpr, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let sf = th.enter(8, vm)
+    vm.root(sf, p.r); vm.root(sf + 1, e.r); vm.root(sf + 2, yes.r)
+    let b = p.AxBuilder_(vm)
+    let log = newArr(C_Object_s, 2 + 2 * LOG_MOST.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 3, log)
+    vm.st(log + 4, newArr(C_Int32_s, 2 + LOG_MOST.to_i64(), 4, vm, mut th)?)
+    vm.putL(b.r, BUILDER_LOG, log)
+    vm.putL(p.DeclCollector_(vm).r, COLLECTOR_LOG, log)
+    let text = SMTLibProcessTheoremProver.VCExpr2String(p, e, -1, vm, mut th)?
+    vm.root(sf + 4, text.r)
+    vm.putL(b.r, BUILDER_LOG, 0)
+    vm.putL(p.DeclCollector_(vm).r, COLLECTOR_LOG, 0)
+    SMTLibProcessTheoremProver.AddAxiom(p, text, vm, mut th)?
+    let k = vm.ld(log + 4)
+    let asked = vm.ld(k + 4)
+    if vm.ld(k + 5) != 0 { return leave(0, sf, mut th) }
+    // The names in the text: which gap has which number.
+    let n = vm.ld(text.r + 2)
+    let gaps: Vec<u32> = Vec.new()
+    let numbers: Vec<i32> = Vec.new()
+    let rest: Vec<u16> = Vec.new()
+    let i: u32 = 0
+    while i < n {
+        let end: u32 = 0
+        let x = if vm.letter(text.r, i) == '$' { madeName(text.r, i, n, vm, mut end) } else { -1 }
+        if x >= 0 { gaps.push(rest.len().to_u32()); numbers.push(x); i = end } else { rest.push(vm.letter(text.r, i)); i += 1 }
+    }
+    leave(keepPiece(p, log, gaps.view_of(), numbers.view_of(), rest.view_of(), text, vm, mut th)?, sf, mut th)
+}
+/// The formula that Boogie looks for symbols in: without types, and sorted. The log keeps it at its end.
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver.VCExpr2String: Microsoft.Boogie.SMTLib.TypeDeclCollector.Collect(Microsoft.Boogie.VCExprAST.VCExpr)
+@overflow(wrap) pub fn collect(c: TypeDeclCollector, e: VCExpr, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let log = vm.getL(c.r, COLLECTOR_LOG)
+    if log != 0 && vm.ld(log + 5 + 2 * LOG_MOST) == 0 { vm.st(log + 5 + 2 * LOG_MOST, e.r) }
+    TypeDeclCollector.Collect(c, e, vm, mut th)?
+}
+/// Makes the piece, writes the text with it, and compares.
+@overflow(wrap) fn keepPiece(p: SMTLibProcessTheoremProver, log: u32, gaps: [u32], numbers: [i32], rest: [u16], text: Str, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let sf = th.enter(8, vm)
+    vm.root(sf, p.r); vm.root(sf + 1, log); vm.root(sf + 6, text.r)
+    let e = vm.ld(log + 5 + 2 * LOG_MOST)
+    let l = SMTLibExprLineariser.new_SMTLibOptions(p.libOptions_(vm), vm, mut th)?
+    vm.root(sf + 2, l.r)
+    let found: Vec<u32> = Vec.new()
+    let bound: Vec<u32> = Vec.new()
+    let binds: u32 = 0
+    if e == 0 || !symbols(e, l, mut found, mut bound, mut binds, 0, vm, mut th)? { return leave(0, sf, mut th) }
+    let namer = SMTLibProcessTheoremProver.get_Namer_v(p, vm, mut th)?
+    vm.root(sf + 3, namer.r)
+    let count = found.len().to_u32()
+    let k = vm.ld(log + 4)
+    let asked = vm.ld(k + 4)
+    // The number that each symbol has now, and the entry that asked for it.
+    let of: Vec<i32> = Vec.new()
+    let by: Vec<u32> = Vec.new()
+    let names: Vec<u32> = Vec.new()
+    for f in found.view_of() {
+        let s = ScopedNamer.get_Item(namer, Object { r: f }, vm, mut th)?
+        let end: u32 = 0
+        let x = if s.r == 0 { -1 } else { madeName(s.r, 0, vm.ld(s.r + 2), vm, mut end) }
+        if x < 0 || end != vm.ld(s.r + 2) { return leave(0, sf, mut th) }
+        let i: u32 = 0
+        while i < asked && (vm.ld(log + 6 + 2 * i) != f || vm.ld(k + 6 + i) == ASK_ABSTRACT) { i += 1 }
+        if i == asked { return leave(0, sf, mut th) }
+        of.push(x)
+        by.push(i)
+        names.push(s.r)
+    }
+    // Other names are those of bound variables. They got the numbers behind all that were there before, in the order of the text.
+    let high: i32 = -1
+    for x in numbers { if x > high { high = x } }
+    let m = 4 + count + asked + 2 * gaps.len().to_u32()
+    let at = newArr(C_Int32_s, m.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 4, at)
+    vm.st(at + 4, count); vm.st(at + 5, binds); vm.st(at + 6, asked); vm.st(at + 7, gaps.len().to_u32())
+    let i: u32 = 0
+    while i < count { vm.st(at + 8 + i, by[i.to_u64()]); i += 1 }
+    i = 0
+    while i < asked { vm.st(at + 8 + count + i, vm.ld(k + 6 + i)); i += 1 }
+    let g = at + 8 + count + asked
+    let j: u64 = 0
+    while j < gaps.len() {
+        let which = count + (numbers[j] - (high + 1 - binds.to_i32())).to_u32()
+        i = 0
+        while i < count { if of[i.to_u64()] == numbers[j] { which = i }; i += 1 }
+        if which >= count + binds { return leave(0, sf, mut th) }
+        vm.st(g + 2 * j.to_u32(), gaps[j]); vm.st(g + 1 + 2 * j.to_u32(), which)
+        j += 1
+    }
+    let r = newArr(C_Object_s, 4, 4, vm, mut th)?
+    vm.root(sf + 5, r)
+    vm.st(r + 4, at)
+    vm.st(r + 5, newText(rest, vm, mut th)?.r)
+    // How each declaration ends: ` (T@U Int) Bool)`.
+    let ends = newArr(C_Str_s, count.to_i64(), 4, vm, mut th)?
+    vm.st(r + 6, ends)
+    i = 0
+    while i < count { vm.st(ends + 4 + i, declared(l, found[i.to_u64()], vm, mut th)?.r); i += 1 }
+    let keys = newArr(C_Object_s, asked.to_i64(), 4, vm, mut th)?
+    vm.st(r + 7, keys)
+    i = 0
+    while i < asked { vm.st(keys + 4 + i, vm.ld(log + 5 + 2 * i)); i += 1 }
+    // It is only kept if it gives Boogie's own text.
+    let again = pieceText(r, names.view_of(), high + 1 - binds.to_i32(), vm, mut th)?
+    leave(if Str.op_Equality(again, text, vm)? { r } else { 0 }, sf, mut th)
+}
+/// What stands behind the name of a symbol in its declaration.
+@overflow(wrap) fn declared(l: SMTLibExprLineariser, s: u32, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, l.r)
+    let t: Vec<u8> = Vec.new()
+    if vm.cls(s) != C_Function {
+        put(mut t, " () ")
+        SMTLibExprLineariser.TypeToString(l, (VCExprVar { r: s }).VarType_(vm), vm, mut th)?.utf8(vm, mut t)
+    } else {
+        put(mut t, " (")
+        let ps = DeclWithFormals.get_InParams(DeclWithFormals { r: s }, vm)
+        let i: u32 = 0
+        while i < ps._size_(vm).to_u32() { if i > 0 { t.push(' ') }; SMTLibExprLineariser.TypeToString(l, typeOfVariable(vm.ld(ps._items_(vm).r + 4 + i), vm), vm, mut th)?.utf8(vm, mut t); i += 1 }
+        put(mut t, ") ")
+        SMTLibExprLineariser.TypeToString(l, typeOfVariable(vm.ld(DeclWithFormals.get_OutParams(DeclWithFormals { r: s }, vm)._items_(vm).r + 4), vm), vm, mut th)?.utf8(vm, mut t)
+    }
+    t.push(')')
+    leave(newText8(t.view_of(), vm, mut th)?, sf, mut th)
+}
+fn typeOfVariable(v: u32, vm: VM) -> Type_0 { (Variable { r: v }).typedIdent_(vm)._type_(vm) }
+/// Letters of the name with this number, where 0 is `$generated` and 1 is `$generated@@0`.
+@overflow(wrap) fn madeLength(x: i32) -> u32 { if x == 0 { return 10 }; let n: u32 = 13; let k = (x - 1) / 10; while k > 0 { n += 1; k = k / 10 }; n }
+/// The text with these names of the symbols, and with bound variables that begin at the number `next`.
+@overflow(wrap) fn pieceText(r: u32, names: [u32], next: i32, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let at = vm.ld(r + 4)
+    let rest = vm.ld(r + 5)
+    let count = vm.ld(at + 4)
+    let gaps = vm.ld(at + 7)
+    let g = at + 8 + count + vm.ld(at + 6)
+    let n = vm.ld(rest + 2)
+    let long = n
+    let j: u32 = 0
+    while j < gaps { let w = vm.ld(g + 1 + 2 * j); long += if w < count { vm.ld(names[w.to_u64()] + 2) } else { madeLength(next + (w - count).to_i32()) }; j += 1 }
+    let s = newString(long.to_i32(), vm, mut th)?
+    let made: [u8] = "$$generated@@"
+    let i: u32 = 0
+    let o: u32 = 0
+    j = 0
+    while j <= gaps {
+        let to = if j < gaps { vm.ld(g + 2 * j) } else { n }
+        while i < to { vm.letter_set(s.r, o, vm.letter(rest, i)); i += 1; o += 1 }
+        if j < gaps {
+            let w = vm.ld(g + 1 + 2 * j)
+            if w < count {
+                let q = names[w.to_u64()]
+                let k: u32 = 0
+                let m = vm.ld(q + 2)
+                while k < m { vm.letter_set(s.r, o, vm.letter(q, k)); k += 1; o += 1 }
+            } else {
+                let x = next + (w - count).to_i32()
+                let m = madeLength(x)
+                let k: u32 = 0
+                while k < m && k < 12 { vm.letter_set(s.r, o + k, made[k.to_u64()].to_u16()); k += 1 }
+                let v = x - 1
+                k = m
+                while k > 12 { k -= 1; vm.letter_set(s.r, o + k, (48 + v % 10).to_u16()); v = v / 10 }
+                o += m
+            }
+        }
+        j += 1
+    }
+    leaveText(s)
+}
+@inline(always) fn leaveText(s: Str) -> Str { published(); s }
+/// Does all that Boogie does for a formula, with the piece that was kept.
+@overflow(wrap) fn fillPiece(p: SMTLibProcessTheoremProver, r: u32, yes: VCExpr, begin: Str, name: Str, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let sf = th.enter(14, vm)
+    vm.box(sf + 6, FRAME_REF)
+    vm.box(sf + 10, FRAME_PLAIN + 1)
+    vm.root(sf, p.r); vm.root(sf + 1, r); vm.root(sf + 2, yes.r); vm.root(sf + 3, begin.r); vm.root(sf + 4, name.r)
+    let at = vm.ld(r + 4)
+    let count = vm.ld(at + 4)
+    let binds = vm.ld(at + 5)
+    let asked = vm.ld(at + 6)
+    let b = TypeAxiomBuilderArguments { r: p.AxBuilder_(vm).r }
+    let translator = (DeclFreeProverContext { r: p.ctx_(vm).r }).translator_(vm)
+    // The builder keeps all its answers.
+    let answers: Vec<u32> = Vec.with_capacity<u32>(asked.to_u64())
+    let i: u32 = 0
+    while i < asked { answers.push(ask(b, vm.ld(at + 8 + count + i), vm.ld(vm.ld(r + 7) + 4 + i), translator, sf + 8, vm, mut th)?); i += 1 }
+    let namer = SMTLibProcessTheoremProver.get_Namer_v(p, vm, mut th)?
+    vm.root(sf + 5, namer.r)
+    let functions = TypeDeclCollector.get_KnownFunctions(p.DeclCollector_(vm), vm, mut th)?
+    let variables = TypeDeclCollector.get_KnownVariables(p.DeclCollector_(vm), vm, mut th)?
+    let names: Vec<u32> = Vec.with_capacity<u32>(count.to_u64())
+    i = 0
+    while i < count {
+        let s = answers[vm.ld(at + 8 + i).to_u64()]
+        let f = vm.cls(s) == C_Function
+        if HashSet.Add_2(if f { functions } else { variables }, Object { r: s }, vm, mut th)? {
+            let q = SMTLibNameUtils.GetQuotedName(UniqueNamer { r: namer.r }, Object { r: s }, if f { NamedDeclaration.get_Name(NamedDeclaration { r: s }, vm) } else { (VCExprVar { r: s }).Name_(vm) }, vm, mut th)?
+            names.push(q.r)
+            SMTLibProcessTheoremProver.AddTypeDecl(p, Str.Concat_String_String_String(begin, q, Str { r: vm.ld(vm.ld(r + 6) + 4 + i) }, vm, mut th)?, vm, mut th)?
+        } else { names.push(ScopedNamer.get_Item(namer, Object { r: s }, vm, mut th)?.r) }
+        i += 1
+    }
+    // Axioms about types that the builder has made just now come before the text. This is Boogie's code for them.
+    if (TypeAxiomBuilder { r: b.r }).IncTypeAxioms_(vm)._size_(vm) != 0 { let _ = SMTLibProcessTheoremProver.VCExpr2String(p, yes, -1, vm, mut th)? }
+    // Bound variables get the next numbers.
+    let counters = namer.CurrentCounters_(vm)
+    let next = if IDictionary_2_R_Int32.TryGetValue_v(counters, Object { r: name.r }, Loc { o: sf + 12, k: 0 }, vm, mut th)? { vm.getI(sf + 12, 0) + 1 } else { 0 }
+    if binds != 0 { IDictionary_2_R_Int32.set_Item_v(counters, Object { r: name.r }, next + binds.to_i32() - 1, vm, mut th)? }
+    leave(pieceText(r, names.view_of(), next, vm, mut th)?, sf, mut th)
+}
