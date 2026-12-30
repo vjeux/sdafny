@@ -1,0 +1,19 @@
+namespace sdafny
+
+// Project files and the head of `.doo` files. Tomlyn puts what is in such a file into the properties of a class, which it finds by their names.
+
+// properties: DafnyCore Microsoft.Dafny.DafnyProjectFile
+// properties: DafnyCore DafnyCore.DooFile+ManifestData
+// interfaces: DafnyCore Microsoft.Dafny.DafnyProjectFile
+// interfaces: DafnyCore DafnyCore.DooFile+ManifestData
+// interfaces: System.Private.CoreLib System.String[]
+// interfaces: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]
+// interfaces: Tomlyn Tomlyn.Model.TomlArray
+// interfaces: Tomlyn Tomlyn.Model.TomlTable
+// interfaces: Tomlyn Tomlyn.Model.TomlTableArray
+// by name: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]
+
+// makes: System.Attribute[]
+/// Tomlyn looks for attributes that say that a property has another name in the file. None of Dafny's classes has one.
+/// .NET in Tomlyn.TomlModelOptions.DefaultGetPropertyNameImpl: System.Reflection.CustomAttributeExtensions.GetCustomAttributes(System.Reflection.MemberInfo)
+pub fn noAttributes(m: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Object { r: newArr(C_Attribute_s, 0, 4, vm, mut th)? } }

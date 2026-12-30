@@ -1910,6 +1910,15 @@ impl Builder {
                 }
             }
         }
+        if let Some(n) = natives::inside(self.m, m) {
+            let args: Vec<Opd> = args.into_iter().zip(m.takes()).map(|(v, t)| self.to(v, t)).collect();
+            let t = m.sig().ret;
+            if t.is_void() {
+                return self.act(Op::Extra(n, m), args);
+            }
+            let o = self.make(t, Op::Extra(n, m), args);
+            return self.push(o, t);
+        }
         if self.intrinsic(m, &args) {
             return;
         }
@@ -2120,6 +2129,22 @@ impl Builder {
             if name == "UsingResourceKeys" {
                 self.push(truth(false), Ty::prim(Prim::Bool));
                 return true;
+            }
+        }
+        // The same for classes with the name of such a file, which ask a `ResourceManager`. There is only the file for all languages.
+        let me = self.m.0.def.owner();
+        if texts::named(me) {
+            if name == "get_ResourceManager" && std::ptr::eq(d, me) {
+                self.push(Opd::Null, m.sig().ret);
+                return true;
+            }
+            if let ("ResourceManager", "GetString", Some(Val::Op(Opd::Text(t), _))) = (d.name, name, a.get(1)) {
+                let key = String::from_utf16_lossy(natives::text_of(*t));
+                if let Some(t) = texts::in_class(me, &key) {
+                    let t = natives::text(&t.encode_utf16().collect::<Vec<_>>());
+                    self.push(Opd::Text(t), Ty::string());
+                    return true;
+                }
             }
         }
         if d.module.m.name != "System.Private.CoreLib" {

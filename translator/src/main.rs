@@ -159,6 +159,10 @@ fn run(args: Vec<String>) {
             for (s, n) in m.iter() {
                 println!("  {n} {s}");
             }
+            println!("{} methods in gaps", r.left_out.len());
+            for m in &r.left_out {
+                println!("  gap: {m}");
+            }
         }
         // The files in an assembly.
         ["files", dll] => {

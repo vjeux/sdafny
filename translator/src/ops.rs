@@ -595,6 +595,7 @@ impl Emit<'_> {
                 let e = format!("{}.Invoke_v({}){}", self.p.names.class(t), v.join(", "), Self::q(fx));
                 self.as_type(e, have.sig().ret, ret)
             }
+            Op::Extra(n, m) => return Some(self.native_text(n, &m.takes(), m.0.owner, args, ret)),
             Op::Start(t) => {
                 if t.0.any {
                     format!("startAt({}, vm, mut th)?", self.statics(*t))
@@ -677,30 +678,8 @@ impl Emit<'_> {
         }
         let f = Fun::Code(c.m, c.lent);
         if let Some(n) = natives::of(c.m) {
-            let mut v = self.texts_of(args, &takes.iter().map(|t| Some(*t)).collect::<Vec<_>>(), n.lent, true);
-            for (i, x) in v.iter_mut().enumerate() {
-                // The runtime may take a reference as another type than the method has.
-                if n.lent >> i & 1 != 0 {
-                    continue;
-                }
-                let have = self.ty(takes[i]);
-                let want = &n.params[i];
-                if have != *want && takes[i].is_ref() {
-                    *x = format!("{want} {{ r: {}.r }}", paren(x));
-                }
-            }
-            if n.params.len() > v.len() {
-                v.push(match c.m.0.args.first() {
-                    Some(t) => self.class(*t),
-                    None => self.class(c.m.0.owner),
-                });
-            }
-            self.args_end(n.fx, &mut v);
-            let e = format!("{}({}){}", n.name, v.join(", "), Self::q(n.fx));
-            return match ret {
-                Some(t) if t.is_ref() && self.ty(t) != n.ret => format!("{} {{ r: {}.r }}", self.ty(t), paren(&e)),
-                _ => e,
-            };
+            let class = c.m.0.args.first().copied().unwrap_or(c.m.0.owner);
+            return self.native_text(n, &takes, class, args, ret);
         }
         if !self.p.r.codes.contains_key(&self.p.code(f)) {
             return self.absent(&c.m.to_string(), ret);
@@ -714,6 +693,30 @@ impl Emit<'_> {
         self.args_end(fx, &mut v);
         let e = format!("{}({}){}", self.p.names.fun(self.p.code(f)), v.join(", "), Self::q(fx));
         self.as_type(e, code.sig().ret, ret)
+    }
+    /// A call of a function of the runtime. One that takes more than the method gets a class, too.
+    fn native_text(&mut self, n: &natives::Native, takes: &[Ty], class: Ty, args: &[Arg], ret: Option<Ty>) -> String {
+        let mut v = self.texts_of(args, &takes.iter().map(|t| Some(*t)).collect::<Vec<_>>(), n.lent, true);
+        for (i, x) in v.iter_mut().enumerate() {
+            // The runtime may take a reference as another type than the method has.
+            if n.lent >> i & 1 != 0 {
+                continue;
+            }
+            let have = self.ty(takes[i]);
+            let want = &n.params[i];
+            if have != *want && takes[i].is_ref() {
+                *x = format!("{want} {{ r: {}.r }}", paren(x));
+            }
+        }
+        if n.params.len() > v.len() {
+            v.push(self.class(class));
+        }
+        self.args_end(n.fx, &mut v);
+        let e = format!("{}({}){}", n.name, v.join(", "), Self::q(n.fx));
+        match ret {
+            Some(t) if t.is_ref() && self.ty(t) != n.ret => format!("{} {{ r: {}.r }}", self.ty(t), paren(&e)),
+            _ => e,
+        }
     }
     /// Shared code gives back what it knows, which can be less than what the caller knows.
     fn as_type(&self, e: String, has: Ty, want: Option<Ty>) -> String {

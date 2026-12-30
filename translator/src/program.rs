@@ -130,6 +130,22 @@ pub fn row_of(m: Meth) -> Option<Row> {
     }
     m.0.owner.0.any.then_some(Row::Type(m.0.owner))
 }
+/// The interfaces of a type as .NET lists them: an array has some for its elements, too.
+pub fn interfaces_of(t: Ty) -> Vec<Ty> {
+    let mut v = t.interfaces().to_vec();
+    if let Kind::Array(e) = t.0.k {
+        v = Ty::array_class().interfaces().to_vec();
+        v.extend(["IList`1", "ICollection`1", "IEnumerable`1", "IReadOnlyList`1", "IReadOnlyCollection`1"].map(|n| Ty::def(core().find("System.Collections.Generic", n).unwrap(), &[e])));
+    }
+    v
+}
+/// The row that a caller passes to a method. What kind of row it is says the shared code, which can know less than this method.
+pub fn row_for(m: Meth) -> Option<Row> {
+    Some(match row_of(m.shape())? {
+        Row::Meth(_) => Row::Meth(m),
+        Row::Type(_) => Row::Type(m.0.owner),
+    })
+}
 /// How many generic classes stand above a type.
 fn level(t: Ty) -> u32 {
     t.chain().skip(1).filter(|p| p.0.any).count() as u32
@@ -194,6 +210,10 @@ impl Program {
         });
         r.statics.iter().for_each(|s| add(s.0));
         crate::natives::names().into_iter().for_each(|t| add(t));
+        for t in crate::natives::interfaces() {
+            add(t);
+            interfaces_of(t).into_iter().for_each(|t| add(t));
+        }
         for t in r.made.iter().chain(&r.named) {
             t.interfaces().iter().for_each(|t| add(*t));
         }
@@ -391,7 +411,7 @@ impl Program {
     }
     fn pass(&self, f: Fun, v: &mut Vec<Look>) {
         if f.meth().any() && self.context(f) == Context::Given {
-            v.push(Look::Row(row_of(f.meth()).unwrap()));
+            v.push(Look::Row(row_for(f.meth()).unwrap()));
         }
     }
     /// How a function gets its row.
@@ -532,7 +552,13 @@ impl Program {
                     }
                     // What it is made of has a number, too: its name needs that.
                     match t.0.k {
-                        Kind::Def(_, a) => a.iter().for_each(|t| all_of(*t, all)),
+                        Kind::Def(d, a) => {
+                            a.iter().for_each(|t| all_of(*t, all));
+                            // A generic type can be asked for its definition.
+                            if !a.is_empty() {
+                                all.insert(Ty::def(d, &[]));
+                            }
+                        }
                         Kind::Array(t) | Kind::Multi(t, _) | Kind::ByRef(t) | Kind::Ptr(t) => all_of(t, all),
                         _ => {}
                     }
@@ -742,6 +768,7 @@ impl Program {
             Op::Data(_) | Op::Callback(_) => 0,
             Op::Poll => VM | TH | OS | GC,
             Op::Assembly(_) => all,
+            Op::Extra(n, _) => n.fx,
             Op::CopyBytes | Op::FillBytes => VM | OS | FAILS,
             Op::Call(_) | Op::New(_) | Op::Invoke(_) => 0,
         }

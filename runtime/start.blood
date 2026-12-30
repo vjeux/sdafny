@@ -28,7 +28,6 @@ pub const HEAP_START: u32 = (MAIN_BASE + MAIN_STACK + BLOCK - 1) / BLOCK * BLOCK
         env: env
         args: args
         deep: deep
-        words: shadow(deep)
     }
     vm.st(G_TOP, vm.gc.first)
     vm.st(G_LARGE_AT, vm.gc.first)
@@ -50,9 +49,10 @@ pub const HEAP_START: u32 = (MAIN_BASE + MAIN_STACK + BLOCK - 1) / BLOCK * BLOCK
 /// Runs the program on the main thread, whose native stack may reach down to `low`.
 @overflow(wrap) pub fn launch(vm: VM, low: u64) -> u8 needs { Os } {
     vm.setT(1, T_BASE, MAIN_BASE)
-    vm.setT(1, T_SP, MAIN_BASE + OWN_WORDS)
+    vm.setT(1, T_SP, MAIN_BASE + OWN_WORDS + PIECE_HEAD)
+    vm.st(MAIN_BASE + OWN_WORDS + 3, MAIN_STACK - OWN_WORDS)
     vm.setT(1, T_STATE, RUNNING)
-    let th = Th.new(1, MAIN_BASE, MAIN_STACK, low, vm)
+    let th = Th.new(1, MAIN_BASE, low, vm)
     th.sync(vm)
     let code = try { ran(vm, mut th)? } catch { e => { uncaught(e, vm, mut th); 134 } }
     th.awaitUsers(vm)

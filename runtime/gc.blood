@@ -468,7 +468,11 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
             let base = vm.t(id, T_BASE)
             let own: [u32] = OWN_REFS
             for a in own { reach(vm.ld(base + a), color, vm, mut work) }
-            frames(base + OWN_WORDS, vm.t(id, T_SP), color, vm, mut work)
+            // Its frames, piece by piece: see `Th.look`.
+            let p = base + OWN_WORDS
+            let sp = vm.t(id, T_SP)
+            while sp - p > vm.ld(p + 3) { let next = vm.ld(p + 2); frames(p + PIECE_HEAD, vm.ld(next + 1), color, vm, mut work); p = next }
+            frames(p + PIECE_HEAD, sp, color, vm, mut work)
         }
         id += 1
     }

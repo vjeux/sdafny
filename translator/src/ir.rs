@@ -156,6 +156,8 @@ pub enum Op {
     Delegate(Ty, Meth, bool),
     Call(Call),
     Invoke(Meth),
+    /// A function of the runtime that stands for a call in this method alone, and what was called.
+    Extra(&'static crate::natives::Native, Meth),
     /// The initializer of a class has to have run.
     Start(Ty),
     /// Copies data of the program into an array, or answers where they are.

@@ -2,6 +2,10 @@
 //! method they stand for, in a comment above them:
 //!
 //!     /// .NET: System.Buffer.Memmove(System.Byte&,System.Byte&,System.UIntPtr)
+//!
+//! A function can also stand for a method only where one certain other method calls it:
+//!
+//!     /// .NET in Microsoft.Dafny.DafnyOptions.CopyTo: System.Type.GetFields(System.Reflection.BindingFlags)
 
 use crate::ir::*;
 use crate::types::*;
@@ -17,7 +21,7 @@ pub const FAILS: u32 = 8;
 /// The collector can run while it runs.
 pub const GC: u32 = 16;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Native {
     /// The function in Blood.
     pub name: String,
@@ -32,6 +36,17 @@ pub struct Native {
 }
 
 static NATIVES: OnceLock<HashMap<String, Native>> = OnceLock::new();
+/// The same for calls in one method alone: by the names of both.
+static INSIDE: OnceLock<HashMap<(String, String), Native>> = OnceLock::new();
+/// The function for a call of a method that another one makes.
+pub fn inside(by: Meth, m: Meth) -> Option<&'static Native> {
+    let all = INSIDE.get()?;
+    if all.is_empty() {
+        return None;
+    }
+    let by = by.0.def.full();
+    all.keys().any(|k| k.0 == by).then(|| all.get(&(by, key(m.0.def)))).flatten()
+}
 /// Methods that the runtime needs: each one, and whether the class of the object says which one runs.
 static NEEDS: Mutex<Vec<(String, bool)>> = Mutex::new(vec![]);
 /// Classes of which the runtime makes objects, or arrays of them.
@@ -47,9 +62,60 @@ pub fn makes() -> Vec<Ty> {
 /// Classes that the program makes objects of by their names: the assembly, and the class. Nothing in the code says so.
 static BY_NAME: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
 pub fn by_name() -> Vec<Ty> {
-    BY_NAME.lock().unwrap().iter().filter_map(|(a, c)| {
-        let m = assembly(a)?;
-        Some(m.types().iter().find(|t| t.full() == *c).unwrap_or_else(|| panic!("{a} has no {c}")).own())
+    BY_NAME.lock().unwrap().iter().filter_map(|(a, c)| written(assembly(a)?, c)).collect()
+}
+/// A type as .NET writes it, with arguments between brackets: ``System.Collections.Generic.List`1[System.String]``, and with `[]` behind an array. The first name is looked up in the assembly, and those of the arguments where they can be found.
+fn written(m: &'static Mod, name: &str) -> Option<Ty> {
+    if let Some(e) = name.strip_suffix("[]") {
+        return Some(Ty::array(written(m, e)?));
+    }
+    let find = |m: &'static Mod, n: &str| m.types().iter().copied().find(|t| t.full() == n);
+    let (n, args) = name.split_once('[').map_or((name, None), |(n, a)| (n, Some(a.strip_suffix(']').unwrap())));
+    let d = find(m, n).or_else(|| find(core(), n)).unwrap_or_else(|| library_class(n));
+    let Some(args) = args else { return Some(d.own()) };
+    let (mut l, mut depth, mut from) = (vec![], 0, 0);
+    for (i, c) in args.char_indices().chain([(args.len(), ',')]) {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            ',' if depth == 0 => {
+                l.push(written(m, args[from..i].trim())?);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    Some(Ty::def(d, &l))
+}
+/// Generic methods that the program names only while it runs: the assembly, the name, and the type that is their argument.
+static GENERIC: Mutex<Vec<(String, String, String)>> = Mutex::new(vec![]);
+/// Each one that the program has, by the number of its method.
+pub fn generic() -> Vec<Meth> {
+    let mut v: Vec<Meth> = vec![];
+    for (a, m, t) in GENERIC.lock().unwrap().iter() {
+        let (t_module, t) = t.split_once(' ').unwrap_or((a.as_str(), t.as_str()));
+        let (Some(module), Some(t_module)) = (assembly(a), assembly(t_module)) else { continue };
+        let (c, n) = m.rsplit_once('.').unwrap();
+        let d = module.types().iter().find(|t| t.full() == c).unwrap_or_else(|| panic!("{a} has no {c}"));
+        let d = d.methods.iter().find(|x| x.name == n && x.sig().generic == 1).unwrap_or_else(|| panic!("{c} has no generic {n}"));
+        let Some(t) = written(t_module, t) else { continue };
+        v.push(Meth::new(d, d.owner().own(), &[t]));
+    }
+    v
+}
+/// Types whose interfaces the program asks for.
+static INTERFACES: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub fn interfaces() -> Vec<Ty> {
+    INTERFACES.lock().unwrap().iter().filter_map(|(a, c)| written(assembly(a)?, c)).collect()
+}
+/// Classes whose properties the program asks for by their names.
+static PROPERTIES: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+/// Each one with its properties: the name, and what reads and writes it.
+pub fn properties() -> Vec<(Ty, Vec<(&'static str, Meth, Option<Meth>)>)> {
+    PROPERTIES.lock().unwrap().iter().filter_map(|(a, c)| {
+        let t = written(assembly(a)?, c)?;
+        let l = t.tdef().unwrap().properties().into_iter().filter(|p| p.1.public() && !p.1.is_static() && p.1.sig().params.is_empty());
+        Some((t, l.map(|(n, g, s)| (n, Meth::new(g, t, &[]), s.filter(|s| s.public()).map(|s| Meth::new(s, t, &[])))).collect()))
     }).collect()
 }
 /// Files in assemblies that the program can ask for: the assembly, and a name or the beginning of names in front of `*`.
@@ -70,15 +136,29 @@ pub fn resources() -> Vec<(String, &'static str, &'static [u8])> {
 static PLACES: Mutex<Vec<(String, String, String)>> = Mutex::new(vec![]);
 pub fn places() -> Vec<(String, u32)> {
     let l = PLACES.lock().unwrap();
-    l.iter().map(|(n, c, f)| {
-        let t = library_class(c);
-        (n.clone(), crate::layout::offset(t.own(), t.field(f)))
-    }).collect()
+    l.iter()
+        .map(|(n, c, f)| {
+            // Behind the class there can be a field that is a struct, and the last one is a field of that.
+            let (c, through) = c.split_once(' ').map_or((c.as_str(), None), |(c, f)| (c, Some(f)));
+            let t = library_class(c);
+            let Some(s) = through else { return (n.clone(), crate::layout::offset(t.own(), t.field(f))) };
+            let s = Step(t.own(), t.field(s));
+            (n.clone(), crate::layout::offset(s.0, s.1) + crate::layout::offset(s.ty(), s.ty().tdef().unwrap().field(f)))
+        })
+        .collect()
 }
-/// Types that the runtime names.
+/// Types that the runtime names, those of other libraries with their assembly in front.
 static NAMES: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn names() -> Vec<Ty> {
-    NAMES.lock().unwrap().iter().map(|n| library_class(n).own()).collect()
+    NAMES
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|n| match n.split_once(' ') {
+            Some((a, c)) => written(assembly(a)?, c),
+            None => Some(library_class(n).own()),
+        })
+        .collect()
 }
 /// A class of .NET's library, by its whole name. It lies in the core, or in the library after which the beginning of its name is called.
 fn library_class(name: &str) -> &'static TDef {
@@ -94,7 +174,7 @@ fn library_class(name: &str) -> &'static TDef {
         n = a;
     }
     // Some lie in libraries with longer names.
-    let parts = ["System.Diagnostics.FileVersionInfo", "System.ComponentModel.Primitives"];
+    let parts = ["System.Diagnostics.FileVersionInfo", "System.ComponentModel.Primitives", "System.IO.Compression", "System.Security.Cryptography"];
     parts.iter().filter_map(|a| assembly(a)).find_map(find).unwrap_or_else(|| panic!("the runtime needs {name}, which does not exist"))
 }
 /// Parts of the library that are not there yet: whole classes, or methods, by the beginning of their names. Who calls one ends the program with a message.
@@ -128,13 +208,21 @@ pub fn externs() -> Vec<&'static Extern> {
 /// All methods that the runtime needs, in terms of the library.
 pub fn needs() -> Vec<(&'static MDef, bool)> {
     let want = NEEDS.lock().unwrap().clone();
-    let all: HashMap<String, &'static MDef> = if want.is_empty() { HashMap::new() } else { core().types().iter().filter(|t| want.iter().any(|w| w.0.starts_with(&t.full()))).flat_map(|t| t.methods.iter()).map(|m| (key(m), *m)).collect() };
-    want.iter().map(|(n, v)| (*all.get(n).unwrap_or_else(|| panic!("the runtime needs {n}, which does not exist")), *v)).collect()
+    want.iter()
+        .map(|(n, v)| {
+            // The class is what stands in front of the last dot of the name, which can be that of `.ctor`.
+            let c = n.split('(').next().unwrap();
+            let c = c.strip_suffix("..ctor").unwrap_or_else(|| c.rsplit_once('.').unwrap().0);
+            let d = library_class(c);
+            (*d.methods.iter().find(|m| key(m) == *n).unwrap_or_else(|| panic!("the runtime needs {n}, which does not exist")), *v)
+        })
+        .collect()
 }
 
 /// Reads the functions of the runtime. More directories can stand behind it, with commas between them, for one program alone.
 pub fn read(dirs: &str) {
     let mut all = HashMap::new();
+    let mut within = HashMap::new();
     let (mut gaps, mut filled) = (vec![], vec![]);
     for f in dirs.split(',').flat_map(|d| files(Path::new(d))).into_iter().filter(|p| p.extension().is_some_and(|e| e == "blood")) {
         let text = std::fs::read_to_string(&f).unwrap();
@@ -154,6 +242,16 @@ pub fn read(dirs: &str) {
             } else if let Some(n) = l.trim().strip_prefix("// by name: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
                 BY_NAME.lock().unwrap().push((a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// generic: ") {
+                let (a, n) = n.trim().split_once(' ').unwrap();
+                let (m, t) = n.split_once(' ').unwrap();
+                GENERIC.lock().unwrap().push((a.into(), m.into(), t.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// interfaces: ") {
+                let (a, c) = n.trim().split_once(' ').unwrap();
+                INTERFACES.lock().unwrap().push((a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// properties: ") {
+                let (a, c) = n.trim().split_once(' ').unwrap();
+                PROPERTIES.lock().unwrap().push((a.into(), c.into()));
             } else if let Some(n) = l.trim().strip_prefix("// resource: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
                 RESOURCES.lock().unwrap().push((a.into(), c.into()));
@@ -165,11 +263,16 @@ pub fn read(dirs: &str) {
                 NEEDS.lock().unwrap().push((n.trim().to_string(), false));
             } else if let Some(n) = l.trim().strip_prefix("// uses virtual: ") {
                 NEEDS.lock().unwrap().push((n.trim().to_string(), true));
-            } else if let Some(n) = l.trim().strip_prefix("/// .NET: ") {
+            } else if let Some(n) = l.trim().strip_prefix("/// .NET: ").or(l.trim().strip_prefix("/// .NET in ")) {
                 names.push(n.trim().to_string());
             } else if let Some(i) = l.find("fn ").filter(|_| !names.is_empty() && !l.trim_start().starts_with("//")) {
                 for n in names.drain(..) {
-                    assert!(all.insert(n.clone(), Native { boxes, ..header(&l[i + 3..]) }).is_none(), "{n} is there twice");
+                    let f = Native { boxes, ..header(&l[i + 3..]) };
+                    let had = match n.split_once(": ") {
+                        Some((by, m)) => within.insert((by.to_string(), m.to_string()), f).is_some(),
+                        None => all.insert(n.clone(), f).is_some(),
+                    };
+                    assert!(!had, "{n} is there twice");
                 }
                 boxes = false;
             }
@@ -177,6 +280,7 @@ pub fn read(dirs: &str) {
         assert!(names.is_empty(), "{}: no function behind {names:?}", f.display());
     }
     NATIVES.set(all).ok().unwrap();
+    INSIDE.set(within).ok().unwrap();
     GAPS.set(gaps).ok().unwrap();
     FILLED.set(filled).ok().unwrap();
 }

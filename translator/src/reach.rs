@@ -119,6 +119,8 @@ pub struct Reach {
     pub seen: HashMap<Fun, Option<Fun>>,
     now: Option<Fun>,
     next: Vec<Fun>,
+    /// Methods that the program could get to, and that a gap leaves out.
+    pub left_out: std::collections::BTreeSet<String>,
 }
 impl std::hash::Hash for Step {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
@@ -276,6 +278,7 @@ impl Reach {
             }
         }
         if natives::gap(f.meth()) {
+            self.left_out.insert(natives::key(f.meth().0.def));
             return;
         }
         // Generic code can call itself for a type that has the last one in it, and so on. .NET makes each when the program gets there.
@@ -424,6 +427,7 @@ fn uses(u: &Unit) -> Vec<Use> {
             Op::Call(c) if c.by_class => v.push(Use::Virtual(c.m)),
             Op::Call(c) => v.push(Use::Fun(Fun::Code(c.m, c.lent))),
             Op::Invoke(m) => v.push(Use::Invoke(*m)),
+            Op::Extra(_, m) => v.push(Use::Named(m.0.owner)),
             Op::Start(t) => v.push(Use::Start(*t)),
             Op::Fill(f) | Op::Data(f) => v.push(Use::Data(f)),
             Op::Callback(m) => {
@@ -468,6 +472,24 @@ pub fn unit(f: Fun) -> Option<(Unit, bool)> {
 pub fn runtime_uses() -> Vec<Use> {
     let mut v = vec![Use::Make(Ty::string()), Use::Make(Ty::runtime_type()), Use::Make(Ty::array(Ty::prim(Prim::U1))), Use::Make(Ty::array(Ty::string()))];
     v.extend(natives::makes().into_iter().map(Use::Make));
+    v.extend(natives::names().into_iter().map(Use::Named));
+    // What the program finds by names only while it runs.
+    for m in natives::generic() {
+        v.push(Use::Fun(Fun::Code(m, 0)));
+        let t = m.sig().ret;
+        v.push(if t.is_ref() { Use::Named(t) } else { Use::Make(t.nullable_of().unwrap_or(t)) });
+    }
+    for t in natives::interfaces() {
+        v.push(Use::Named(t));
+        v.extend(crate::program::interfaces_of(t).into_iter().map(Use::Named));
+    }
+    for (t, l) in natives::properties() {
+        v.push(Use::Named(t));
+        for (_, get, set) in l {
+            v.push(Use::Named(get.sig().ret));
+            v.extend([Some(get), set].into_iter().flatten().map(|m| Use::Fun(Fun::Code(m, 0))));
+        }
+    }
     for (d, virt) in natives::needs() {
         let m = Meth::new(d, d.owner().own(), &[]);
         if let Some(t) = d.owner().own().args().first() {

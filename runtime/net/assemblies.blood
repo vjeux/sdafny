@@ -140,6 +140,27 @@ pub fn assemblyName_(a: RuntimeAssembly, copied: bool, vm: VM, mut th: Th) -> As
     missing(m.view_of())
     Type.null
 }
+/// By its whole name, which has to be that of a part of the program.
+/// .NET: System.Reflection.Assembly.Load(System.String)
+pub fn assemblyByName(name: Str, vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } {
+    if name.r == 0 { fail nullLock(vm, mut th) }
+    let b: Vec<u8> = Vec.new()
+    name.utf8(vm, mut b)
+    let n: u64 = 0
+    while n < b.len() && b[n] != ',' { n += 1 }
+    let k = assemblyNamed(b[0..n])
+    // The host in the address of a file comes in small letters.
+    if k == MODULES.len() { let i: u64 = 0; let l: [str] = MODULES; while i < l.len() { if sameLetters(l[i], b[0..n]) { k = i }; i += 1 } }
+    if k == MODULES.len() { let m: Vec<u8> = Vec.new(); put(mut m, "to load the assembly "); put(mut m, b.view_of()); missing(m.view_of()) }
+    assemblyObject(k.to_u32(), vm, mut th)?
+}
+fn small(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+fn sameLetters(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    let i: u64 = 0
+    while i < a.len() { if small(a[i]) != small(b[i]) { return false }; i += 1 }
+    true
+}
 /// .NET: System.Activator.CreateInstance(System.Type)
 pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; makeByClass(classIn(t.r), vm, mut th)? }
 
@@ -166,4 +187,48 @@ pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { 
         i += 1
     }
     0
+}
+
+/// The arguments of the program, and in front of them where the file of its first assembly would lie.
+// makes: System.String[]
+/// .NET: System.Environment.GetCommandLineArgsNative()
+@overflow(wrap) pub fn commandLine(vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let a = newArr(C_Str_s, vm.args.len().to_i64() + 1, 4, vm, mut th)?
+    vm.root(sf, a)
+    let first = assemblyPlace(RuntimeAssembly { r: assemblyEntry(vm, mut th)?.r }, vm, mut th)?
+    published()
+    vm.st(a + 4, first.r)
+    let i: u32 = 0
+    while i.to_u64() < vm.args.len() {
+        let t = newText8(vm.args[i.to_u64()].view_of(), vm, mut th)?
+        published()
+        vm.st(a + 5 + i, t.r)
+        i += 1
+    }
+    leave(Arr { r: a }, sf, mut th)
+}
+
+// makes: System.Reflection.AssemblyInformationalVersionAttribute[]
+// makes: System.Object[]
+// uses: System.Reflection.AssemblyInformationalVersionAttribute..ctor(System.String)
+/// The attributes of an assembly. There is only `[AssemblyInformationalVersion]`, which command lines ask for.
+/// .NET: System.Reflection.RuntimeAssembly.GetCustomAttributes(System.Type,System.Boolean)
+pub fn assemblyAttributes(a: RuntimeAssembly, t: Type, inherit: bool, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
+    if t.r == 0 { fail nullLock(vm, mut th) }
+    let c = classIn(t.r)
+    if c != C_AssemblyInformationalVersionAttribute { missingClass("the attributes of an assembly of the class ", c) }
+    let l: [u32] = WHOLE_VERSIONS
+    let d: [u8] = WHOLE_VERSION_TEXT
+    let k = numberOf(a.r, vm).to_u64() * 2
+    if l[k + 1] == 0 { return Arr { r: newArr(C_AssemblyInformationalVersionAttribute_s, 0, 4, vm, mut th)? } }
+    let sf = th.enter(2, vm)
+    let v = newText8(d[l[k].to_u64()..(l[k] + l[k + 1]).to_u64()], vm, mut th)?
+    vm.root(sf, v.r)
+    let o = AssemblyInformationalVersionAttribute.new(v, vm, mut th)?
+    vm.root(sf, o.r)
+    let r = newArr(C_AssemblyInformationalVersionAttribute_s, 1, 4, vm, mut th)?
+    published()
+    vm.st(r + 4, o.r)
+    leave(Arr { r: r }, sf, mut th)
 }

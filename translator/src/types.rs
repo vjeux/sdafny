@@ -180,6 +180,22 @@ impl TDef {
             (a..=n).take_while(|&i| m.get(INTERFACE_IMPL, i, 0) == self.row).map(|i| self.module.coded_type(m.get(INTERFACE_IMPL, i, 1))).collect()
         })
     }
+    /// Its properties in the order of the program: the name, what reads it, and what writes it.
+    pub fn properties(&'static self) -> Vec<(&'static str, &'static MDef, Option<&'static MDef>)> {
+        let m = &self.module.m;
+        let Some(map) = (1..=m.rows(PROPERTY_MAP)).find(|r| m.get(PROPERTY_MAP, *r, 0) == self.row) else { return vec![] };
+        m.list(PROPERTY_MAP, map, 1, PROPERTY)
+            .filter_map(|p| {
+                let of = |kind: u32| {
+                    (1..=m.rows(METHOD_SEMANTICS)).find(|r| m.get(METHOD_SEMANTICS, *r, 0) & kind != 0 && Kinds::HasSemantics.read(m.get(METHOD_SEMANTICS, *r, 2)) == (PROPERTY, p)).map(|r| {
+                        let row = m.get(METHOD_SEMANTICS, r, 1);
+                        *self.methods.iter().find(|d| d.row == row).unwrap()
+                    })
+                };
+                Some((m.str(PROPERTY, p, 1), of(2)?, of(1)))
+            })
+            .collect()
+    }
     /// Methods that the class names for others: what runs, and what it stands for.
     pub fn impls(&'static self) -> &'static [(Meth, Meth)] {
         self.impls.get_or_init(|| {

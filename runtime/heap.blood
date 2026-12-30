@@ -49,9 +49,8 @@ pub struct VM {
     /// The environment as `name=value` strings that end in zeros, and the command line without the program itself.
     pub env: Vec<u8>
     pub args: Vec<Vec<u8>>
-    /// Stack of each new thread: bytes of the native one, and words of the shadow stack.
+    /// Bytes of the native stack of each new thread that asks for no more.
     pub deep: u64
-    pub words: u32
 }
 
 // Facts about the classes, by number: see `gen/tables.blood`. The class above it, the last one below it, words of an object or bytes of an element.
@@ -99,9 +98,10 @@ pub const K_RANK_AT: u32 = 24
 
 /// What one thread has for itself.
 pub struct Th {
-    /// Top and end of the shadow stack: the references that the collector must see.
+    /// Top of the shadow stack: the references that the collector must see. Then the end of the piece of it that is in use, and the head of that piece: see `Th.look`.
     pub sp: u32
     pub limit: u32
+    pub piece: u32
     /// Where its own ones of the `[ThreadStatic]` fields lie.
     pub own: u32
     /// Lowest address that the native stack may reach.
@@ -358,7 +358,7 @@ pub fn spinLock(l: std.sync.Atomic<u32>) {
     let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); assert m.len() == WHOLE / 2
     let f = th.sp
     let t = f + n
-    if ((f ^ t) >> LOOK) != 0 { th.look(t) }
+    if ((f ^ t) >> LOOK) != 0 { f = th.look(f, n, vm); t = f + n }
     th.sp = t
     // The last word first: after that the compiler knows that the others exist too.
     let i = n >> 1

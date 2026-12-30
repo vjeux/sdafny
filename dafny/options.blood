@@ -1,0 +1,88 @@
+namespace sdafny
+
+// Dafny's command line. Dafny finds methods by their names there, and calls them for types that only the running program knows: `ParseResult.GetValueForOption<T>` for the type of each option. Here a table made by the translator says which one is called.
+
+// uses: System.CommandLine.Option.get_ValueType()
+// uses: System.Reflection.TargetInvocationException..ctor(System.Exception)
+// names: System.CommandLine System.CommandLine.Parsing.ParseResult
+// names: System.CommandLine System.CommandLine.Option
+// The types of all options that Dafny has.
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.Boolean
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.Int32
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.UInt32
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.String
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.IO.FileInfo
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.Collections.Generic.IEnumerable`1[System.String]
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.Collections.Generic.IList`1[System.String]
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption System.Private.CoreLib System.Collections.Generic.IList`1[System.IO.FileInfo]
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.CommonOptionBag+DefaultFunctionOpacityOptions
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.CommonOptionBag+GeneralTraitsOptions
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.CommonOptionBag+InputTypeEnum
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.CommonOptionBag+ProgressLevel
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.CommonOptionBag+SystemModuleMode
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.CommonOptionBag+TestAssumptionsMode
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.PrintModes
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore Microsoft.Dafny.QuantifierSyntaxOptions
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore System.Nullable`1[Microsoft.Dafny.Auditor.Auditor+ReportFormat]
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyCore System.Nullable`1[Microsoft.Dafny.CoverageLabel]
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.VerifyOnMode
+// generic: System.CommandLine System.CommandLine.Parsing.ParseResult.GetValueForOption Serilog Serilog.Events.LogEventLevel
+
+/// .NET: Microsoft.Dafny.DafnyNewCli.GetValueForOption(System.CommandLine.Parsing.ParseResult,System.CommandLine.Option)
+pub fn optionByType(r: ParseResult, o: Option_0, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, r.r)
+    vm.root(sf + 1, o.r)
+    if o.r == 0 { fail nullRef() }
+    let c = classIn(Option_0.get_ValueType(o, vm, mut th)?.r)
+    let v = try { call_System_CommandLine_Parsing_ParseResult_GetValueForOption(c, r.r, o.r, vm, mut th)? } catch {
+        // Whoever calls a method by its name gets its exception inside of another one.
+        e => { let x = vm.hold(e, sf + 2, mut th); fail thrown(TargetInvocationException.new_Exception(Exception { r: x.ref() }, vm, mut th)?.r) }
+    }
+    leave(v, sf, mut th)
+}
+/// Looks for that method. Nobody needs it here, see above.
+// makes: System.Reflection.MethodInfo[]
+/// .NET in Microsoft.Dafny.DafnyNewCli..cctor: System.Type.GetMethods()
+pub fn noMethods(t: Type, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { Arr { r: newArr(C_MethodInfo_s, 0, 4, vm, mut th)? } }
+
+// `parseResult.GetValueForOption((dynamic)option)`: C# looks for the best method for the class of the option while the program runs, and that is the same one, without an exception around that of the method.
+// names: System.Linq.Expressions System.Runtime.CompilerServices.CallSiteBinder
+// names: Microsoft.CSharp Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo
+/// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags,System.String)
+/// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags,System.String)
+pub fn noArgument(flags: i32, name: Str) -> CSharpArgumentInfo { CSharpArgumentInfo.null }
+/// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: Microsoft.CSharp.RuntimeBinder.Binder.InvokeMember(Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags,System.String,System.Collections.Generic.IEnumerable`1<System.Type>,System.Type,System.Collections.Generic.IEnumerable`1<Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo>)
+/// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: Microsoft.CSharp.RuntimeBinder.Binder.InvokeMember(Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags,System.String,System.Collections.Generic.IEnumerable`1<System.Type>,System.Type,System.Collections.Generic.IEnumerable`1<Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo>)
+pub fn noBinder(flags: i32, name: Str, types: Object, context: Type, arguments: Object) -> CallSiteBinder { CallSiteBinder.null }
+/// The object for the place of such a call, with nothing in it.
+/// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: System.Runtime.CompilerServices.CallSite`1.Create(System.Runtime.CompilerServices.CallSiteBinder)
+/// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: System.Runtime.CompilerServices.CallSite`1.Create(System.Runtime.CompilerServices.CallSiteBinder)
+pub fn emptySite(b: CallSiteBinder, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, fact(cls, F_SIZE), vm, mut th)?; published(); Object { r: r } }
+/// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: System.Func`4.Invoke(!0,!1,!2)
+/// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: System.Func`4.Invoke(!0,!1,!2)
+pub fn optionByClass(f: Object, site: Object, r: Object, o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, r.r)
+    vm.root(sf + 1, o.r)
+    if r.r == 0 || o.r == 0 { missing("a call of `dynamic` with null") }
+    let c = classIn(Option_0.get_ValueType(Option_0 { r: o.r }, vm, mut th)?.r)
+    leave(call_System_CommandLine_Parsing_ParseResult_GetValueForOption(c, r.r, o.r, vm, mut th)?, sf, mut th)
+}
+
+// Lists that the command line makes for the type of an option.
+// by name: System.Private.CoreLib System.Collections.Generic.List`1[System.String]
+// by name: System.Private.CoreLib System.Collections.Generic.List`1[System.IO.FileInfo]
+// names: System.Collections.IList
+/// .NET: System.CommandLine.Binding.ArgumentConverter.CreateEmptyList(System.Type)
+pub fn emptyList(t: Type, vm: VM, mut th: Th) -> IList needs { Os } fails { Ex } { IList { r: makeInstance(t, vm, mut th)?.r } }
+
+// names: DafnyCore Microsoft.Dafny.DafnyOptions
+/// Dafny copies its options field by field, those of all classes above, too, whatever they are. That is the object as it is.
+/// .NET: Microsoft.Dafny.DafnyOptions.CopyTo(Microsoft.Dafny.DafnyOptions,System.Boolean)
+@overflow(wrap) pub fn copyOptions(from_: DafnyOptions, to: DafnyOptions, noWriters: bool, vm: VM) needs { Os } fails { Ex } {
+    if to.r == 0 { fail nullRef() }
+    if noWriters { missing("options for the language server") }
+    published()
+    vm.moveRefs(ptrTo(to.r, 8), ptrTo(from_.r, 8), fact(C_DafnyOptions, F_SIZE).to_u64() - 2)
+}

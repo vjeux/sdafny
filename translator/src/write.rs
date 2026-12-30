@@ -95,13 +95,33 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     gen("types", types(p));
     for (name, mut v) in files {
         v.sort_by_key(|x| x.0);
-        let path = out.join(format!("{name}.blood"));
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut s = String::from("namespace sdafny\n\n");
         v.iter().for_each(|x| s.push_str(x.1.strip_prefix("namespace sdafny\n\n").unwrap_or(&x.1)));
-        std::fs::write(path, s).unwrap();
+        for (i, s) in split(&s).into_iter().enumerate() {
+            let path = out.join(if i == 0 { format!("{name}.blood") } else { format!("{name}_{}.blood", i + 1) });
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, s).unwrap();
+        }
     }
     println!("{n} functions, {} classes, {} rows, {} virtual methods", p.classes.len() - 1, p.rows.len(), p.slots.len());
+}
+
+/// A file of Blood has at most 16 MiB. A larger one becomes several, cut in front of a definition.
+fn split(s: &str) -> Vec<String> {
+    const MOST: usize = 12 << 20;
+    let mut out = vec![];
+    let mut now = String::new();
+    let mut before = "";
+    for l in s.split_inclusive('\n') {
+        let begins = ["pub ", "@", "// ", "fn ", "const "].iter().any(|b| l.starts_with(b)) && !before.starts_with("//") && !before.starts_with("@derive");
+        if now.len() > MOST && begins {
+            out.push(std::mem::replace(&mut now, String::from("namespace sdafny\n\n")));
+        }
+        now.push_str(l);
+        before = l;
+    }
+    out.push(now);
+    out
 }
 
 // ---------------------------------------------------------------- virtual calls
@@ -168,11 +188,7 @@ fn passed(p: &Program, l: &[Ty]) -> (Vec<String>, Vec<String>) {
 }
 /// The row that a method of an exact type gets.
 fn exact_row(p: &Program, m: Meth) -> Option<String> {
-    let r = match row_of(m.shape())? {
-        Row::Meth(_) => Row::Meth(m),
-        Row::Type(_) => Row::Type(m.0.owner),
-    };
-    p.rows.get(&r).map(|r| r.to_string())
+    p.rows.get(&row_for(m)?).map(|r| r.to_string())
 }
 
 fn dispatch(p: &Program) -> String {
@@ -241,13 +257,48 @@ fn dispatch(p: &Program) -> String {
         if m.0.args.is_empty() {
             arms(&slot.arms, "    ", &mut s);
         } else {
-            writeln!(s, "    match sel {{").unwrap();
+            // A generic method: the types of the call, the class, which function runs, and its row. LINQ has thousands of such pairs.
+            let mut code: Vec<String> = vec![];
+            let mut at: HashMap<String, u32> = HashMap::new();
+            let mut lists: Vec<(u32, Vec<[u32; 3]>)> = vec![];
             for e in &slot.exact {
-                writeln!(s, "        {} => {{", p.rows.get(&Row::Meth(*e)).copied().unwrap_or(0)).unwrap();
-                arms(&p.r.calls[e], "            ", &mut s);
-                writeln!(s, "        }},").unwrap();
+                let Some(sel) = p.rows.get(&Row::Meth(*e)) else { continue };
+                let mut l = vec![];
+                for (t, r) in &p.r.calls[e] {
+                    let row = (p.context(Fun::Code(*r, 0)) == Context::Given).then(|| exact_row(p, *r).unwrap_or_else(|| panic!("no row for {r}")));
+                    let (e, _) = target(p, *r, "this.r", &args, row.is_some().then(|| "row".into()), ret);
+                    let i = *at.entry(e.clone()).or_insert_with(|| {
+                        code.push(e);
+                        code.len() as u32
+                    });
+                    l.push([p.id(*t), i, row.map_or(0, |r| r.parse().unwrap())]);
+                }
+                l.sort();
+                lists.push((*sel, l));
             }
-            writeln!(s, "        _ => fail noMethod(k),\n    }}").unwrap();
+            lists.sort();
+            if lists.iter().all(|l| l.1.is_empty()) {
+                writeln!(s, "    if k == 0 {{ fail nullRef() }}\n    fail noMethod(k)").unwrap();
+            } else {
+                let n = tables.borrow().len();
+                let (min, max) = (lists[0].0, lists[lists.len() - 1].0);
+                let (mut starts, mut of) = (vec![0u32; (max - min + 2) as usize], vec![]);
+                for (sel, l) in &lists {
+                    starts[(sel - min) as usize + 1] = l.len() as u32;
+                    of.extend(l.iter().flatten().copied());
+                }
+                for i in 1..starts.len() {
+                    starts[i] += starts[i - 1];
+                }
+                tables.borrow_mut().push(numbers(&format!("DISPATCH_{n}"), &starts) + &numbers(&format!("DISPATCH_{n}_OF"), &of));
+                writeln!(s, "    if k == 0 {{ fail nullRef() }}\n    let i = sel - {min}\n    if i > {} {{ fail noMethod(k) }}\n    let from: [u32] = DISPATCH_{n}\n    let of: [u32] = DISPATCH_{n}_OF", max - min).unwrap();
+                writeln!(s, "    let a = from[i.to_u64()]\n    let z = from[i.to_u64() + 1]\n    while a < z {{ let m = (a + z) >> 1; if of[(m * 3).to_u64()] < k {{ a = m + 1 }} else {{ z = m }} }}").unwrap();
+                writeln!(s, "    let e = (a * 3).to_u64()\n    if a == from[i.to_u64() + 1] || of[e] != k {{ fail noMethod(k) }}\n    let row = of[e + 2]\n    match of[e + 1] {{").unwrap();
+                for (i, e) in code.iter().enumerate() {
+                    writeln!(s, "        {} => {e},", i + 1).unwrap();
+                }
+                writeln!(s, "        _ => fail noMethod(k),\n    }}").unwrap();
+            }
         }
         s.push_str("}\n\n");
     }
@@ -489,7 +540,15 @@ fn tables(p: &Program) -> String {
     let id_of = |t: Option<Ty>| t.and_then(|t| p.ids.get(&t)).copied().unwrap_or(0);
     // Ranges begin at even places.
     let (mut facts, mut refs, mut rows_of, mut fits) = (vec![], vec![0u32], vec![0u32], vec![0u32, 0]);
-    let made: Vec<(u32, Ty)> = p.r.made.iter().map(|t| (p.id(*t), *t)).collect();
+    // All types that the program can ask about, not only those that there are objects of: `typeof(IEnumerable).IsAssignableFrom(typeof(IList<string>))`. A type without its arguments is another one.
+    let made: Vec<(u32, Ty)> = p.classes.iter().enumerate().skip(1).filter(|(_, t)| !t.0.open && !t.is_void() && !matches!(t.0.k, Kind::Missing(_) | Kind::Fn(_))).map(|(i, t)| (i as u32, *t)).collect();
+    let mut made_as: HashMap<&'static TDef, Vec<(u32, Ty)>> = HashMap::new();
+    for (i, t) in &made {
+        let mut l: Vec<&'static TDef> = t.chain().chain(t.interfaces().iter().copied()).filter_map(|t| t.tdef()).collect();
+        l.sort_by_key(|d| *d as *const TDef as usize);
+        l.dedup_by(|a, b| std::ptr::eq(*a, *b));
+        l.into_iter().for_each(|d| made_as.entry(d).or_default().push((*i, *t)));
+    }
     let ask_all: Vec<Ty> = p.classes.iter().skip(1).copied().collect();
     let arrays: Vec<(u32, Ty)> = made.iter().filter(|x| matches!(x.1.0.k, Kind::Array(_) | Kind::Multi(..))).copied().collect();
     // An array has more interfaces than it names.
@@ -514,9 +573,9 @@ fn tables(p: &Program) -> String {
         }
         // Only those can fit that have the same definition above them. A struct only fits into itself, and into its `Nullable`.
         let mut ids: Vec<u32> = match t.0.k {
-            Kind::Def(..) if t.is_value() => [Some(*t), t.nullable_of()].into_iter().flatten().filter(|m| p.r.is_made(*m)).map(|m| p.id(m)).collect(),
+            Kind::Def(..) if t.is_value() => [Some(*t), t.nullable_of()].into_iter().flatten().filter_map(|m| p.ids.get(&m).copied()).collect(),
             Kind::Def(d, _) if t.is_interface() && d.variance.iter().all(|v| *v == 0) => having.get(t).cloned().unwrap_or_default(),
-            Kind::Def(d, _) => p.r.made_as(d).iter().filter(|m| m.fits(*t)).map(|m| p.id(*m)).collect(),
+            Kind::Def(d, _) => made_as.get(d).into_iter().flatten().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
             Kind::Array(_) | Kind::Multi(..) => arrays.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
             _ => made.iter().filter(|(_, m)| m.fits(*t)).map(|x| x.0).collect(),
         };
@@ -733,6 +792,15 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
     s.push_str("/// The version of the file of each assembly: place and length of the text.\n");
     s.push_str(&numbers("FILE_VERSIONS", &versions));
     s.push_str(&table("VERSION_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
+    let (mut versions, mut text): (Vec<u32>, Vec<u8>) = (vec![], vec![]);
+    for m in &p.modules {
+        let v = assembly(m).unwrap().attributes(0x2000_0001, "AssemblyInformationalVersionAttribute").first().map_or(vec![], |v| v[3..3 + v[2] as usize].to_vec());
+        versions.extend([text.len() as u32, v.len() as u32]);
+        text.extend(v);
+    }
+    s.push_str("/// What `[AssemblyInformationalVersion]` says for each assembly: place and length of the text.\n");
+    s.push_str(&numbers("WHOLE_VERSIONS", &versions));
+    s.push_str(&table("WHOLE_VERSION_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
     s.push_str("\n/// A new object of the class with that number.\npub fn makeByClass(c: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {\n    match c {\n");
     let mut all = natives::by_name();
     all.sort_by_key(|t| p.id(*t));
@@ -740,9 +808,92 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
         let f = Fun::New(Meth::new(t.tdef().unwrap().method(".ctor"), t, &[]));
         let fx = p.fun_fx(f);
         let start = if p.r.started.contains(&t) && crate::build::exact_start(t) { format!("{}(vm, mut th)?; ", p.starter(t)) } else { String::new() };
-        writeln!(s, "        {} => {{ {start}Object {{ r: {}({}){}.r }} }},", p.id(t), p.names.fun(p.code(f)), ends(fx, false).join(", "), q(fx)).unwrap();
+        let mut v: Vec<String> = if p.context(f) == Context::Given { exact_row(p, f.meth()).into_iter().collect() } else { vec![] };
+        v.extend(ends(fx, false));
+        writeln!(s, "        {} => {{ {start}Object {{ r: {}({}){}.r }} }},", p.id(t), p.names.fun(p.code(f)), v.join(", "), q(fx)).unwrap();
     }
     s.push_str("        _ => { missingClass(\"to make an object by the name of its class: \", c); Object.null },\n    }\n}\n");
+    s.push_str(&by_type(p));
+    s.push_str(&properties(p));
+    let mut l: Vec<u32> = vec![];
+    for t in natives::interfaces() {
+        // The first row says that the type is there: it can have none.
+        l.extend([p.id(t), 0]);
+        for i in crate::program::interfaces_of(t) {
+            l.extend([p.id(t), p.id(i)]);
+        }
+    }
+    s.push_str("\n/// The interfaces of types whose interfaces the program asks for, in .NET's order: the class of the type, and that of the interface.\n");
+    s.push_str(&numbers("INTERFACES", &l));
+    s
+}
+/// A box around what a method gives, or the object that it gives.
+fn boxed(p: &Program, m: Meth, e: String) -> String {
+    let t = m.sig().ret;
+    if t.is_void() {
+        return format!("{e}; Object.null");
+    }
+    if t.is_ref() {
+        return format!("Object {{ r: {}.r }}", paren(&e));
+    }
+    match (t.nullable_of(), emit::letter(t)) {
+        (Some(u), _) => format!("{}.box({e}, {}, vm, mut th)?", p.names.ty(t), p.id(u)),
+        (None, Some(l)) => format!("box{l}({e}, {}, vm, mut th)?", p.id(t)),
+        _ => format!("{}.box({e}, {}, vm, mut th)?", p.names.ty(t), p.id(t)),
+    }
+}
+/// Generic methods for a type that only the running program knows: the number of its class says which one is called.
+fn by_type(p: &Program) -> String {
+    let mut by: BTreeMap<String, Vec<Meth>> = BTreeMap::new();
+    for m in natives::generic() {
+        by.entry(emit_name(&m.0.def.full())).or_default().push(m);
+    }
+    let mut s = String::new();
+    for (n, l) in by {
+        writeln!(s, "\n/// {}, for the type of the class `c`. An answer that is no object is in a box.", l[0].0.def.full()).unwrap();
+        let params = l[0].takes().len() - 1;
+        let extra: String = (0..params).map(|i| format!("a{i}: u32, ")).collect();
+        writeln!(s, "pub fn call_{n}(c: u32, o: u32, {extra}vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{\n    match c {{").unwrap();
+        for m in l {
+            let args: Vec<String> = (0..params).map(|i| format!("@ {{ r: a{i} }}")).collect();
+            let (e, _) = target(p, m, "o", &args, if p.context(Fun::Code(m, 0)) == Context::Given { exact_row(p, m) } else { None }, m.sig().ret);
+            writeln!(s, "        {} => {{ {} }},", p.id(m.0.args[0]), boxed(p, m, e)).unwrap();
+        }
+        writeln!(s, "        _ => {{ missingClass(\"a generic method for the type \", c); Object.null }},\n    }}\n}}").unwrap();
+    }
+    s
+}
+fn emit_name(n: &str) -> String {
+    crate::names::clean(n)
+}
+/// Properties by their names, of the classes that the runtime says.
+fn properties(p: &Program) -> String {
+    let (mut table, mut text) = (vec![], Vec::<u8>::new());
+    let (mut get, mut set) = (String::new(), String::new());
+    for (t, l) in natives::properties() {
+        for (n, g, w) in l {
+            let k = table.len() / 5;
+            table.extend([p.id(t), text.len() as u32, n.len() as u32, p.id(g.sig().ret), w.is_some() as u32]);
+            text.extend(n.as_bytes());
+            let row = |m: Meth| if p.context(Fun::Code(m, 0)) == Context::Given { exact_row(p, m) } else { None };
+            let (e, _) = target(p, g, "o", &[], row(g), g.sig().ret);
+            writeln!(get, "        {k} => {{ {} }},", boxed(p, g, e)).unwrap();
+            if let Some(w) = w {
+                let pt = w.sig().params[0];
+                // Only references: what else a program sets by a name, it has to be in a box, which the caller opens.
+                if pt.is_ref() {
+                    let (e, _) = target(p, w, "o", &["@ { r: v }".to_string()], row(w), Ty::prim(Prim::Void));
+                    writeln!(set, "        {k} => {{ {e} }},").unwrap();
+                }
+            }
+        }
+    }
+    let mut s = String::from("\n/// Properties that the program asks for by their names: the class, place and length of the name, the class of its type, and whether something can write it.\n");
+    writeln!(s, "pub const PROPERTY_COUNT: u32 = {}", table.len() / 5).unwrap();
+    s.push_str(&numbers("PROPERTIES", &table));
+    s.push_str(&self::table("PROPERTY_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
+    writeln!(s, "pub fn propertyGet(k: u32, o: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{\n    match k {{\n{get}        _ => {{ missing(\"a property by its name\"); Object.null }},\n    }}\n}}").unwrap();
+    writeln!(s, "pub fn propertySet(k: u32, o: u32, v: u32, vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{\n    match k {{\n{set}        _ => {{ missing(\"to set a property by its name\") }},\n    }}\n}}").unwrap();
     s
 }
 
@@ -767,7 +918,8 @@ pub fn package(dirs: &str, out: &Path) {
     let mut symbols: Vec<String> = vec![];
     let mut sources = vec![];
     for (i, f) in dirs.split(',').enumerate().flat_map(|(i, d)| natives::files(Path::new(d)).into_iter().map(move |f| ((i, d), f))) {
-        let to = Path::new(if i.0 == 0 { "runtime" } else { "own" }).join(f.strip_prefix(i.1).unwrap());
+        let dir = if i.0 == 0 { "runtime" } else { Path::new(i.1).file_name().unwrap().to_str().unwrap() };
+        let to = Path::new(dir).join(f.strip_prefix(i.1).unwrap());
         std::fs::create_dir_all(out.join(&to).parent().unwrap()).unwrap();
         let mut b = std::fs::read(&f).unwrap();
         if to.ends_with("native/os.blood") {

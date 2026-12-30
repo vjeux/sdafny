@@ -216,7 +216,7 @@ impl<'a> Emit<'a> {
             }
         }
         self.frame = words;
-        let nodes = flow::structure(u);
+        let nodes = flow::parts(flow::structure(u));
         // Variables whose first value does not stand in front of all their uses begin at the top.
         for v in 0..u.vars.len() as V {
             let x = &u.vars[v as usize];
@@ -501,6 +501,12 @@ impl<'a> Emit<'a> {
                 self.line("}");
                 self.beyond(b, *l);
             }
+            Node::Part(b) => {
+                self.flush();
+                self.line("{");
+                self.inner(b);
+                self.line("}");
+            }
             Node::Exit(l) => {
                 self.flush();
                 if self.loops.last() != Some(l) {
@@ -595,7 +601,7 @@ impl<'a> Emit<'a> {
             Node::If(_, a, b) => self.can_fail(a) || self.can_fail(b),
             Node::Switch(_, arms, d) => arms.iter().any(|a| self.can_fail(&a.1)) || self.can_fail(d),
             Node::Where(_, arms) => arms.iter().any(|a| self.can_fail(&a.1)),
-            Node::Loop(_, b) | Node::Block(_, b) => self.can_fail(b),
+            Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => self.can_fail(b),
             Node::Throw(_) | Node::Again | Node::Fail(_) => true,
             Node::Try(_, b, hs) => {
                 let all = hs.iter().any(|h| matches!(self.u.regions[h.0].part, Part::Catch(t, _) if t == Ty::object() || t == Ty::exception()));
@@ -832,10 +838,7 @@ impl<'a> Emit<'a> {
             return None;
         }
         let m = f.meth();
-        let r = match row_of(m.shape()).unwrap() {
-            Row::Meth(_) => Row::Meth(m),
-            Row::Type(_) => Row::Type(m.0.owner),
-        };
+        let r = row_for(m).unwrap();
         if m.any() {
             return Some(self.row(Look::Row(r)));
         }
@@ -870,7 +873,7 @@ fn targets(v: &[Node], all: &mut BTreeSet<usize>) {
                 targets(d, all);
             }
             Node::Where(_, arms) => arms.iter().for_each(|a| targets(&a.1, all)),
-            Node::Loop(_, b) | Node::Block(_, b) => targets(b, all),
+            Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => targets(b, all),
             Node::Try(_, b, hs) => {
                 targets(b, all);
                 hs.iter().for_each(|h| {
@@ -892,6 +895,7 @@ fn leaves(v: &[Node], own: usize) -> bool {
                     all.insert(*l);
                     labels(b, all);
                 }
+                Node::Part(b) => labels(b, all),
                 Node::If(_, a, b) => {
                     labels(a, all);
                     labels(b, all);
@@ -929,7 +933,7 @@ fn first_is_all(v: &[Node], x: V) -> bool {
             Node::If(c, a, b) => *c != Opd::Var(x) && one(&[a, b], x),
             Node::Switch(c, arms, d) => *c != Opd::Var(x) && one(&arms.iter().map(|a| &a.1).chain([d]).collect::<Vec<_>>(), x),
             Node::Where(_, arms) => one(&arms.iter().map(|a| &a.1).collect::<Vec<_>>(), x),
-            Node::Loop(_, b) | Node::Block(_, b) => first_is_all(b, x),
+            Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => first_is_all(b, x),
             Node::Try(_, b, hs) => one(&[b].into_iter().chain(hs.iter().flat_map(|h| [&h.1, &h.2])).collect::<Vec<_>>(), x),
             _ => false,
         };
@@ -955,7 +959,7 @@ fn occurs(n: &Node, x: V) -> bool {
         Node::If(c, a, b) => is(c) || a.iter().chain(b).any(|n| occurs(n, x)),
         Node::Switch(c, arms, d) => is(c) || arms.iter().any(|a| a.1.iter().any(|n| occurs(n, x))) || d.iter().any(|n| occurs(n, x)),
         Node::Where(_, arms) => arms.iter().any(|a| a.1.iter().any(|n| occurs(n, x))),
-        Node::Loop(_, b) | Node::Block(_, b) => b.iter().any(|n| occurs(n, x)),
+        Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => b.iter().any(|n| occurs(n, x)),
         Node::Try(_, b, hs) => b.iter().any(|n| occurs(n, x)) || hs.iter().any(|h| h.1.iter().chain(&h.2).any(|n| occurs(n, x))),
         Node::Ret(Some(o)) | Node::Throw(o) | Node::Filtered(o) => is(o),
         _ => false,

@@ -1,0 +1,74 @@
+namespace sdafny
+
+// MD5, SHA-1 and SHA-256. .NET asks OpenSSL for them; here Blood's library has them. The object that .NET keeps a hash in gets the bytes, in memory outside of the heap, and the hash is worked out at the end.
+
+// no gap: System.Security.Cryptography.HashAlgorithm.
+// no gap: System.Security.Cryptography.MD5.
+// no gap: System.Security.Cryptography.MD5..ctor(
+// no gap: System.Security.Cryptography.MD5+Implementation.
+// no gap: System.Security.Cryptography.SHA1.
+// no gap: System.Security.Cryptography.SHA1..ctor(
+// no gap: System.Security.Cryptography.SHA1+Implementation.
+// no gap: System.Security.Cryptography.SHA256.
+// no gap: System.Security.Cryptography.SHA256..ctor(
+// no gap: System.Security.Cryptography.SHA256+Implementation.
+// no gap: System.Security.Cryptography.HashProvider..ctor(
+// no gap: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider.get_HashSizeInBytes(
+// no gap: System.Security.Cryptography.LiteHash.get_HashSizeInBytes(
+// makes: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider
+// makes: System.Byte[]
+// names: System.Security.Cryptography System.Security.Cryptography.HashProvider
+// place: HASH_BYTES System.Security.Cryptography.HashProviderDispenser+EvpHashProvider _liteHash._algorithm
+// place: HASH_SIZE System.Security.Cryptography.HashProviderDispenser+EvpHashProvider _liteHash._hashSizeInBytes
+// In the place of OpenSSL's object, its handle and its size in the struct `LiteHash`: where the bytes are. There it says how many, for how many there is room, and then they themselves follow.
+
+/// .NET: System.Security.Cryptography.HashProviderDispenser.CreateHashProvider(System.String)
+pub fn hashNew(name: Str, vm: VM, mut th: Th) -> HashProvider needs { Os } fails { Ex } {
+    let b: Vec<u8> = Vec.new()
+    name.utf8(vm, mut b)
+    let n: i32 = if std.bytes.eq(b.view_of(), "MD5") { 16 } else if std.bytes.eq(b.view_of(), "SHA1") { 20 } else if std.bytes.eq(b.view_of(), "SHA256") { 32 } else { 0 }
+    if n == 0 { let m: Vec<u8> = Vec.new(); put(mut m, "the hash "); put(mut m, b.view_of()); missing(m.view_of()) }
+    let r = alloc(C_HashProviderDispenser_EvpHashProvider, fact(C_HashProviderDispenser_EvpHashProvider, F_SIZE), vm, mut th)?
+    vm.putI(r, HASH_SIZE, n)
+    published()
+    HashProvider { r: r }
+}
+/// .NET: System.Security.Cryptography.HashProvider.AppendHashData(System.Byte[],System.Int32,System.Int32)
+@overflow(wrap) pub fn hashMore(h: HashProvider, a: Arr, from_: i32, n: i32, vm: VM) needs { Os } fails { Ex } {
+    if a.r == 0 || h.r == 0 { fail nullRef() }
+    if n == 0 { return () }
+    let p = vm.getJ(h.r, HASH_BYTES).to_u64()
+    let had = if p == 0 { 0u64 } else { vm.getQodd(p)? }
+    let all = had + n.to_u64()
+    if p == 0 || all > vm.getQodd(p + 8)? {
+        let room = std.num.max<u64>(all * 2, 1024)
+        let q = Os.take(room + 16)
+        if q == 0 { fail Ex { v: EX_MEMORY } }
+        vm.putQodd(q + 8, room)?
+        if p != 0 { vm.move_(q + 16, p + 16, had)?; Os.give(p) }
+        p = q
+        vm.putJ(h.r, HASH_BYTES, p.to_i64())
+    }
+    vm.move_(p + 16 + had, vm.elements(a.r) + from_.to_u64(), n.to_u64())?
+    vm.putQodd(p, all)?
+}
+/// .NET: System.Security.Cryptography.HashProvider.FinalizeHashAndReset()
+pub fn hashEnd(h: HashProvider, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
+    if h.r == 0 { fail nullRef() }
+    let p = vm.getJ(h.r, HASH_BYTES).to_u64()
+    let d = if p == 0 { Vec.new() } else { vm.bytes(p + 16 - BASE, vm.getQodd(p)?) }
+    let size = vm.getI(h.r, HASH_SIZE)
+    let r: Vec<u8> = Vec.new()
+    if size == 16 { let x = std.crypto.md5(d.view_of()); for c in x { r.push(c) } }
+    if size == 20 { let s = std.crypto.Sha1.new(); s.update(d.view_of()); let x = s.finish(); for c in x { r.push(c) } }
+    if size == 32 { let s = std.crypto.Sha256.new(); s.update(d.view_of()); let x = s.finish(); for c in x { r.push(c) } }
+    hashForget(h, vm)
+    let a = newArr(C_Byte_s, size.to_i64(), 1, vm, mut th)?
+    let i: u32 = 0
+    for c in r { vm.putY(a, 16 + i, c); i += 1 }
+    Arr { r: a }
+}
+/// .NET: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider.Reset()
+pub fn hashForget(h: HashProvider, vm: VM) needs { Os } { let p = vm.getJ(h.r, HASH_BYTES).to_u64(); if p != 0 { vm.putJ(h.r, HASH_BYTES, 0i64); Os.give(p) } }
+/// .NET: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider.Dispose(System.Boolean)
+pub fn hashDispose(h: HashProvider, all: bool, vm: VM) needs { Os } { hashForget(h, vm) }

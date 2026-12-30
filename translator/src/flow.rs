@@ -15,6 +15,8 @@ pub enum Node {
     Loop(usize, Vec<Node>),
     /// Runs once.
     Block(usize, Vec<Node>),
+    /// A part of a long list, so that its variables end with it.
+    Part(Vec<Node>),
     /// Leaves the block or the loop with that label, or goes on with the next round of the loop.
     Exit(usize),
     Next(usize),
@@ -79,6 +81,120 @@ pub fn structure(u: &Unit) -> Vec<Node> {
     flat(finish(v), &mut 0)
 }
 
+/// Blood looks up a name 512 levels deep at most, and each `let` is a level for all that stands behind it, with one more for what is no `let`. This is how many levels there can be.
+fn levels(v: &[Node]) -> usize {
+    let (mut here, mut most) = (0, 0);
+    for n in v {
+        let below = match n {
+            Node::Stm(s) => {
+                here += if s.dst.is_some() { 2 } else { 1 };
+                0
+            }
+            Node::If(_, a, b) => levels(a).max(levels(b)),
+            Node::Switch(_, arms, d) => arms.iter().map(|a| levels(&a.1)).max().unwrap_or(0).max(levels(d)),
+            Node::Where(_, arms) => arms.iter().map(|a| levels(&a.1)).max().unwrap_or(0),
+            Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => levels(b),
+            Node::Try(_, b, hs) => hs.iter().map(|h| levels(&h.1).max(levels(&h.2))).max().unwrap_or(0).max(levels(b)),
+            _ => 0,
+        };
+        most = most.max(here + below + 2);
+    }
+    most
+}
+/// Cuts long lists into parts where there are too many levels, each time where the fewest variables are used on both sides.
+pub fn parts(v: Vec<Node>) -> Vec<Node> {
+    const MOST: usize = 360;
+    const LONG: usize = 90;
+    if levels(&v) <= MOST {
+        return v;
+    }
+    let mut v: Vec<Node> = v
+        .into_iter()
+        .map(|n| match n {
+            Node::If(c, a, b) => Node::If(c, parts_of(a), parts_of(b)),
+            Node::Switch(c, arms, d) => Node::Switch(c, arms.into_iter().map(|(k, b)| (k, parts_of(b))).collect(), parts_of(d)),
+            Node::Where(c, arms) => Node::Where(c, arms.into_iter().map(|(k, b)| (k, parts_of(b))).collect()),
+            Node::Loop(l, b) => Node::Loop(l, parts_of(b)),
+            Node::Block(l, b) => Node::Block(l, parts_of(b)),
+            Node::Try(t, b, hs) => Node::Try(t, parts_of(b), hs.into_iter().map(|(h, w, c)| (h, w, parts_of(c))).collect()),
+            n => n,
+        })
+        .collect();
+    let cost = |n: &Node| match n {
+        Node::Stm(s) if s.dst.is_some() => 2,
+        _ => 1,
+    };
+    if v.iter().map(cost).sum::<usize>() <= LONG {
+        return v;
+    }
+    // Where each variable is used first and last.
+    let mut ends: HashMap<V, (usize, usize)> = HashMap::new();
+    for (i, n) in v.iter().enumerate() {
+        let mut all = vec![];
+        used(n, &mut all);
+        all.into_iter().for_each(|x| {
+            ends.entry(x).or_insert((i, i)).1 = i;
+        });
+    }
+    let mut across = vec![0usize; v.len() + 1];
+    ends.values().for_each(|(a, z)| (a + 1..=*z).for_each(|i| across[i] += 1));
+    let mut cuts = vec![];
+    let mut from = 0;
+    while from < v.len() {
+        let (mut sum, mut best) = (0, None);
+        let mut i = from;
+        while i < v.len() && sum <= LONG {
+            sum += cost(&v[i]);
+            i += 1;
+            if sum > LONG / 2 && best.is_none_or(|b: usize| across[i] <= across[b]) {
+                best = Some(i);
+            }
+        }
+        from = if i == v.len() && sum <= LONG { i } else { best.unwrap() };
+        cuts.push(from);
+    }
+    let mut out = vec![];
+    let mut at = 0;
+    for c in cuts {
+        let rest = v.split_off(c - at);
+        out.push(Node::Part(std::mem::replace(&mut v, rest)));
+        at = c;
+    }
+    out
+}
+fn parts_of(v: Vec<Node>) -> Vec<Node> {
+    parts(v)
+}
+/// All variables that stand in some code.
+fn used(n: &Node, all: &mut Vec<V>) {
+    let mut opd = |o: &Opd| {
+        if let Opd::Var(v) = o {
+            all.push(*v);
+        }
+    };
+    match n {
+        Node::Stm(s) => {
+            let (r, d, c) = crate::live::touches(s);
+            all.extend(r);
+            all.extend(d);
+            all.extend(c);
+        }
+        Node::If(c, a, b) => {
+            opd(c);
+            a.iter().chain(b).for_each(|n| used(n, all));
+        }
+        Node::Switch(c, arms, d) => {
+            opd(c);
+            arms.iter().flat_map(|a| &a.1).chain(d).for_each(|n| used(n, all));
+        }
+        Node::Where(_, arms) => arms.iter().flat_map(|a| &a.1).for_each(|n| used(n, all)),
+        Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => b.iter().for_each(|n| used(n, all)),
+        Node::Try(_, b, hs) => b.iter().chain(hs.iter().flat_map(|h| h.1.iter().chain(&h.2))).for_each(|n| used(n, all)),
+        Node::Ret(Some(o)) | Node::Throw(o) | Node::Filtered(o) => opd(o),
+        _ => {}
+    }
+}
+
 /// How many conditions and loops stand in each other.
 fn depth(v: &[Node]) -> usize {
     v.iter()
@@ -86,7 +202,7 @@ fn depth(v: &[Node]) -> usize {
             Node::If(_, a, b) => 1 + depth(a).max(depth(b)),
             Node::Switch(_, arms, d) => 2 + arms.iter().map(|a| depth(&a.1)).max().unwrap_or(0).max(depth(d)),
             Node::Where(_, arms) => 2 + arms.iter().map(|a| depth(&a.1)).max().unwrap_or(0),
-            Node::Loop(_, b) | Node::Block(_, b) => 1 + depth(b),
+            Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => 1 + depth(b),
             Node::Try(_, b, hs) => 1 + hs.iter().map(|h| depth(&h.1).max(depth(&h.2))).max().unwrap_or(0).max(depth(b)),
             _ => 0,
         })
@@ -626,7 +742,7 @@ pub fn jumps(v: &[Node], l: usize) -> bool {
         Node::If(_, a, b) => jumps(a, l) || jumps(b, l),
         Node::Switch(_, arms, d) => arms.iter().any(|a| jumps(&a.1, l)) || jumps(d, l),
         Node::Where(_, arms) => arms.iter().any(|a| jumps(&a.1, l)),
-        Node::Loop(_, b) | Node::Block(_, b) => jumps(b, l),
+        Node::Loop(_, b) | Node::Block(_, b) | Node::Part(b) => jumps(b, l),
         Node::Try(_, b, hs) => jumps(b, l) || hs.iter().any(|h| jumps(&h.1, l) || jumps(&h.2, l)),
         _ => false,
     })
@@ -651,6 +767,7 @@ pub fn falls(v: &[Node]) -> bool {
         Some(Node::Switch(_, arms, d)) => arms.iter().any(|a| falls(&a.1)) || falls(d),
         Some(Node::Where(_, arms)) => arms.iter().any(|a| falls(&a.1)),
         Some(Node::Block(l, b)) => falls(b) || jumps(b, *l),
+        Some(Node::Part(b)) => falls(b),
         Some(Node::Loop(l, b)) => jumps(b, *l),
         Some(Node::Try(_, b, hs)) => falls(b) || hs.iter().any(|h| falls(&h.2)),
         Some(Node::Stm(_) | Node::Go(..)) => true,
@@ -663,7 +780,7 @@ pub fn returns(v: &[Node]) -> bool {
         Node::If(_, a, b) => returns(a) || returns(b),
         Node::Switch(_, arms, d) => arms.iter().any(|a| returns(&a.1)) || returns(d),
         Node::Where(_, arms) => arms.iter().any(|a| returns(&a.1)),
-        Node::Block(_, b) | Node::Loop(_, b) => returns(b),
+        Node::Block(_, b) | Node::Loop(_, b) | Node::Part(b) => returns(b),
         Node::Try(_, b, hs) => returns(b) || hs.iter().any(|h| returns(&h.2)),
         _ => false,
     })

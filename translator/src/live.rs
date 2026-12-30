@@ -157,7 +157,7 @@ pub fn roots(p: &Program, u: &Unit) -> Roots {
         let mut see = |s: &Stm, now: &HashSet<V>| {
             let mut now = now.clone();
             // These make an object and put their arguments into it. And the runtime's functions leave it to their caller to keep the arguments.
-            if matches!(s.op, Op::Box(_) | Op::Delegate(..)) || matches!(&s.op, Op::Call(c) if !c.by_class && natives::of(c.m).is_some()) {
+            if matches!(s.op, Op::Box(_) | Op::Delegate(..) | Op::Extra(..)) || matches!(&s.op, Op::Call(c) if !c.by_class && natives::of(c.m).is_some()) {
                 now.extend(touches(s).0.into_iter().filter(|v| has(*v)));
             }
             if collects(s) {

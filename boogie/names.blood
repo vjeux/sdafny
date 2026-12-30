@@ -1,0 +1,6 @@
+namespace sdafny
+
+// What Boogie only names in texts: a class that it makes by its name, and files that are embedded in its assemblies.
+
+// by name: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.Factory
+// resource: Boogie.Core Core.*

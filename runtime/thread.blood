@@ -21,8 +21,6 @@ pub const T_WHY: u32 = 6
 pub const T_BACK: u32 = 7
 /// Somebody has called `Interrupt`, and it has not heard of that yet.
 pub const T_INTERRUPT: u32 = 8
-/// Words of its shadow stack.
-pub const T_ROOM: u32 = 9
 /// Bytes of its native stack.
 pub const T_DEEP: u32 = 10
 /// The error of the last function of the system that it called.
@@ -107,8 +105,34 @@ pub fn Th.inside(mut th: Th, vm: VM) needs { Os } {
 /// Stops here if another thread wants to collect. All that this one needs has to be in its frames.
 @inline(always) pub fn Th.poll(mut th: Th, vm: VM) needs { Os } { if vm.ld(G_STOP) != 0 { th.stopped(vm) } }
 @cold pub fn Th.stopped(mut th: Th, vm: VM) needs { Os } { th.outside(vm); th.inside(vm) }
-/// Whether the stacks end here. That ends the program, as in .NET.
-@cold pub fn Th.look(mut th: Th, top: u32) needs { Os } { if top > th.limit || here() < th.low { died("Stack overflow.\n") } }
+// The shadow stack of a thread consists of pieces, so that hundreds of threads can have one each and a single one can go deep. In front of each piece stand four words: the one before it, how far that was used when the thread went on in this one, the one behind it, and how many words it has.
+pub const PIECE_HEAD: u32 = 4
+/// Words that are kept free at the end of a piece.
+const PIECE_REST: u32 = 8192
+const PIECE_FIRST: u32 = 65536
+const PIECE_MOST: u32 = 4194304
+/// Where the frame of `n` words can lie that shall begin at `f`: there, or in the next piece. The program ends if the native stack is at its end, as in .NET.
+@cold @overflow(wrap) pub fn Th.look(mut th: Th, f: u32, n: u32, vm: VM) -> u32 needs { Os } {
+    if here() < th.low { died("Stack overflow.\n") }
+    // Functions that have returned since the last look can have left pieces.
+    while f - th.piece > vm.ld(th.piece + 3) { th.piece = vm.ld(th.piece) }
+    th.limit = th.piece + vm.ld(th.piece + 3) - PIECE_REST
+    if f + n <= th.limit { return f }
+    let p = vm.ld(th.piece + 2)
+    if p == 0 || vm.ld(p + 3) < n + PIECE_REST + PIECE_HEAD {
+        let (a, w) = vm.outer((std.num.max<u32>(std.num.min<u32>(2 * vm.ld(th.piece + 3), PIECE_MOST), n + PIECE_REST + PIECE_HEAD) + 16383) / 16384 * 16384)
+        if a == 0 { died("Stack overflow.\n") }
+        p = a
+        vm.st(p + 2, 0)
+        vm.st(p + 3, w)
+        vm.st(th.piece + 2, p)
+    }
+    vm.st(p, th.piece)
+    vm.st(p + 1, f)
+    th.piece = p
+    th.limit = p + vm.ld(p + 3) - PIECE_REST
+    p + PIECE_HEAD
+}
 
 // ---------------------------------------------------------------- waiting
 
@@ -293,27 +317,24 @@ pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {
 
 // ---------------------------------------------------------------- threads
 
-/// Words of the shadow stacks: 4 MiB each, and more for a long native one, which is what ends first.
-pub const STACK_WORDS: u32 = 1048576
-/// For so many bytes of native stack.
-pub fn shadow(deep: u64) -> u32 { std.num.max<u64>(STACK_WORDS.to_u64(), std.num.min<u64>(deep / 16, 268435456) / 16384 * 16384).to_u32() }
-
 /// Asks for a thread that runs what [[threadMain]] says, with so many bytes of stack or 0. The number of the thread, or 0 if there are too many.
 @overflow(wrap) pub fn VM.newThread(vm: VM, object: u32, back: bool, deep: u64, mut th: Th) -> u32 needs { Os } {
     let id: u32 = 2
     while id < THREADS && (vm.t(id, T_STATE) != FREE || !vm.cas(THREAD_TABLE + id * T_WORDS + T_STATE, FREE, OUTSIDE)) { id += 1 }
     if id == THREADS { return 0 }
-    let want = shadow(deep)
-    if vm.t(id, T_BASE) == 0 || vm.t(id, T_ROOM) < want {
-        let (a, n) = vm.outer(want)
+    // Behind its `[ThreadStatic]` fields.
+    let words = (OWN_WORDS + PIECE_FIRST + 16383) / 16384 * 16384
+    if vm.t(id, T_BASE) == 0 {
+        let (a, _) = vm.outer(words)
         if a == 0 { vm.setT(id, T_STATE, FREE); return 0 }
-        vm.setT(id, T_ROOM, n)
         vm.setT(id, T_BASE, a)
+        vm.st(a + OWN_WORDS + 2, 0)
+        vm.st(a + OWN_WORDS + 3, words - OWN_WORDS)
     }
     let base = vm.t(id, T_BASE)
     let i: u32 = 0
     while i < OWN_WORDS { vm.st(base + i, 0); i += 1 }
-    vm.setT(id, T_SP, base + OWN_WORDS)
+    vm.setT(id, T_SP, base + OWN_WORDS + PIECE_HEAD)
     vm.setT(id, T_OBJ, object)
     vm.setT(id, T_BACK, if back { 1 } else { 0 })
     vm.setT(id, T_INTERRUPT, 0)
@@ -323,10 +344,10 @@ pub fn shadow(deep: u64) -> u32 { std.num.max<u64>(STACK_WORDS.to_u64(), std.num
     id
 }
 /// What a thread has for itself when it begins.
-@overflow(wrap) pub fn Th.new(id: u32, base: u32, room: u32, low: u64, vm: VM) -> Th { Th { sp: base + OWN_WORDS, limit: base + room - 8192, own: base, low: low, id: id, round: 0xffffffff, cur: 0, end: 0, big: 0, bigEnd: 0, line: 0, lineEnd: 0, count: 0, gapAt: 0, gapEnd: 0, color: 0, seed: vm.firstSeed() } }
+@overflow(wrap) pub fn Th.new(id: u32, base: u32, low: u64, vm: VM) -> Th { Th { sp: base + OWN_WORDS + PIECE_HEAD, limit: base + OWN_WORDS + vm.ld(base + OWN_WORDS + 3) - PIECE_REST, piece: base + OWN_WORDS, own: base, low: low, id: id, round: 0xffffffff, cur: 0, end: 0, big: 0, bigEnd: 0, line: 0, lineEnd: 0, count: 0, gapAt: 0, gapEnd: 0, color: 0, seed: vm.firstSeed() } }
 /// What a new thread does.
 @overflow(wrap) pub fn threadMain(id: u32, vm: VM) needs { Os } {
-    let th = Th.new(id, vm.t(id, T_BASE), vm.t(id, T_ROOM), lowest(vm.t(id, T_DEEP).to_u64() << 10), vm)
+    let th = Th.new(id, vm.t(id, T_BASE), lowest(vm.t(id, T_DEEP).to_u64() << 10), vm)
     th.inside(vm)
     try { threadStart(vm.t(id, T_OBJ), vm, mut th)? } catch { x => { uncaught(x, vm, mut th) } }
     threadEnded(vm.t(id, T_OBJ), vm)

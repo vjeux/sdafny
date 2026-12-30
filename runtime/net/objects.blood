@@ -59,7 +59,7 @@ pub fn objectValue(o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails {
 pub fn stackEnough(vm: VM, mut th: Th) needs { Os } fails { Ex } { if !stackIsEnough(vm, mut th) { fail thrown(InsufficientExecutionStackException.new(vm, mut th)?.r) } }
 // uses: System.InsufficientExecutionStackException..ctor()
 /// .NET: System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()
-@overflow(wrap) pub fn stackIsEnough(vm: VM, mut th: Th) -> bool needs { Os } { here() > th.low + 262144 && th.sp + 65536 < th.limit }
+@overflow(wrap) pub fn stackIsEnough(vm: VM, mut th: Th) -> bool needs { Os } { here() > th.low + 262144 }
 
 // ---------------------------------------------------------------- exceptions
 

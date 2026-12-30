@@ -13,6 +13,15 @@ pub fn of(module: &'static Mod, name: &str) -> Option<&'static str> {
     let t = *all.get_or_insert_default().entry(module.m.name.clone()).or_insert_with(|| Box::leak(Box::new(module.m.embedded().into_iter().filter(|(n, _)| n.starts_with("FxResources.") && n.ends_with(".SR.resources") || *n == "System.Private.CoreLib.Strings.resources").flat_map(|(_, d)| read(d)).collect())));
     t.get(name).map(|s| s.as_str())
 }
+/// Whether an assembly has a file with texts for a class, by its name.
+pub fn named(d: &'static TDef) -> bool {
+    d.outer.is_none() && d.methods.iter().any(|m| m.name == "get_ResourceManager") && d.module.m.embedded().iter().any(|(n, _)| n.strip_suffix(".resources") == Some(&d.full()))
+}
+/// The text with that name in the file of a class.
+pub fn in_class(d: &'static TDef, name: &str) -> Option<String> {
+    let (_, b) = d.module.m.embedded().into_iter().find(|(n, _)| n.strip_suffix(".resources") == Some(&d.full()))?;
+    read(b).into_iter().find(|x| x.0 == name).map(|x| x.1)
+}
 /// Whether a class is such a one.
 pub fn asks(d: &'static TDef) -> bool {
     d.name == "SR" && d.outer.is_none() && d.methods.iter().any(|m| m.name == "GetResourceString")
