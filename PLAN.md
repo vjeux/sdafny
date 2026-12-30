@@ -60,12 +60,12 @@ What C# has and Java doesn't, and how it is done:
 
 Each step has a test that says when it is done. The third and the fourth can be worked on side by side, because Dafny can print the Boogie program that lies between them.
 
-1. **The reference: nearly done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Nine of the eleven lists ran a second time, with one solver instead of eight, and everything was the same: 3,109 runs with 37,478 questions. The standard library and AWS still have to run a second time.
+1. **The reference: done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Each ran twice, once with eight solvers and once with one, and everything was the same.
 2. **C# programs run.** The translator, the runtime, and the first part of the library. *Done when* each of the 97 kinds of operations has a test program that prints the same as with .NET, random C# programs do, too, and the garbage collector passes with a collection at every few allocations.
 3. **Boogie** (88,000 lines). *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
 4. **Dafny's own part** (134,000 lines): parser, resolver, translation to Boogie. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
 5. **`sdafny verify`** as a whole. *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.
-6. **Try to break it.** The reference only reaches 69% of the code in Dafny's core, so this step is as large as the others. *Done when*:
+6. **Try to break it.** DafnyBench and Dafny's own tests only reach 69% of the code in Dafny's core, so this step is as large as the others. *Done when*:
    - every call, name and exception in the C# compiler's trees is counted and found in the Blood code, and losses that are put in on purpose are found;
    - each of the 1,164 places that report an error has a test that reaches it on both sides, or is listed as not reached;
    - Dafny's own tests are the same with the options that each of them asks for;

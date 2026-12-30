@@ -5,7 +5,7 @@ What Dafny 4.11.0 does with 3,294 command lines. sDafny has to do the same.
 - `jobs/*.tsv`: one command line per row: a name, the directory to start in, and the arguments behind `dafny verify`.
 - `expected/*.tsv`: for each of them the exit code, the SHA-256 of what was printed, the number of questions to Z3, and one SHA-256 for the texts of all of them, whatever order they were asked in.
 
-Nine of the eleven lists ran twice, once with eight solvers and once with one. Both runs were the same in everything: exit codes, printed text, and all 37,478 questions. The standard library (`stdlib.tsv`) and AWS (`mpl.tsv`) ran only once so far.
+Each of them ran twice, once with eight solvers and once with one. Both runs were the same in everything: exit codes, printed text, and all 55,557 questions.
 
 ## The programs
 
@@ -41,4 +41,4 @@ $T/dafbench check /tmp/daisy tests/reference/jobs/daisy.tsv PROJECTS tests/refer
 - The stand-in for Z3 says that everything is proved. So no message for a proof that fails is in here.
 - Dafny's own tests all ran as `dafny verify --allow-warnings`, not with the options that each of them asks for. 460 of them have mistakes that Dafny finds before it asks Z3 anything.
 - Two of Dafny's tests are left out, because Dafny 4.11.0 never ends on them without the option that they ask for: `dafny0/OnDemandResolutionCycle.dfy` and `git-issues/git-issue-2134.dfy`.
-- All programs together reach 69% of the code in Dafny's core, without what is only for compiling. The bytes of the compiled methods were counted that ran at least once.
+- DafnyBench and Dafny's own tests together reach 69% of the code in Dafny's core, without what is only for compiling. The bytes of the compiled methods were counted that ran at least once.
