@@ -9,7 +9,7 @@ namespace sdafny
 // uses virtual: Boogie.Core Microsoft.Boogie.CoreOptions.get_VerifySnapshots()
 
 /// Writing also gives each expression a new place in a file: its column in this text. The names of quantifiers can have it in them, so it is still counted. But the text goes nowhere, and nobody breaks it into lines.
-/// .NET in Microsoft.Boogie.MaxHolesLambdaLifter.VisitLambdaExpr: Microsoft.Boogie.Expr.Emit(Microsoft.Boogie.TokenTextWriter)
+/// .NET in Core.MaxHolesLambdaLifter.VisitLambdaExpr: Microsoft.Boogie.Expr.Emit(Microsoft.Boogie.TokenTextWriter)
 pub fn lambdaText(e: Expr, w: TokenTextWriter, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     let sf = th.enter(2, vm)
     vm.root(sf, e.r); vm.root(sf + 1, w.r)

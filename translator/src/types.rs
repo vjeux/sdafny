@@ -331,6 +331,10 @@ pub fn look_in(dirs: Vec<PathBuf>) {
     DIRS.set(dirs).ok().unwrap();
 }
 
+/// All assemblies that were needed so far.
+pub fn loaded() -> Vec<&'static Mod> {
+    MODS.lock().unwrap().iter().flat_map(|m| m.values()).flatten().copied().collect()
+}
 /// The assembly with that name, if there is one.
 pub fn assembly(name: &str) -> Option<&'static Mod> {
     if let Some(m) = MODS.lock().unwrap().get_or_insert_default().get(name) {

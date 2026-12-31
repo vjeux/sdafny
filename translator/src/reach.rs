@@ -495,6 +495,9 @@ pub fn runtime_uses() -> Vec<Use> {
         if let Some(t) = d.owner().own().args().first() {
             panic!("the runtime cannot use {m}: {t}");
         }
+        if !virt && d.is_static() && build::exact_start(m.0.owner) {
+            v.push(Use::Start(m.0.owner));
+        }
         v.push(if virt { Use::Virtual(m) } else if d.name == ".ctor" { Use::Fun(Fun::New(m)) } else { Use::Fun(Fun::Code(m, 0)) });
     }
     v

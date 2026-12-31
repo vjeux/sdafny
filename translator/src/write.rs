@@ -66,6 +66,12 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     });
     let unmet = natives::unmet(&all.iter().map(|f| f.meth().0.def.full()).collect());
     assert!(unmet.is_empty(), "nobody makes these calls, for which the runtime has functions:\n{}", unmet.join("\n"));
+    let lost = natives::lost();
+    assert!(lost.is_empty(), "no assembly has these, for which there are functions:\n{}", lost.join("\n"));
+    let exact = all.iter().filter(|f| matches!(f, Fun::Code(..)) && f.meth().0.def.is_static() && !f.meth().0.owner.0.any && crate::build::exact_start(f.meth().0.owner) && p.r.started.contains(&f.meth().0.owner));
+    let exact: HashMap<String, String> = exact.map(|f| (p.names.fun(*f).to_string(), p.starter(f.meth().0.owner))).collect();
+    let unstarted = natives::unstarted(&exact);
+    assert!(unstarted.is_empty(), "calls of static methods whose class may not have been started:\n{}", unstarted.join("\n"));
     // One file for each type that stands in no other one, in the order of the original.
     let mut files: BTreeMap<String, Vec<(u32, String)>> = BTreeMap::new();
     let mut n = 0;

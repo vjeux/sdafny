@@ -565,6 +565,7 @@ fn ask(b: TypeAxiomBuilderArguments, kind: u32, key: u32, translator: Boogie2VCE
     vm.root(sf + 13, called)
     vm.st(r + 8, called)
     i = 0
+    on_SMTLibNameUtils(vm, mut th)?
     while i < many.to_u32() { vm.st(called + 4 + i, SMTLibNameUtils.FilterReserved((VCExprVar { r: vm.ld(lets + 4 + i) }).Name_(vm), vm, mut th)?.r); i += 1 }
     // It is only kept if it gives Boogie's own text.
     let again = pieceText(r, names, high + 1 - binds.to_i32(), vm, mut th)?
@@ -676,6 +677,7 @@ fn typeOfVariable(v: u32, vm: VM) -> Type_0 { (Variable { r: v }).typedIdent_(vm
         vm.root(sf + 18, s)
         let f = vm.cls(s) == C_Function
         if HashSet.Add_2(if f { functions } else { variables }, Object { r: s }, vm, mut th)? {
+            on_SMTLibNameUtils(vm, mut th)?
             let q = SMTLibNameUtils.GetQuotedName(UniqueNamer { r: namer.r }, Object { r: s }, if f { NamedDeclaration.get_Name(NamedDeclaration { r: s }, vm) } else { (VCExprVar { r: s }).Name_(vm) }, vm, mut th)?
             vm.st(names + 4 + i, q.r)
             SMTLibProcessTheoremProver.AddTypeDecl(p, Str.Concat_String_String_String(begin, q, Str { r: vm.ld(vm.ld(r + 6) + 4 + i) }, vm, mut th)?, vm, mut th)?

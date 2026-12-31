@@ -118,6 +118,7 @@ const DESK_REQUESTS: u32 = 11
     vm.root(sf, thing); vm.root(sf + 1, name.r); vm.root(sf + 2, desk)
     let s = ScopedNamer.get_Item(ScopedNamer { r: vm.ld(desk + DESK_NAMER) }, Object { r: thing }, vm, mut th)?
     vm.root(sf + 3, s.r)
+    on_SMTLibNameUtils(vm, mut th)?
     let q = if s.r != 0 { SMTLibNameUtils.AddQuotes(s, vm, mut th)? } else { SMTLibNameUtils.GetQuotedName(UniqueNamer { r: vm.ld(desk + DESK_NAMER) }, Object { r: thing }, name, vm, mut th)? }
     vm.root(sf + 3, q.r)
     keepText(desk, thing, q.r, mut p, vm, mut th)?
@@ -311,6 +312,7 @@ fn operator(op: u32, vm: VM) -> str {
     while i < n {
         let v = VCExprVar { r: vm.ld(vs._items_(vm).r + 4 + i) }
         vm.root(sf + 5, v.r)
+        on_SMTLibNameUtils(vm, mut th)?
         let s = SMTLibNameUtils.GetQuotedLocalName(UniqueNamer { r: vm.ld(desk + DESK_NAMER) }, Object { r: v.r }, v.Name_(vm), vm, mut th)?
         vm.root(sf + 6, s.r)
         vm.st(before + 4 + i, knownText(desk, v.r, vm))
@@ -332,6 +334,7 @@ fn operator(op: u32, vm: VM) -> str {
         p.out.push('\n')
         if info.qid_(vm).r != 0 && p.debug {
             say(mut p, " :qid ")
+            on_SMTLibNameUtils(vm, mut th)?
             sayText(mut p, SMTLibNameUtils.QuoteId(info.qid_(vm), vm, mut th)?.r, vm)
             p.out.push('\n')
         }

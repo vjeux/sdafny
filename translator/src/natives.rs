@@ -61,6 +61,49 @@ pub fn unmet(has: &std::collections::HashSet<String>) -> Vec<String> {
     v.sort();
     v
 }
+/// The files that `read` has read, and whether each belongs to one program alone.
+static SOURCES: Mutex<Vec<(std::path::PathBuf, String, bool)>> = Mutex::new(vec![]);
+/// Names behind `/// .NET` in the parts of one program that no assembly has. Nobody would ever call the functions behind them, and nobody would notice.
+pub fn lost() -> Vec<String> {
+    let all = loaded();
+    let has = |n: &str| {
+        let c = n.split('(').next().unwrap();
+        let c = c.strip_suffix("..cctor").or_else(|| c.strip_suffix("..ctor")).unwrap_or_else(|| c.rsplit_once('.').unwrap().0);
+        let mut of = all.iter().flat_map(|m| m.types()).filter(|t| t.full() == c).flat_map(|t| &t.methods);
+        of.any(|m| if n.contains('(') { key(m) == n } else { m.full() == n })
+    };
+    let mut v = vec![];
+    for (f, s, _) in SOURCES.lock().unwrap().iter().filter(|x| x.2) {
+        for l in s.lines().map(|l| l.trim()) {
+            let Some(n) = l.strip_prefix("/// .NET: ").or(l.strip_prefix("/// .NET in ")) else { continue };
+            v.extend(n.trim().split(": ").filter(|n| !n.contains('!') && !has(n)).map(|n| format!("{}: {n}", f.display())));
+        }
+    }
+    v
+}
+/// Calls in code written by hand of static methods whose class has an initializer that must run before. `of` has each such method of the program, and the function that starts its class: that has to stand in front of the call, in the same function.
+pub fn unstarted(of: &HashMap<String, String>) -> Vec<String> {
+    let mut v = vec![];
+    let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.';
+    for (f, s, _) in SOURCES.lock().unwrap().iter() {
+        let mut seen: Vec<&str> = vec![];
+        for (i, l) in s.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//")) {
+            if l.starts_with(|c: char| !c.is_whitespace() && c != '}') {
+                seen.clear();
+            }
+            // The names in front of a bracket, from the left to the right.
+            for (at, _) in l.match_indices('(') {
+                let name = &l[l[..at].rfind(|c| !part(c)).map_or(0, |k| k + 1)..at];
+                if name.starts_with("on_") {
+                    seen.push(name);
+                } else if let Some(start) = of.get(name).filter(|s| !seen.contains(&s.as_str())) {
+                    v.push(format!("{}:{}: {name} without {start}", f.display(), i + 1));
+                }
+            }
+        }
+    }
+    v
+}
 /// Methods that the runtime needs: each one, and whether the class of the object says which one runs.
 static NEEDS: Mutex<Vec<(String, bool)>> = Mutex::new(vec![]);
 /// Classes of which the runtime makes objects, or arrays of them.
@@ -292,8 +335,9 @@ pub fn read(dirs: &str) {
     let mut all = HashMap::new();
     let mut within = HashMap::new();
     let (mut gaps, mut filled) = (vec![], vec![]);
-    for f in dirs.split(',').flat_map(|d| files(Path::new(d))).into_iter().filter(|p| p.extension().is_some_and(|e| e == "blood")) {
+    for (own, f) in dirs.split(',').enumerate().flat_map(|(i, d)| files(Path::new(d)).into_iter().map(move |f| (i > 0, f))).filter(|p| p.1.extension().is_some_and(|e| e == "blood")) {
         let text = std::fs::read_to_string(&f).unwrap();
+        SOURCES.lock().unwrap().push((f.clone(), text.clone(), own));
         let mut names: Vec<String> = vec![];
         let mut boxes = false;
         for l in text.lines() {
