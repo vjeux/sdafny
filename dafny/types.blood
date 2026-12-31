@@ -26,6 +26,17 @@ namespace sdafny
 /// Whether an object is of this class or one below it.
 @inline(always) @overflow(wrap) fn VM.below(vm: VM, o: u32, c: u32) -> bool { vm.cls(o) - c <= fact(c, F_LAST) - c }
 
+/// The type behind proxies alone. The solver for the types in a method asks this for each assignment, again and again.
+/// .NET: Microsoft.Dafny.Type.Normalize()
+@inline @overflow(wrap) pub fn normalize(this: Type_Dafny, vm: VM) -> Type_Dafny {
+    let t = this.r
+    while vm.below(t, C_TypeProxy_0) {
+        let next = (TypeProxy_0 { r: t }).T_(vm).r
+        if next == 0 { break }
+        t = next
+    }
+    Type_Dafny { r: t }
+}
 /// The scope that a thread looks from, or null. In the original this makes an empty list if there is none.
 /// .NET: Microsoft.Dafny.Type.GetScope()
 @overflow(wrap) pub fn scopeNow(vm: VM, mut th: Th) -> VisibilityScope {
