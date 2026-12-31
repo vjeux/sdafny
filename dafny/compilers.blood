@@ -1,6 +1,8 @@
 namespace sdafny
 
-// What the compilers to other languages say about a part of Dafny that they don't have. Dafny has the texts in attributes on the values of an enum, and finds the value by its name.
+// The compilers to other languages.
+
+// What they say about a part of Dafny that they don't have. Dafny has the texts in attributes on the values of an enum, and finds the value by its name.
 
 // texts on: FEATURES DafnyCore Microsoft.Dafny.Feature FeatureDescriptionAttribute
 // uses: DafnyCore Microsoft.Dafny.FeatureDescriptionAttribute..ctor(System.String,System.String,System.String,System.String)
@@ -19,3 +21,9 @@ namespace sdafny
     }
     leave(FeatureDescriptionAttribute.new(Str { r: v[0] }, Str { r: v[1] }, Str { r: v[2] }, Str { r: v[3] }, vm, mut th)?, sf, mut th)
 }
+
+// names: System.Diagnostics.StackTrace
+// no gap: System.Diagnostics.StackTrace..ctor(System.Boolean)
+/// The compiler to Rust notes the call stack for each element of an array that a program writes. It prints it only if something is wrong with the compiler itself, and then this program stops, since it has no call stacks.
+/// .NET: System.Diagnostics.StackTrace..ctor(System.Boolean)
+pub fn noStack(this: StackTrace, files: bool) {}

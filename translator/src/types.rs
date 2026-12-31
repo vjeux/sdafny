@@ -156,6 +156,10 @@ impl TDef {
     pub fn method(&'static self, name: &str) -> &'static MDef {
         self.methods.iter().find(|m| m.name == name).unwrap_or_else(|| panic!("{} has no method {name}", self.full()))
     }
+    /// The constructor without arguments.
+    pub fn empty_ctor(&self) -> &'static MDef {
+        self.methods.iter().find(|m| m.name == ".ctor" && m.sig().params.is_empty()).unwrap_or_else(|| panic!("{} has no constructor without arguments", self.full()))
+    }
     pub fn field(&'static self, name: &str) -> &'static FDef {
         self.fields.iter().find(|m| m.name == name).unwrap_or_else(|| panic!("{} has no field {name}", self.full()))
     }

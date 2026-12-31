@@ -710,7 +710,7 @@ fn tables(p: &Program) -> String {
         if i > 0 {
             fits.extend(&ranges[i - 1]);
             // The rows for the generic classes above it, from the top.
-            let mut up: Vec<u32> = t.chain().filter(|c| c.shape().0.any || matches!(c.0.k, Kind::Array(e) if e.is_ref() || e.shape().0.any)).map(|c| p.rows.get(&Row::Type(c)).copied().unwrap_or(0)).collect();
+            let mut up: Vec<u32> = t.chain().filter(|c| crate::program::has_row(*c)).map(|c| p.rows.get(&Row::Type(c)).copied().unwrap_or(0)).collect();
             up.reverse();
             rows_of.extend(up);
         }
@@ -868,7 +868,7 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
     let mut all = natives::by_name();
     all.sort_by_key(|t| p.id(*t));
     for t in all {
-        let f = Fun::New(Meth::new(t.tdef().unwrap().method(".ctor"), t, &[]));
+        let f = Fun::New(Meth::new(t.tdef().unwrap().empty_ctor(), t, &[]));
         let fx = p.fun_fx(f);
         let start = if p.r.started.contains(&t) && crate::build::exact_start(t) { format!("{}(vm, mut th)?; ", p.starter(t)) } else { String::new() };
         let mut v: Vec<String> = if p.context(f) == Context::Given { exact_row(p, f.meth()).into_iter().collect() } else { vec![] };

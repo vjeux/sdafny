@@ -61,7 +61,7 @@ fn roots(mains: &[Meth]) -> Vec<reach::Use> {
     // What the program makes by its name.
     for t in natives::by_name() {
         v.push(reach::Use::Make(t));
-        v.push(reach::Use::Fun(Fun::New(Meth::new(t.tdef().unwrap().method(".ctor"), t, &[]))));
+        v.push(reach::Use::Fun(Fun::New(Meth::new(t.tdef().unwrap().empty_ctor(), t, &[]))));
     }
     for m in mains {
         v.push(reach::Use::Start(m.0.owner));

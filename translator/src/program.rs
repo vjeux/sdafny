@@ -161,9 +161,13 @@ pub fn row_for(m: Meth) -> Option<Row> {
         Row::Type(_) => Row::Type(m.0.owner),
     })
 }
-/// How many generic classes stand above a type.
+/// Whether an object has a row for this class that it is or that stands above it: `CLASS_ROWS` has them from the top. That is so for a generic class in terms of any class, also where the program names the class: `Checker<E> : Visitor<object>`.
+pub fn has_row(t: Ty) -> bool {
+    t.shape().0.any || matches!(t.0.k, Kind::Array(e) if e.is_ref() || e.shape().0.any)
+}
+/// How many of them stand above a type.
 fn level(t: Ty) -> u32 {
-    t.chain().skip(1).filter(|p| p.0.any).count() as u32
+    t.chain().skip(1).filter(|p| has_row(*p)).count() as u32
 }
 
 impl Program {

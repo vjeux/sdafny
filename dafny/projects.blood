@@ -15,8 +15,31 @@ namespace sdafny
 // interfaces: Tomlyn Tomlyn.Model.TomlTable
 // interfaces: Tomlyn Tomlyn.Model.TomlTableArray
 // by name: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]
+// by name: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.Dictionary`2[System.String,System.Object]]
+// by name: DafnyCore DafnyCore.Options.TranslationRecord
 
 // makes: System.Attribute[]
 /// Tomlyn looks for attributes that say that a property has another name in the file. None of Dafny's classes has one.
 /// .NET in Tomlyn.TomlModelOptions.DefaultGetPropertyNameImpl: System.Reflection.CustomAttributeExtensions.GetCustomAttributes(System.Reflection.MemberInfo)
 pub fn noAttributes(m: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Object { r: newArr(C_Attribute_s, 0, 4, vm, mut th)? } }
+
+// A dictionary of another type than `Dictionary<string, object>`. Tomlyn looks for its methods by their names. There is only one in Dafny: the options by module in a `.dtr` file.
+// names: Tomlyn Tomlyn.Model.DynamicModelReadContext
+// names: Tomlyn Tomlyn.Model.Accessors.DictionaryDynamicAccessor+DictionaryAccessor
+// names: Tomlyn Tomlyn.Model.Accessors.DictionaryDynamicAccessor+SlowDictionaryAccessor
+// fields: Tomlyn Tomlyn.Model.Accessors.DictionaryDynamicAccessor+SlowDictionaryAccessor
+/// .NET: Tomlyn.Model.Accessors.DictionaryDynamicAccessor+SlowDictionaryAccessor..ctor(Tomlyn.Model.DynamicModelReadContext,System.Type,System.Type,System.Type)
+pub fn slowDictionary(this: DictionaryDynamicAccessor_SlowDictionaryAccessor, context: DynamicModelReadContext, t: Type, key: Type, value: Type, vm: VM) needs { Os } fails { Ex } {
+    if classIn(t.r) != C_Dictionary_Str_Dictionary_Str_Object { missingClass("a table in a file for a dictionary of the type ", classIn(t.r)) }
+    DictionaryDynamicAccessor_DictionaryAccessor.init(DictionaryDynamicAccessor_DictionaryAccessor { r: this.r }, key, value, vm)
+    this._context_set(context, vm)
+}
+/// .NET: Tomlyn.Model.Accessors.DictionaryDynamicAccessor+SlowDictionaryAccessor.TryGetValue(System.Object,System.Object,System.Object&)
+pub fn slowGet(this: DictionaryDynamicAccessor_SlowDictionaryAccessor, d: Object, key: Object, value: Loc, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    let v = Object.null
+    let r = Dictionary.TryGetValue(Dictionary { r: there(d.r)? }, key, mut v, vm, mut th)?
+    vm.putLat(value, 0, v.r)
+    r
+}
+/// .NET: Tomlyn.Model.Accessors.DictionaryDynamicAccessor+SlowDictionaryAccessor.SetKeyValue(System.Object,System.Object,System.Object)
+pub fn slowSet(this: DictionaryDynamicAccessor_SlowDictionaryAccessor, d: Object, key: Object, value: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { Dictionary.set_Item(Dictionary { r: there(d.r)? }, key, value, vm, mut th)? }
