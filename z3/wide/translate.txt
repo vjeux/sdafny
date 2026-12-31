@@ -38,7 +38,6 @@ instead notify_assertion_violation
 instead exit
 stops throw_out_of_memory
 stops throw_alloc_counts_exceeded
-stops expand_vector
 stops expand_table
 stops __throw_bad_variant_access
 stops __throw_bad_optional_access
