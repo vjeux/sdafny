@@ -11,10 +11,10 @@ It answers where Dafny would use the Z3 that lies beside it. If a file is there,
 - **`small`:** a pointer takes 4 bytes in memory. Z3's data is full of pointers, so it gets smaller, and the processor finds more of it nearby. That makes it faster, but there are only 4 GB.
 - **`wide`:** a pointer takes 8 bytes, as in the original.
 
-Each question goes to `small`. In three cases it cannot go on, and then `wide` reads the question from its beginning and says only what has not been said yet:
+Each question goes to `small`. If something comes that Boogie does not send by itself, such as an option that a user has set, `wide` answers from then on: such options can write files, and `wide` does all that the original does. And in three cases `small` cannot go on. Then `wide` reads the question from its beginning and says only what has not been said yet:
 
 - its memory is full,
-- Z3 asks how much memory it uses. That happens with limits that a user sets, and in a few of its strategies. The number would be another one than in the original, and that could change the search,
+- Z3 asks how much memory it uses. That happens in a few of its strategies. The number would be another one than in the original, and that could change the search,
 - Blood ends it, because an index is wrong. That has not come up.
 
 ## What it saves

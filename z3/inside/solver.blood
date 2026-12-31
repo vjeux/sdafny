@@ -105,7 +105,7 @@ pub fn versionEnd(p: Process_0, vm: VM, mut th: Th) needs { Os } fails { Ex } { 
 // ---------------------------------------------------------------- its life
 
 /// What Boogie calls Z3 with.
-const ARGUMENTS: str = "-smt2 -in"
+const Z3_ARGUMENTS: str = "-smt2 -in"
 /// Native stack for a Z3. The program of its own has 8 MiB and smaller frames.
 const SOLVER_STACK: u64 = 268435456
 /// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess..ctor: System.Diagnostics.Process.Start()
@@ -120,7 +120,7 @@ const SOLVER_STACK: u64 = 268435456
     let words: Vec<u8> = Vec.new()
     let a = i._arguments_(vm)
     if a.r != 0 { a.utf8(vm, mut words) }
-    if !std.bytes.eq(words.view_of(), ARGUMENTS) { missing("options for the command line of the Z3 inside of this program (/proverOpt:C:). A Z3 of its own takes them: --solver-path says where it is") }
+    if !std.bytes.eq(words.view_of(), Z3_ARGUMENTS) { missing("options for the command line of the Z3 inside of this program (/proverOpt:C:). A Z3 of its own takes them: --solver-path says where it is") }
     // It only has to say which Z3 gets the text.
     let w = StreamWriter { r: alloc(C_StreamWriter, fact(C_StreamWriter, F_SIZE), vm, mut th)? }
     vm.putL(w.r, SOLVER_INPUT, p.r)

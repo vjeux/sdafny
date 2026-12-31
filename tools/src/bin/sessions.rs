@@ -2,13 +2,14 @@
 //!
 //!     sessions break DIR OUT N SEED                 N of them with mistakes put in: wrong commands and options, brackets too many or too few, commands in the wrong place
 //!     sessions check LIBRARY-TEST Z3 DIR OUT        gives each session to both, and compares what they say on each of their two outputs
-//!              [--par N] [--lose N] [--jump N] [--room MB]
+//!              [--par N] [--lose N] [--jump N] [--room MB] [--limit SECONDS]
 //!
 //! To record sessions, Dafny gets this program as its solver, under the name `record`: SESSIONS_Z3 is the official Z3 and SESSIONS_DIR the directory for the files.
 //!
 //!     ln -s sessions record && SESSIONS_Z3=.../z3-4.12.1 SESSIONS_DIR=DIR dafny verify --solver-path ./record FILE.dfy
 //!
 //! LIBRARY-TEST is z3/tests/library.c with both libraries. With `--lose 3` each third piece of text goes to the second build on purpose, with `--jump 3` out of the middle of one, and with `--room 24` the first one has only 24 MB.
+//! `--limit` ends a session that takes longer. Where the official program does, there is nothing to compare.
 //! `break` also puts text between two commands that begins no command. The library refuses that, with exit code 70: Boogie never writes it.
 //! A question that ends at its time limit can end elsewhere with each run. So a session that differs is asked again, both ways, and `check` says whether the official program is the same twice.
 use std::collections::BTreeMap;
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{exit, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 fn die(why: &str) -> ! {
@@ -109,9 +111,38 @@ fn list(dir: &Path) -> Vec<PathBuf> {
     v
 }
 /// What the official program says on its two outputs. .NET ends a line at each of `\r\n`, `\n` and `\r`, and the test of the library writes lines like .NET.
-fn official(z3: &str, f: &Path) -> (Vec<u8>, Vec<u8>) {
-    let o = Command::new(z3).args(["-smt2", "-in"]).stdin(fs::File::open(f).unwrap()).output().unwrap_or_else(|e| die(&format!("{z3}: {e}")));
-    (lines(&o.stdout), lines(&o.stderr))
+fn official(z3: &str, f: &Path, limit: u64) -> Option<(Vec<u8>, Vec<u8>)> {
+    let o = within(Command::new(z3).args(["-smt2", "-in"]).stdin(fs::File::open(f).unwrap()), limit)?;
+    Some((lines(&o.0), lines(&o.1)))
+}
+/// What a program writes, and its exit code. None: it took longer than so many seconds, and was ended.
+fn within(c: &mut Command, limit: u64) -> Option<(Vec<u8>, Vec<u8>, i32)> {
+    let mut p = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap_or_else(|e| die(&format!("{c:?}: {e}")));
+    let (mut o, mut e) = (p.stdout.take().unwrap(), p.stderr.take().unwrap());
+    let all = |r: &mut dyn Read| {
+        let mut v = vec![];
+        let _ = r.read_to_end(&mut v);
+        v
+    };
+    thread::scope(|s| {
+        let (o, e) = (s.spawn(move || all(&mut o)), s.spawn(move || all(&mut e)));
+        let from = Instant::now();
+        let mut pause = 1;
+        let code = loop {
+            if let Some(s) = p.try_wait().unwrap() {
+                break Some(s.code().unwrap_or(-1));
+            }
+            if from.elapsed().as_secs() >= limit {
+                let _ = p.kill();
+                let _ = p.wait();
+                break None;
+            }
+            thread::sleep(Duration::from_millis(pause));
+            pause = (pause * 2).min(100);
+        };
+        let (o, e) = (o.join().unwrap(), e.join().unwrap());
+        code.map(|c| (o, e, c))
+    })
 }
 fn lines(s: &[u8]) -> Vec<u8> {
     let mut r = Vec::with_capacity(s.len());
@@ -130,23 +161,24 @@ fn lines(s: &[u8]) -> Vec<u8> {
     }
     r
 }
-/// What the library says, and the exit code of its test: 0, or 70 if it says that it cannot do this.
-fn ours(test: &str, f: &Path, out: &Path, how: &[(String, String)]) -> (Vec<u8>, Vec<u8>, i32) {
+/// What the library says, and the exit code of its test: 0, 70 if it says that it cannot do this, or -2 if it took too long.
+fn ours(test: &str, f: &Path, out: &Path, how: &[(String, String)], limit: u64) -> (Vec<u8>, Vec<u8>, i32) {
     fs::create_dir_all(out).unwrap();
-    let s = Command::new(test).arg("1").arg(out).arg(f).envs(how.iter().cloned()).stderr(Stdio::null()).status().unwrap_or_else(|e| die(&format!("{test}: {e}")));
+    let code = within(Command::new(test).arg("1").arg(out).arg(f).envs(how.iter().cloned()), limit).map_or(-2, |r| r.2);
     let name = f.file_name().unwrap().to_string_lossy().into_owned();
     let read = |n: String| fs::read(out.join(n)).unwrap_or_default();
-    (read(name.clone()), read(name + ".err"), s.code().unwrap_or(-1))
+    (read(name.clone()), read(name + ".err"), code)
 }
 fn check(a: &[String]) {
     let (test, z3, dir, out) = (&a[0], &a[1], Path::new(&a[2]), Path::new(&a[3]));
-    let (mut par, mut how) = (thread::available_parallelism().map_or(4, |n| n.get()), vec![]);
+    let (mut par, mut how, mut limit) = (thread::available_parallelism().map_or(4, |n| n.get()), vec![], u64::MAX);
     for p in a[4..].chunks(2) {
         let [name, value] = p else { die("a number is missing") };
         match name.as_str() {
             "--par" => par = value.parse().unwrap_or_else(|_| die("--par wants a number")),
+            "--limit" => limit = value.parse().unwrap_or_else(|_| die("--limit wants a number")),
             "--lose" | "--jump" | "--room" => how.push((name[2..].to_uppercase(), value.clone())),
-            _ => die("there is --par, --lose, --jump and --room"),
+            _ => die("there is --par, --lose, --jump, --room and --limit"),
         }
     }
     let all = list(dir);
@@ -158,7 +190,13 @@ fn check(a: &[String]) {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(f) = all.get(i) else { break };
                 let name = f.file_name().unwrap().to_string_lossy();
-                let (x, y) = (official(z3, f), ours(test, f, out, &how));
+                let x = official(z3, f, limit);
+                // With twice the time: how long something takes is not what this looks at.
+                let y = if x.is_none() { (vec![], vec![], 0) } else { ours(test, f, out, &how, limit.saturating_mul(2)) };
+                let Some(x) = x else {
+                    *count.lock().unwrap().entry("long").or_default() += 1;
+                    continue;
+                };
                 let what = if y.2 == 70 {
                     "refused"
                 } else if y.2 != 0 {
@@ -168,8 +206,8 @@ fn check(a: &[String]) {
                     "same"
                 } else {
                     // Once more, both.
-                    let (x2, y2) = (official(z3, f), ours(test, f, out, &how));
-                    if x2 != x {
+                    let (x2, y2) = (official(z3, f, limit), ours(test, f, out, &how, limit.saturating_mul(2)));
+                    if x2 != Some(x.clone()) {
                         println!("not the same twice with the official program: {name}");
                         "varies"
                     } else if (&x.0, &x.1) == (&y2.0, &y2.1) {
@@ -188,7 +226,7 @@ fn check(a: &[String]) {
     });
     let c = count.into_inner().unwrap();
     let n = |k: &str| c.get(k).copied().unwrap_or(0);
-    println!("{} sessions: {} the same, {} the same the second time, {} not the same twice with the official program, {} refused with a message, {} different, {} ended", all.len(), n("same"), n("second"), n("varies"), n("refused"), n("different"), n("ended"));
+    println!("{} sessions: {} the same, {} the same the second time, {} not the same twice with the official program, {} refused with a message, {} longer than the limit with the official program, {} different, {} ended", all.len(), n("same"), n("second"), n("varies"), n("refused"), n("long"), n("different"), n("ended"));
     if n("different") + n("ended") > 0 {
         exit(1)
     }
@@ -202,6 +240,6 @@ fn main() {
     match a.first().map(|s| s.as_str()) {
         Some("break") if a.len() == 5 => broken(Path::new(&a[1]), Path::new(&a[2]), a[3].parse().unwrap(), a[4].parse().unwrap()),
         Some("check") if a.len() >= 5 => check(&a[1..]),
-        _ => die("sessions break DIR OUT N SEED | check LIBRARY-TEST Z3 DIR OUT [--par N] [--lose N] [--jump N] [--room MB]"),
+        _ => die("sessions break DIR OUT N SEED | check LIBRARY-TEST Z3 DIR OUT [--par N] [--lose N] [--jump N] [--room MB] [--limit SECONDS]"),
     }
 }

@@ -2,3 +2,4 @@
 - sdw_open
 sdz_begin sdw_begin
 sdz_run sdw_run
+sdz_finish sdw_finish

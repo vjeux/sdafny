@@ -32,6 +32,7 @@ int32_t sdz_run(uint8_t *, size_t, uint64_t, uint64_t, int32_t);
 void sdw_open(uint8_t *, size_t, uint64_t);
 void sdw_begin(uint8_t *, size_t);
 int32_t sdw_run(uint8_t *, size_t, uint64_t, uint64_t, int32_t);
+void sdw_finish(uint8_t *, size_t);
 // Where the code of one of them must not go on, such as a wrong index, Blood ends the call and gives back 0. These say whether that was so in the last call, and what it was.
 int32_t z3small_last_trap_code(void); const char *z3small_last_trap_msg(void);
 int32_t z3wide_last_trap_code(void); const char *z3wide_last_trap_msg(void);
@@ -90,13 +91,14 @@ static struct { atomic_size_t hits, starts, fresh, saved, wide, traps; } count;
 /// `from` and `since`: what this Z3 has read since it knew nothing: the text of a copy, and the pieces after that, each with its length and its line in front. `told`: how many lines it has said meanwhile.
 /// `wide`: the second one works, with `large` as its memory. `skip`: so many lines have been said before.
 /// `late`: the time of one of its timers is over (`alarm`, 0 for none), or the one that it has left to end (`end`). Z3 asks for this mark all the time, and the watcher sets it.
-/// `plain`: there was something that a `(reset)` may leave behind. From then on this Z3 does all by itself, its resets, too.
+/// `plain`: there was something that Boogie does not send by itself, such as another option. A `(reset)` may leave it behind, and it can open files. From then on only the second one works, and it does all by itself, its resets, too.
+/// `gone`: it has ended in the middle of something, so nothing is left to do.
 /// `eager`: somebody has set an option that Boogie does not set by itself, such as a limit for the memory, and Z3 can end because of it. Then Z3 reads each command before the next one can be written, so whoever writes to one that has ended notices it. Who writes sets this. `busy`: it reads.
 /// `spoiled`: something has jumped out of the first one. Blood's code does not know that, and a trap after that would never end. So the first one does nothing any more in this thread.
 struct Solver {
   uint8_t *mem, *large; size_t size, largeSize;
   Text before, options, todo, work, rest, lines_, part[2], key, since; Copy *from; size_t said, told[2], skip[2];
-  bool gathers, more, live, spoke, used, wide, spoiled, plain, half[2], eager, busy;
+  bool gathers, more, live, spoke, used, wide, spoiled, plain, gone, half[2], eager, busy;
   Copy **like; int many; size_t seen, fed, woken;
   atomic_bool dead, late; int64_t alarm, end; bool ended; int line, at, code; jmp_buf out, in;
   pthread_mutex_t gate; pthread_cond_t came, idle;
@@ -420,7 +422,7 @@ static void one(Solver *z, const char *s, size_t n) {
     return;
   }
   bool quiet = isKnown(p, k), tells = starts(p, k, "(declare-") || starts(p, k, "(define-") || starts(p, k, "(assert "), push = k == 8 && starts(p, k, "(push 1)");
-  if (!quiet && !tells && !isUsual(p, k)) { if (z->gathers) ready(z, false); z->plain = true; run(z, s, n); return; }
+  if (!quiet && !tells && !isUsual(p, k)) { if (z->gathers) ready(z, false); z->plain = true; if (!z->wide) widen(z); run(z, s, n); return; }
   if (!z->gathers) { options(z, s, n); run(z, s, n); return; }
   // Boogie asks this to see whether Z3 is there, always behind `(reset)`, too. It changes nothing.
   if (k == 16 && starts(p, k, "(get-info :name)") && !z->more) { static const char name[] = "(:name \"Z3\")\n"; add(&z->before, s, p - s); z->key.n = 0; say(z, 1, name, sizeof name - 1); return; }
@@ -574,6 +576,8 @@ int32_t sdz_step(int32_t a) {
     // Only this Z3 ends when it calls `exit`, as a program of its own would.
     if (!setjmp(z->out)) { if (all) last(z); for (size_t i = 0, k; i < z->work.n; i += k) { memcpy(&k, z->work.at + i, 8); i += 8; read_(z, z->work.at + i, k); } }
     else all = true;
+    // At its end Z3's program takes everything apart, and that can still write something into a file. Nobody notices it if there is none.
+    if (all && z->plain && z->wide && !z->gone && !setjmp(z->out)) { sdw_finish(z->large, z->largeSize); checkWide(); }
     pthread_mutex_lock(&z->gate);
     if (all) z->dead = true;
     z->busy = false; pthread_cond_broadcast(&z->idle);
@@ -618,6 +622,8 @@ void sdz_counts(size_t *to) { to[0] = count.hits, to[1] = count.starts, to[2] = 
 // ---------------------------------------------------------------- what Z3 asks the system for
 
 int64_t sdz_write(int32_t fd, const uint8_t *s, size_t n) {
+  // A file that an option has opened, such as `trace`.
+  if (fd != 1 && fd != 2) return write(fd, s, n);
   Solver *z = now; bool e = fd == 2; const char *p = (const char *) s, *end = p + n;
   z->spoke = true;
   while (z->skip[e] && p < end) {
@@ -638,7 +644,7 @@ bool sdz_late(void) { Solver *z = now; return atomic_load_explicit(&z->late, mem
 void sdz_asked(void) {
   lost();
   pthread_mutex_lock(&gate); bool over = now->ended && nanos() >= now->end; pthread_mutex_unlock(&gate);
-  if (over) longjmp(now->out, 1);
+  if (over) { now->gone = true; longjmp(now->out, 1); }
 }
 /// When the first of its timers ends, or 0 if none runs.
 void sdz_alarm(int64_t at) {
@@ -653,5 +659,5 @@ static _Noreturn void ended(void) {
   for (size_t i = now->said, n; i < now->lines_.n; i += 9 + n) { memcpy(&n, now->lines_.at + i + 1, 8); if (now->lines_.at[i] == 2) { if (t.n) add(&t, " ", 1); add(&t, now->lines_.at + i + 9, n); } }
   broken(t.at, t.n);
 }
-void sdz_exit(int32_t code) { lost(); if (code == 134) ended(); now->code = code; longjmp(now->wide ? now->out : now->in, 1); }
+void sdz_exit(int32_t code) { lost(); if (code == 134) ended(); now->code = code, now->gone = true; longjmp(now->wide ? now->out : now->in, 1); }
 void sdz_abort(void) { lost(); ended(); }

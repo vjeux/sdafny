@@ -70,6 +70,14 @@ int sdz_run(char const * at, size_t n, int line) {
     return smt2::is_over(g_parser) ? g_result ? 1 : 2 : 0;
 }
 
+/// What the program does when nothing comes any more: the parser and the context go. That writes the last lines of files that an option has opened, such as `trace`.
+void sdz_finish() {
+    if (g_parser) smt2::free_parser(g_parser);
+    g_parser = nullptr;
+    dealloc(g_context);
+    g_context = nullptr;
+}
+
 /// An exception that nobody has caught ends the program.
 void sdz_escaped() {
     std::cout.flush();
