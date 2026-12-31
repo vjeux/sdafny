@@ -96,6 +96,7 @@ pub fn valueByClass(f: Object, site: Object, r: Object, o: Object, vm: VM, mut t
     leave(Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? }, sf, mut th)
 }
 /// `recordedOptions.Add(option.Name, optionValue)`, where the value is `dynamic`.
+/// .NET in DafnyCore.DooFile+ManifestData..ctor: System.Action`4.Invoke(!0,!1,!2,!3)
 /// .NET in DafnyCore.Options.TranslationRecord..ctor: System.Action`4.Invoke(!0,!1,!2,!3)
 pub fn addDynamic(f: Object, site: Object, d: Object, k: Object, v: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { Dictionary.Add(Dictionary { r: d.r }, k, v, vm, mut th)? }
 

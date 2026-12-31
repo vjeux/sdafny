@@ -9,6 +9,7 @@ namespace sdafny
 // interfaces: DafnyCore DafnyCore.DooFile+ManifestData
 // interfaces: DafnyCore DafnyCore.Options.TranslationRecord
 // interfaces: System.Private.CoreLib System.String[]
+// interfaces: System.Private.CoreLib System.Collections.Generic.List`1[System.String]
 // interfaces: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]
 // interfaces: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.Dictionary`2[System.String,System.Object]]
 // interfaces: Tomlyn Tomlyn.Model.TomlArray

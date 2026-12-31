@@ -7,6 +7,7 @@ namespace sdafny
 // called: Function Boogie.Core Microsoft.Boogie.Function
 // called: MapType Boogie.Core Microsoft.Boogie.MapType
 // called: Type_0 Boogie.Core Microsoft.Boogie.Type
+// called: Variable Boogie.Core Microsoft.Boogie.Variable
 // adds: BUILDER_LOG Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder
 // adds: AXIOM_TEXTS Boogie.Core Microsoft.Boogie.Axiom
 // fields: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder

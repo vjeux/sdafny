@@ -4,7 +4,8 @@
 //!   JOBS.tsv: id <TAB> directory in the base <TAB> argument <TAB> argument ...
 //!   Each command runs in a copy of its directory (`--alone`: with only the files that the arguments name), first with one
 //!   program and then with the other, in the same place. So the names of files in the texts are the same, too.
-//!   Compared are the exit code, what is printed, and every file that is new, changed or gone.
+//!   Compared are the exit code, what is printed, and every file that is new, changed or gone. Of a zip file (`.jar`, `.doo`)
+//!   that is the names, sizes and checksums of what is in it: the times in it are never the same.
 //!   `--again`: when they differ, the first program runs once more. What it does not do the same twice is counted apart.
 //!   `--keep`: the directories of commands that differ stay in the work directory, as JOB/first and JOB/second.
 //!
@@ -14,6 +15,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -30,6 +32,27 @@ struct Answer {
     secs: f64,
 }
 
+/// What is in a zip file, by its list at the end: a line for each file with its name, checksum and size. Nothing for other files.
+fn packed(d: &[u8]) -> Option<Vec<u8>> {
+    let n = |at: usize, k: usize| (0..k).fold(0usize, |r, i| r | (d[at + i] as usize) << (8 * i));
+    if !d.starts_with(b"PK") || d.len() < 22 {
+        return None;
+    }
+    let end = (0..=d.len() - 22).rev().take(65536).find(|&i| d[i..].starts_with(b"PK\x05\x06"))?;
+    let (count, mut at) = (n(end + 10, 2), n(end + 16, 4));
+    let mut s = vec![];
+    for _ in 0..count {
+        if at + 46 > d.len() || !d[at..].starts_with(b"PK\x01\x02") {
+            return None;
+        }
+        let name = d.get(at + 46..at + 46 + n(at + 28, 2))?;
+        s.extend_from_slice(name);
+        s.extend(format!(" {:08x} {}\n", n(at + 16, 4), n(at + 24, 4)).bytes());
+        at += 46 + n(at + 28, 2) + n(at + 30, 2) + n(at + 32, 2);
+    }
+    Some(s)
+}
+
 /// All files below a directory, without following links to directories.
 fn files(d: &Path, top: &Path, r: &mut Files) {
     let Ok(l) = fs::read_dir(d) else { return };
@@ -39,7 +62,12 @@ fn files(d: &Path, top: &Path, r: &mut Files) {
         if t.is_dir() {
             files(&p, top, r);
         } else if t.is_file() {
-            r.insert(p.strip_prefix(top).unwrap().to_string_lossy().into(), fs::read(&p).unwrap_or_default());
+            let d = fs::read(&p).unwrap_or_default();
+            // Python's own copy of a module has a time in it.
+            if p.extension().is_some_and(|e| e == "pyc") {
+                continue;
+            }
+            r.insert(p.strip_prefix(top).unwrap().to_string_lossy().into(), packed(&d).unwrap_or(d));
         }
     }
 }
@@ -67,6 +95,7 @@ fn run(program: &[String], args: &[String], dir: &Path, before: &Files, timeout:
         .stdin(Stdio::null())
         .stdout(File::create(&o).unwrap())
         .stderr(File::create(&e).unwrap())
+        .process_group(0)
         .spawn()
         .unwrap_or_else(|x| panic!("{}: {x}", program[0]));
     let exit = loop {
@@ -74,7 +103,8 @@ fn run(program: &[String], args: &[String], dir: &Path, before: &Files, timeout:
             break s.code().unwrap_or(-2);
         }
         if t.elapsed().as_secs_f64() > timeout {
-            let _ = c.kill();
+            // With all that it has started.
+            let _ = Command::new("kill").args(["-9", "--", &format!("-{}", c.id())]).status();
             let _ = c.wait();
             break -1000;
         }

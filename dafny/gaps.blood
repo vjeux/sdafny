@@ -6,9 +6,6 @@ namespace sdafny
 // gap: Microsoft.Dafny.LanguageServer.LanguageServer.Start(
 // gap: Microsoft.Dafny.LanguageServer.LanguageServer.ConfigureDafnyOptionsForServer(
 
-// `--log-format trx`, a file in XML for tools of .NET.
-// gap: Microsoft.VisualStudio.TestPlatform.Extensions.TrxLogger.
-
 // What only the language server and other commands use of the libraries.
 // gap: Newtonsoft.Json.
 // gap: OmniSharp.Extensions.JsonRpc.

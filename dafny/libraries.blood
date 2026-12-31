@@ -1,0 +1,200 @@
+namespace sdafny
+
+// A program that Dafny has compiled to C# without its runtime has its own text in it, as an attribute of the assembly: `[assembly: DafnyAssembly.DafnySourceAttribute("…")]`. So one can give such a `.dll` to Dafny in place of a program. .NET loads it for that; here the attribute is looked for in the tables of the file (ECMA-335, II.22 to 25).
+
+// uses: System.IO.File.ReadAllBytes(System.String)
+// uses: System.IO.File.Exists(System.String)
+
+/// What is in the columns of the tables 0 to 0x23: a number of bytes; the letters `s`, `g` and `b` for a place among the texts, GUIDs and blobs; a capital letter for the row of one table; the other small letters for that of one of several.
+const COLUMNS: [str; 36] = ["2sggg", "oss", "4ssdFM", "F", "2sb", "M", "422sbP", "P", "22s", "Td", "msb", "2cb", "atb", "fb", "2yb", "24T", "4F", "b", "TE", "E", "2sd", "TR", "R", "2sb", "2Mh", "Trr", "s", "b", "2wsO", "4F", "44", "4", "422224bss", "4", "444", "22224bssb"]
+
+/// A file, with the places of its tables.
+struct Library { good: bool, rows: Vec<u32>, tables: Vec<u64>, heaps: u8, texts: u64, blobs: u64 }
+
+/// A number of `n` bytes. Outside of the file it is 0, and the file is no good.
+@overflow(wrap) fn Library.at(mut l: Library, d: [u8], at: u64, n: u64) -> u64 {
+    if at > d.len() || d.len() - at < n { l.good = false; return 0 }
+    let v: u64 = 0
+    let i = n
+    while i > 0 { i -= 1; v = v << 8 | d[at + i].to_u64() }
+    v
+}
+@overflow(wrap) fn mostRows(rows: [u32], bits: u32, a: u64, b: u64, c: u64) -> u64 { let m = std.num.max<u32>(rows[a], std.num.max<u32>(rows[b], rows[c])); if m >= (1u32 << (16 - bits)) { 4 } else { 2 } }
+/// How many bytes a column has.
+@overflow(wrap) fn Library.width(l: Library, c: u8) -> u64 {
+    let r: [u32] = l.rows.view_of()
+    match c {
+        '2' => 2,
+        '4' => 4,
+        's' => if (l.heaps & 1) != 0 { 4 } else { 2 },
+        'g' => if (l.heaps & 2) != 0 { 4 } else { 2 },
+        'b' => if (l.heaps & 4) != 0 { 4 } else { 2 },
+        'T' => mostRows(r, 0, 2, 2, 2),
+        'F' => mostRows(r, 0, 4, 4, 4),
+        'M' => mostRows(r, 0, 6, 6, 6),
+        'P' => mostRows(r, 0, 8, 8, 8),
+        'E' => mostRows(r, 0, 0x14, 0x14, 0x14),
+        'R' => mostRows(r, 0, 0x17, 0x17, 0x17),
+        'O' => mostRows(r, 0, 0x1a, 0x1a, 0x1a),
+        'd' => mostRows(r, 2, 2, 1, 0x1b),
+        'c' => mostRows(r, 2, 4, 8, 0x17),
+        'a' => {
+            let most: u64 = 2
+            for t in [6u64, 4, 1, 2, 8, 9, 0xa, 0, 0xe, 0x17, 0x14, 0x11, 0x1a, 0x1b, 0x20, 0x23, 0x26, 0x27, 0x28, 0x2a, 0x2b, 0x2c] { if mostRows(r, 5, t, t, t) == 4 { most = 4 } }
+            most
+        },
+        'f' => mostRows(r, 1, 4, 8, 8),
+        'y' => mostRows(r, 2, 2, 6, 0x20),
+        'm' => std.num.max<u64>(mostRows(r, 3, 2, 1, 0x1a), mostRows(r, 3, 6, 0x1b, 0x1b)),
+        'h' => mostRows(r, 1, 0x14, 0x17, 0x17),
+        'r' => mostRows(r, 1, 6, 0xa, 0xa),
+        'w' => mostRows(r, 1, 4, 6, 6),
+        't' => mostRows(r, 3, 6, 0xa, 0xa),
+        _ => std.num.max<u64>(mostRows(r, 2, 0, 0x1a, 0x23), mostRows(r, 2, 1, 1, 1)),
+    }
+}
+/// What is in a column of a row. The first row is number 1.
+@overflow(wrap) fn Library.cell(mut l: Library, d: [u8], table: u64, row: u64, column: u64) -> u64 {
+    if row == 0 || row > l.rows[table].to_u64() { l.good = false; return 0 }
+    let all: [str] = COLUMNS
+    let c: [u8] = all[table]
+    let (size, before): (u64, u64) = (0, 0)
+    let i: u64 = 0
+    while i < c.len() { let w = l.width(c[i]); if i < column { before += w }; size += w; i += 1 }
+    let at = l.tables[table] + (row - 1) * size + before
+    let w = l.width(c[column])
+    l.at(d, at, w)
+}
+/// Whether the text at that place is this one.
+@overflow(wrap) fn Library.says(l: Library, d: [u8], at: u64, t: str) -> bool {
+    let b: [u8] = t
+    let from = l.texts + at
+    from < d.len() && d.len() - from > b.len() && std.bytes.eq(d[from..from + b.len()], b) && d[from + b.len()] == 0
+}
+/// The place in the file for one in memory.
+@overflow(wrap) fn Library.place(mut l: Library, d: [u8], pe: u64, rva: u64) -> u64 {
+    let n = l.at(d, pe + 6, 2)
+    let s = pe + 24 + l.at(d, pe + 20, 2)
+    let i: u64 = 0
+    while i < n {
+        let (size, from, long, at) = (l.at(d, s + i * 40 + 8, 4), l.at(d, s + i * 40 + 12, 4), l.at(d, s + i * 40 + 16, 4), l.at(d, s + i * 40 + 20, 4))
+        if rva >= from && rva - from < std.num.max<u64>(size, long) { return at + (rva - from) }
+        i += 1
+    }
+    l.good = false
+    0
+}
+
+struct Source { found: bool, sure: bool, from: u64, n: u64 }
+/// Where the text of the program is in such a file. Without `sure` it is a file where .NET might do something else.
+@overflow(wrap) fn sourceIn(d: [u8]) -> Source {
+    let none = Source { found: false, sure: true, from: 0, n: 0 }
+    let unsure = Source { found: false, sure: false, from: 0, n: 0 }
+    let l = Library { good: true, rows: Vec.new(), tables: Vec.new(), heaps: 0, texts: 0, blobs: 0 }
+    // Something else than a library of .NET: .NET raises an exception, and Dafny goes on without the file.
+    if d.len() < 64 || d[0] != 'M' || d[1] != 'Z' { return none }
+    let pe = l.at(d, 0x3c, 4)
+    if l.at(d, pe, 4) != 0x4550 { return none }
+    let machine = l.at(d, pe + 4, 2)
+    let wide = l.at(d, pe + 24, 2) == 0x20b
+    let cli = l.at(d, pe + 24 + if wide { 224 } else { 208 }, 4)
+    if !l.good || cli == 0 { return none }
+    let h = l.place(d, pe, cli)
+    let flags = l.at(d, h + 16, 4)
+    // For one kind of machine alone, or with code for it.
+    if (flags & 3) != 1 || (machine != 0x14c && machine != 0x8664) { return unsure }
+    let m = { let rva = l.at(d, h + 8, 4); l.place(d, pe, rva) }
+    if !l.good || l.at(d, m, 4) != 0x424a5342 { return unsure }
+    let s = m + 16 + l.at(d, m + 12, 4)
+    let n = l.at(d, s + 2, 2)
+    s += 4
+    let tables: u64 = 0
+    while n > 0 && l.good {
+        let at = m + l.at(d, s, 4)
+        s += 8
+        let from = s
+        while s < d.len() && d[s] != 0 { s += 1 }
+        let name: [u8] = d[std.num.min<u64>(from, d.len())..std.num.min<u64>(s, d.len())]
+        if std.bytes.eq(name, "#~") { tables = at } else if std.bytes.eq(name, "#Strings") { l.texts = at } else if std.bytes.eq(name, "#Blob") { l.blobs = at }
+        s = from + ((s - from + 4) & ~3)
+        n -= 1
+    }
+    if !l.good || tables == 0 || l.texts == 0 || l.blobs == 0 { return unsure }
+    l.heaps = l.at(d, tables + 6, 1).to_u8()
+    let valid = l.at(d, tables + 8, 8)
+    let at = tables + 24
+    let t: u64 = 0
+    while t < 64 { let has = (valid >> t & 1) != 0; l.rows.push(if has { l.at(d, at, 4).to_u32() } else { 0 }); if has { at += 4 }; t += 1 }
+    // Behind the numbers of rows there can be four more bytes.
+    if (l.heaps & 0x40) != 0 { at += 4 }
+    let all: [str] = COLUMNS
+    t = 0
+    while t < all.len() {
+        l.tables.push(at)
+        let size: u64 = 0
+        let c: [u8] = all[t]
+        for x in c { size += l.width(x) }
+        at += size * l.rows[t].to_u64()
+        t += 1
+    }
+    let r = none
+    let row: u64 = 1
+    while row <= l.rows[0xc].to_u64() && l.good {
+        // Those of the assembly itself.
+        if l.cell(d, 0xc, row, 0) == 46 {
+            let ctor = l.cell(d, 0xc, row, 1)
+            // The constructor is one of this file, or a member of a class of this file: .NET's own small attributes.
+            if (ctor & 7) == 3 {
+                let class = l.cell(d, 0xa, ctor >> 3, 0)
+                if (class & 7) == 1 {
+                    let scope = l.cell(d, 1, class >> 3, 0)
+                    if (scope & 3) != 2 { return unsure }
+                    let of = scope >> 2
+                    let (version, name) = (l.cell(d, 0x23, of, 0) << 16 | l.cell(d, 0x23, of, 1), l.cell(d, 0x23, of, 6))
+                    // .NET has to find the assemblies of all of them.
+                    if l.says(d, name, "DafnyRuntime") && version == 0 {
+                        if l.says(d, l.cell(d, 1, class >> 3, 1), "DafnySourceAttribute") && l.says(d, l.cell(d, 1, class >> 3, 2), "DafnyAssembly") && !r.found {
+                            let at = l.blobs + l.cell(d, 0xc, row, 2)
+                            let (_, first) = packedNumber(d, at)
+                            // Two bytes that are always the same, and the text, which can be null.
+                            if l.at(d, first, 2) != 1 { return unsure }
+                            if l.at(d, first + 2, 1) != 0xff {
+                                let (n, from) = packedNumber(d, first + 2)
+                                if from + n > d.len() { return unsure }
+                                r = Source { found: true, sure: true, from: from, n: n }
+                            }
+                        }
+                    } else if !(l.says(d, name, "System.Runtime") || l.says(d, name, "netstandard") || l.says(d, name, "mscorlib") || l.says(d, name, "System.Private.CoreLib")) { return unsure }
+                    // One for a newer .NET than Dafny's: it raises an exception.
+                    if version > 0x80000 { return none }
+                } else if (class & 7) != 0 { return unsure }
+            } else if (ctor & 7) != 2 { return unsure }
+        }
+        row += 1
+    }
+    if l.good { r } else { unsure }
+}
+/// A number that takes one, two or four bytes, and the place behind it.
+@overflow(wrap) fn packedNumber(d: [u8], at: u64) -> (u64, u64) {
+    if at + 4 > d.len() { return (d.len(), at) }
+    let a = d[at].to_u64()
+    if a < 0x80 { return (a, at + 1) }
+    if a < 0xc0 { return ((a & 0x3f) << 8 | d[at + 1].to_u64(), at + 2) }
+    ((a & 0x1f) << 24 | d[at + 1].to_u64() << 16 | d[at + 2].to_u64() << 8 | d[at + 3].to_u64(), at + 4)
+}
+
+/// .NET: Microsoft.Dafny.DafnyFile.GetDafnySourceAttributeText(System.String)
+@overflow(wrap) pub fn textInLibrary(path: Str, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let sf = th.enter(1, vm)
+    vm.root(sf, path.r)
+    if !File.Exists(path, vm, mut th)? { return leave(Str.null, sf, mut th) }
+    let a = try { File.ReadAllBytes(path, vm, mut th)? } catch { e => { let _ = vm.hold(e, sf, mut th); return leave(Str.null, sf, mut th) } }
+    let d: Vec<u8> = Vec.new()
+    let n = vm.len(a.r)?.to_u32()
+    let i: u32 = 0
+    while i < n { d.push(vm.getY(a.r, 16 + i)); i += 1 }
+    let s = sourceIn(d.view_of())
+    if !s.sure { let b: Vec<u8> = Vec.new(); put(mut b, "to look for a program of Dafny in the library "); path.utf8(vm, mut b); missing(b.view_of()) }
+    if !s.found { return leave(Str.null, sf, mut th) }
+    leave(newText8(d[s.from..s.from + s.n], vm, mut th)?, sf, mut th)
+}

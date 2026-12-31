@@ -1175,7 +1175,9 @@ fn names(p: &Program) -> String {
         let k = p.module(&d.module.m.name);
         facts.extend(put(d.name));
         facts.extend(put(d.ns));
-        facts.extend([d.outer.map_or(0, |o| at[o] + 1), d.flags, k as u32, d.row]);
+        // The highest bit, which .NET has no use for: a struct with a constructor of its own that takes nothing.
+        let own = d.own().is_value() && d.methods.iter().any(|m| m.name == ".ctor" && m.sig().params.is_empty());
+        facts.extend([d.outer.map_or(0, |o| at[o] + 1), d.flags | (own as u32) << 31, k as u32, d.row]);
     }
     let mut s = String::from("\n/// For each class: its definition, and where its arguments begin. For each definition: place and length of its name and of its namespace, the one around it, flags, its assembly and its row there.\n");
     s.push_str(&numbers("CLASS_DEFS", &classes));

@@ -50,6 +50,8 @@ pub fn assemblyEntry(vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } {
     while d[c.to_u64() * 2] >= 0xffffff00 { c = fact(c, F_ELEM) }
     RuntimeAssembly { r: assemblyObject(f[d[c.to_u64() * 2].to_u64() * 8 + 6], vm, mut th)?.r }
 }
+/// .NET: System.Reflection.Assembly.GetAssembly(System.Type)
+pub fn assemblyWith(t: Type, vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } { if t.r == 0 { fail nullLock(vm, mut th) }; Assembly { r: assemblyOfType(RuntimeType { r: t.r }, vm, mut th)?.r } }
 /// Only what is part of the program can be loaded: `path` has to end in the name of one of its assemblies.
 /// .NET: System.Reflection.Assembly.LoadFrom(System.String)
 pub fn assemblyLoad(path: Str, vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } {
@@ -177,6 +179,12 @@ pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { 
         let s = newText8(b.view_of(), vm, mut th)?
         vm.root(sf, s.r)
         fail thrown(MissingMethodException.new_String(s, vm, mut th)?.r)
+    }
+    if kind == K_PLAIN && (fact(c, F_KIND) & K_VALUE) != 0 && (fact(c, F_KIND) & K_NULLABLE) == 0 {
+        // A struct without a constructor of its own is all zeros.
+        let d: [u32] = CLASS_DEFS
+        let f: [u32] = DEF_FACTS
+        if (f[d[c.to_u64() * 2].to_u64() * 8 + 5] >> 31) == 0 && (fact(c, F_KIND) & K_MADE) != 0 { return Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? } }
     }
     makeByClass(c, vm, mut th)?
 }

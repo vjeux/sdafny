@@ -220,7 +220,7 @@ impl Reach {
         let done = parallel(&new, |f| {
             std::panic::catch_unwind(|| unit(*f)).unwrap_or_else(|e| {
                 let why = e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                natives::note_missing(&format!("a mistake: {why}"));
+                natives::note_missing(&format!("a mistake in reading {}: {why}", f.meth()));
                 None
             })
         });

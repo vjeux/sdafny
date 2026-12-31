@@ -1,0 +1,153 @@
+namespace sdafny
+
+// Logs of proofs for other tools: `--log-format csv` and `trx`. The library for tests that writes them calls those who wait for an event through .NET's reflection.
+
+// names: System.EventHandler`1
+// uses: System.Reflection.TargetInvocationException..ctor(System.Exception)
+
+/// All events of these logs are `EventHandler<T>`, and that has the same code for all `T`.
+/// .NET in Microsoft.VisualStudio.TestPlatform.Utilities.MulticastDelegateUtilities.SafeInvoke: System.Delegate.DynamicInvoke(System.Object[])
+@overflow(wrap) pub fn callHandler(d: Delegate, args: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, d.r)
+    vm.root(sf + 1, args.r)
+    if d.r == 0 { fail nullRef() }
+    let all: [u32] = CLASS_DEFS
+    let c = vm.cls(d.r)
+    if all[c.to_u64() * 2] != all[C_EventHandler_1.to_u64() * 2] || vm.len(args.r)? != 2 { missingClass("to call by its arguments a ", c) }
+    try { EventHandler_1.Invoke_v(EventHandler_1 { r: d.r }, Object { r: vm.elemL(args.r, 0)? }, Object { r: vm.elemL(args.r, 1)? }, vm, mut th)? } catch {
+        // Whoever calls a method through its arguments gets its exception inside of another one.
+        e => { let x = vm.hold(e, sf, mut th); fail thrown(TargetInvocationException.new_Exception(Exception { r: x.ref() }, vm, mut th)?.r) }
+    }
+    leave(Object.null, sf, mut th)
+}
+
+// `trx`, a file in XML for tools of .NET. Its classes say in attributes which fields go where, and .NET's reflection finds those. Here the fields are named.
+
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.RunInfo
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestCategoryItem
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestListCategory
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestResultErrorInfo
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestRun
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestRunConfiguration
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestRunSummary
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestType
+// fields: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.WorkItem
+// names: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestEntry
+// names: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.TestOutcome
+// names: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.XmlTestStoreParameters
+// uses: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.XML.XmlPersistence.SaveSimpleField(System.Xml.XmlElement,System.String,System.Object,System.Object)
+// uses: Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger Microsoft.TestPlatform.Extensions.TrxLogger.XML.XmlPersistence.SaveObject(System.Object,System.Xml.XmlElement,System.String,Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.XmlTestStoreParameters)
+
+/// A field, if it is not null and no empty text where that is the value that need not be said.
+fn saveField(t: XmlPersistence, xml: XmlElement, at: str, v: Object, empty: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if v.r == 0 { return () }
+    let sf = th.enter(5, vm)
+    vm.root(sf, t.r)
+    vm.root(sf + 1, xml.r)
+    vm.root(sf + 2, v.r)
+    let s = newText8(at, vm, mut th)?
+    vm.root(sf + 3, s.r)
+    let e: u32 = 0
+    if empty { e = newText8("", vm, mut th)?.r; vm.root(sf + 4, e) }
+    XmlPersistence.SaveSimpleField(t, xml, s, v, Object { r: e }, vm, mut th)?
+    th.sp = sf
+}
+/// .NET: Microsoft.TestPlatform.Extensions.TrxLogger.XML.XmlPersistence.SaveSingleFields(System.Xml.XmlElement,System.Object,System.Type,Microsoft.TestPlatform.Extensions.TrxLogger.ObjectModel.XmlTestStoreParameters)
+pub fn saveFields(t: XmlPersistence, xml: XmlElement, o: Object, type_: Type, parameters: XmlTestStoreParameters, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if o.r == 0 { return () }
+    let sf = th.enter(5, vm)
+    vm.root(sf, t.r)
+    vm.root(sf + 1, xml.r)
+    vm.root(sf + 2, o.r)
+    vm.root(sf + 3, parameters.r)
+    let c = if type_.r == 0 { vm.cls(o.r) } else { classIn(type_.r) }
+    if !vm.isA(o.r, c) { missingClass("the fields of an object of another class than ", c) }
+    match c {
+        C_RunInfo => {
+            let x = RunInfo { r: o.r }
+            saveField(t, xml, "Text", Object { r: x._text_(vm).r }, true, vm, mut th)?
+            saveField(t, xml, "@computerName", Object { r: x._computer_(vm).r }, true, vm, mut th)?
+            saveField(t, xml, "@outcome", boxI(x._outcome_(vm), C_TestOutcome, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "@timestamp", DateTime.box(x._timestamp_(vm), C_DateTime, vm, mut th)?, false, vm, mut th)?
+        },
+        C_TestCategoryItem => {
+            let x = TestCategoryItem { r: o.r }
+            saveField(t, xml, "@TestCategory", Object { r: x._category_(vm).r }, true, vm, mut th)?
+        },
+        C_TestListCategory => {
+            let x = TestListCategory { r: o.r }
+            saveField(t, xml, "@name", Object { r: x._name_(vm).r }, true, vm, mut th)?
+        },
+        C_TestResultErrorInfo => {
+            let x = TestResultErrorInfo { r: o.r }
+            saveField(t, xml, "Message", Object { r: x._message_(vm).r }, true, vm, mut th)?
+            saveField(t, xml, "StackTrace", Object { r: x._stackTrace_(vm).r }, true, vm, mut th)?
+        },
+        C_TestRun => {
+            let x = TestRun { r: o.r }
+            saveField(t, xml, "@id", Guid.box(x._id_(vm), C_Guid, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "@name", Object { r: x._name_(vm).r }, false, vm, mut th)?
+            saveField(t, xml, "@runUser", Object { r: x._runUser_(vm).r }, true, vm, mut th)?
+            saveField(t, xml, "Times/@creation", DateTime.box(x._created_(vm), C_DateTime, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Times/@queuing", DateTime.box(x._queued_(vm), C_DateTime, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Times/@start", DateTime.box(x._started_(vm), C_DateTime, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Times/@finish", DateTime.box(x._finished_(vm), C_DateTime, vm, mut th)?, false, vm, mut th)?
+        },
+        C_TestRunConfiguration => {
+            let x = TestRunConfiguration { r: o.r }
+            saveField(t, xml, "@name", Object { r: x._name_(vm).r }, true, vm, mut th)?
+        },
+        C_TestRunSummary => {
+            let x = TestRunSummary { r: o.r }
+            saveField(t, xml, "Counters/@total", boxI(x._totalTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@executed", boxI(x._executedTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@passed", boxI(x._passedTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@failed", boxI(x._failedTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@error", boxI(x._errorTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@timeout", boxI(x._timeoutTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@aborted", boxI(x._abortedTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@inconclusive", boxI(x._inconclusiveTests_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@passedButRunAborted", boxI(x._passedButRunAborted_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@notRunnable", boxI(x._notRunnable_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@notExecuted", boxI(x._notExecuted_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@disconnected", boxI(x._disconnected_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@warning", boxI(x._warning_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@completed", boxI(x._completed_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@inProgress", boxI(x._inProgress_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Counters/@pending", boxI(x._pending_(vm), C_Int32, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "@outcome", boxI(x._outcome_(vm), C_TestOutcome, vm, mut th)?, false, vm, mut th)?
+            saveField(t, xml, "Output/StdOut", Object { r: x._stdOut_(vm).r }, true, vm, mut th)?
+        },
+        C_TestType => {
+            let x = TestType { r: o.r }
+            saveField(t, xml, ".", Guid.box(x._typeId_(vm), C_Guid, vm, mut th)?, false, vm, mut th)?
+        },
+        C_WorkItem => {
+            let x = WorkItem { r: o.r }
+            let v = boxI(x._id_(vm), C_Int32, vm, mut th)?
+            vm.root(sf + 4, v.r)
+            let s = newText8(".", vm, mut th)?
+            XmlPersistence.SaveObject_Object_XmlElement_String_XmlTestStoreParameters(t, v, xml, s, parameters, vm, mut th)?
+        },
+        C_TestEntry => {},
+        _ => { missingClass("the fields in a log of ", c) },
+    }
+    th.sp = sf
+}
+
+// .NET has an object that makes texts for each type, which its reflection finds. The texts are those of `ToString` for all cultures.
+// names: System.ComponentModel.TypeConverter System.ComponentModel.TypeConverter
+// uses virtual: System.IFormattable.ToString(System.String,System.IFormatProvider)
+// uses virtual: System.Object.ToString()
+// uses: System.Globalization.CultureInfo.get_InvariantCulture()
+/// .NET in Microsoft.TestPlatform.Extensions.TrxLogger.XML.XmlPersistence.SaveSimpleData: System.ComponentModel.TypeDescriptor.GetConverter(System.Type)
+pub fn anyConverter(t: Type) -> TypeConverter { TypeConverter { r: t.r } }
+/// .NET in Microsoft.TestPlatform.Extensions.TrxLogger.XML.XmlPersistence.SaveSimpleData: System.ComponentModel.TypeConverter.ConvertToInvariantString(System.Object)
+pub fn invariantText(c: TypeConverter, v: Object, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    if vm.asTo(v.r, C_IFormattable) == 0 { return Object.ToString_v(v, vm, mut th)? }
+    let sf = th.enter(1, vm)
+    vm.root(sf, v.r)
+    let p = CultureInfo.get_InvariantCulture(vm, mut th)?
+    leave(IFormattable.ToString_v(IFormattable { r: v.r }, Str.null, IFormatProvider { r: p.r }, vm, mut th)?, sf, mut th)
+}
