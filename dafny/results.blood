@@ -1,0 +1,59 @@
+namespace sdafny
+
+// `verify` keeps what it knows of each function and method in a `Dictionary`: `canVerifyResults` in `CliCompilation.VerifyAllLazily`. One thread puts them in and takes them out, and others look them up when a proof is done. Dafny has no lock around it. While a `Dictionary` grows, others don't find what is in it, and get an exception. Nobody sees that one, so Dafny waits for this function forever. Here every access takes the lock of the `Dictionary`. Nothing else is different.
+
+/// .NET in DafnyDriver.Commands.CliCompilation+<>c__DisplayClass24_0.<VerifyAllLazily>b__0: System.Collections.Generic.Dictionary`2.get_Item(!0)
+/// .NET in DafnyDriver.Commands.CliCompilation+<VerifyAllLazily>d__24.MoveNext: System.Collections.Generic.Dictionary`2.get_Item(!0)
+@overflow(wrap) pub fn resultOf(d: Dictionary, k: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    if d.r == 0 { fail nullRef() }
+    let sf = th.enter(4, vm)
+    vm.root(sf, d.r); vm.root(sf + 1, k.r)
+    th.lock(d.r, vm)
+    let r = try { Dictionary.get_Item(d, k, vm, mut th)? } catch { e => { th.sp = sf + 4; let x = vm.hold(e, sf + 2, mut th); let _ = th.unlock(d.r, vm); fail x } }
+    let _ = th.unlock(d.r, vm)
+    leave(r, sf, mut th)
+}
+/// .NET in DafnyDriver.Commands.CliCompilation+<VerifyAllLazily>d__24.MoveNext: System.Collections.Generic.Dictionary`2.set_Item(!0,!1)
+@overflow(wrap) pub fn resultSet(d: Dictionary, k: Object, v: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if d.r == 0 { fail nullRef() }
+    let sf = th.enter(4, vm)
+    vm.root(sf, d.r); vm.root(sf + 1, k.r); vm.root(sf + 2, v.r)
+    th.lock(d.r, vm)
+    try { Dictionary.set_Item(d, k, v, vm, mut th)? } catch { e => { th.sp = sf + 4; let x = vm.hold(e, sf + 3, mut th); let _ = th.unlock(d.r, vm); fail x } }
+    let _ = th.unlock(d.r, vm)
+    leave((), sf, mut th)
+}
+/// .NET in DafnyDriver.Commands.CliCompilation+<VerifyAllLazily>d__24.MoveNext: System.Collections.Generic.Dictionary`2.Remove(!0)
+@overflow(wrap) pub fn resultRemove(d: Dictionary, k: Object, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if d.r == 0 { fail nullRef() }
+    let sf = th.enter(4, vm)
+    vm.root(sf, d.r); vm.root(sf + 1, k.r)
+    th.lock(d.r, vm)
+    let r = try { Dictionary.Remove_T0(d, k, vm, mut th)? } catch { e => { th.sp = sf + 4; let x = vm.hold(e, sf + 2, mut th); let _ = th.unlock(d.r, vm); fail x } }
+    let _ = th.unlock(d.r, vm)
+    leave(r, sf, mut th)
+}
+/// All of them, when Dafny itself has failed. Whoever goes through them does so without the lock, so they are those of a copy.
+/// .NET in DafnyDriver.Commands.CliCompilation+<>c__DisplayClass24_0.<VerifyAllLazily>b__0: System.Collections.Generic.Dictionary`2.get_Values()
+@overflow(wrap) pub fn resultValues(d: Dictionary, vm: VM, mut th: Th) -> Dictionary_ValueCollection needs { Os } fails { Ex } {
+    if d.r == 0 { fail nullRef() }
+    let sf = th.enter(4, vm)
+    vm.root(sf, d.r)
+    let words = fact(vm.cls(d.r), F_SIZE)
+    let copy = Dictionary { r: alloc(vm.cls(d.r), words, vm, mut th)? }
+    vm.root(sf + 1, copy.r)
+    th.lock(d.r, vm)
+    let had = d._entries_(vm)
+    vm.root(sf + 2, had.r)
+    if had.r != 0 {
+        let n = vm.ld(had.r + 2)
+        let l = try { newArr(vm.cls(had.r), n.to_i64(), 16, vm, mut th)? } catch { e => { th.sp = sf + 4; let x = vm.hold(e, sf + 3, mut th); let _ = th.unlock(d.r, vm); fail x } }
+        let i: u32 = 0
+        while i < 4 * n { vm.st(l + 4 + i, vm.ld(had.r + 4 + i)); i += 1 }
+        copy._entries_set(Arr { r: l }, vm)
+    }
+    copy._count_set(d._count_(vm), vm)
+    copy._version_set(d._version_(vm), vm)
+    let _ = th.unlock(d.r, vm)
+    leave(Dictionary.get_Values(copy, vm, mut th)?, sf, mut th)
+}
