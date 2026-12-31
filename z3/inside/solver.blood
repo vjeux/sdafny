@@ -5,6 +5,7 @@ namespace sdafny
 
 // system: fn z3New() -> i32 = "sdz_new";
 // system: fn z3Say(z: i32, s: u64, n: u64) -> i32 = "sdz_say";
+// system: fn z3Wait(z: i32) -> () = "sdz_wait";
 // system: fn z3Broken() -> i32 = "sdz_broken";
 // system: fn z3End(z: i32, ms: i64) -> () = "sdz_end";
 // system: fn z3Step(z: i32) -> i32 = "sdz_step";
@@ -181,7 +182,11 @@ fn solverGone(w: TextWriter, vm: VM, mut th: Th) -> TextWriter needs { Os } fail
 /// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.Send: System.IO.TextWriter.WriteLine(System.String)
 pub fn solverSay(w: TextWriter, s: Str, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     let z = solverBehind(w, vm)?
-    if z > 0 && Os.z3Say(z, if s.r == 0 { 0u64 } else { ptrTo(s.r, 12) }, if s.r == 0 { 0u64 } else { vm.ld(s.r + 2).to_u64() }) != 0 { return }
+    if z > 0 {
+        let had = Os.z3Say(z, if s.r == 0 { 0u64 } else { ptrTo(s.r, 12) }, if s.r == 0 { 0u64 } else { vm.ld(s.r + 2).to_u64() })
+        if had == 2 { th.outside(vm); Os.z3Wait(z); th.inside(vm) }
+        if had != 0 { return }
+    }
     let sf = th.enter(2, vm)
     vm.root(sf, s.r)
     let to = if z == 0 { w } else { solverGone(w, vm, mut th)? }

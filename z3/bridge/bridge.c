@@ -37,7 +37,7 @@ int32_t z3small_last_trap_code(void); const char *z3small_last_trap_msg(void);
 int32_t z3wide_last_trap_code(void); const char *z3wide_last_trap_msg(void);
 
 /// Nothing lies below this place, see mem32.blood. Behind it: where free memory begins and ends, whether the first Z3 has noticed that it is not enough (libc.blood), and where the stack begins (library.blood).
-enum { LOW = 16384, TOP = LOW + 96, STACK = LOW + 120, LOST = LOW + 520, END = LOW + 528, PEAK = LOW + 560, BEGIN = 1 << 20, EMPTY = 1 << 20 };
+enum { LOW = 16384, TOP = LOW + 96, STACK = LOW + 120, LOST = LOW + 448, END = LOW + 456, PEAK = LOW + 488, BEGIN = 1 << 20, EMPTY = 1 << 20 };
 /// For locals that need an address.
 static const size_t ROOM = 64 << 20;
 /// Pointers have 4 bytes, so there are 4 GB, and room behind them for the last object: see mem32.blood.
@@ -91,19 +91,22 @@ static struct { atomic_size_t hits, starts, fresh, saved, wide, traps; } count;
 /// `wide`: the second one works, with `large` as its memory. `skip`: so many lines have been said before.
 /// `late`: the time of one of its timers is over (`alarm`, 0 for none), or the one that it has left to end (`end`). Z3 asks for this mark all the time, and the watcher sets it.
 /// `plain`: there was something that a `(reset)` may leave behind. From then on this Z3 does all by itself, its resets, too.
+/// `eager`: somebody has set an option that Boogie does not set by itself, such as a limit for the memory, and Z3 can end because of it. Then Z3 reads each command before the next one can be written, so whoever writes to one that has ended notices it. Who writes sets this. `busy`: it reads.
 /// `spoiled`: something has jumped out of the first one. Blood's code does not know that, and a trap after that would never end. So the first one does nothing any more in this thread.
 struct Solver {
   uint8_t *mem, *large; size_t size, largeSize;
   Text before, options, todo, work, rest, lines_, part[2], key, since; Copy *from; size_t said, told[2], skip[2];
-  bool gathers, more, live, spoke, used, wide, spoiled, plain, half[2];
+  bool gathers, more, live, spoke, used, wide, spoiled, plain, half[2], eager, busy;
   Copy **like; int many; size_t seen, fed, woken;
   atomic_bool dead, late; int64_t alarm, end; bool ended; int line, at, code; jmp_buf out, in;
-  pthread_mutex_t gate; pthread_cond_t came;
+  pthread_mutex_t gate; pthread_cond_t came, idle;
 };
 static _Thread_local Solver *now;
 
 static uint64_t word(Solver *z, size_t at) { uint64_t v; memcpy(&v, z->mem + at, 8); return v; }
 static void put(uint8_t *mem, size_t at, uint64_t v) { memcpy(mem + at, &v, 8); }
+/// Whether the runtime has its variables where this file thinks, see libc.blood and library.blood.
+static void places(const uint8_t *mem) { uint64_t v; memcpy(&v, mem + LOW, 8); if (v != ((uint64_t) TOP | (uint64_t) LOST << 16 | (uint64_t) END << 32 | (uint64_t) PEAK << 48)) stop("bridge.c does not belong to this library"); }
 static void unuse(Copy *c) { if (c && atomic_fetch_sub(&c->uses, 1) == 1) { free(c->key.at); munmap(c->low, c->nlow + c->nhigh); free(c); } }
 static Copy *find(const Text *key) {
   Copy *r = 0;
@@ -250,7 +253,7 @@ static void widen(Solver *z) {
   madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED), z->used = false;
   z->wide = true, z->skip[0] = z->told[0], z->skip[1] = z->told[1];
   atomic_fetch_add(&count.wide, 1);
-  sdw_open(z->large, z->largeSize, ROOM); checkWide();
+  sdw_open(z->large, z->largeSize, ROOM); checkWide(); places(z->large);
   sdw_begin(z->large, z->largeSize); checkWide();
   Copy *c = z->from;
   if (c && c->extra) readWide(z, c->key.at, c->extra, z->at);
@@ -278,7 +281,7 @@ static void fresh(Solver *z) {
   z->used = true;
   if (setjmp(z->in)) stop("it ends before it has read anything");
   sdz_open(z->mem, z->size, ROOM);
-  if (!z3small_last_trap_code()) sdz_begin(z->mem, z->size);
+  if (!z3small_last_trap_code()) { places(z->mem); sdz_begin(z->mem, z->size); }
   if (z3small_last_trap_code()) { const char *m = z3small_last_trap_msg(); broken(m, strlen(m)); }
 }
 
@@ -495,7 +498,7 @@ int32_t sdz_new(void) {
   if ((z->mem = mmap(0, z->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)) == MAP_FAILED) stop("the system gives no addresses");
   guard(z->mem, z->size);
   z->gathers = true, z->line = z->at = 1;
-  pthread_mutex_init(&z->gate, 0); pthread_cond_init(&z->came, 0);
+  pthread_mutex_init(&z->gate, 0); pthread_cond_init(&z->came, 0); pthread_cond_init(&z->idle, 0);
   pthread_mutex_lock(&gate);
   int n = ++many;
   if (n >> 20) stop("too many of them");
@@ -504,11 +507,16 @@ int32_t sdz_new(void) {
   pthread_mutex_unlock(&gate);
   return n;
 }
-/// The number of a piece in front of it: its length. False: it has ended, and reads nothing any more.
-static bool bring(Solver *z, const uint16_t *s, uint64_t n) {
+/// Whether the lines at the beginning set an option that Boogie does not set by itself.
+static bool unusual(const char *s, const char *e) {
+  while (starts(s, e - s, "(set-")) { const char *l = memchr(s, '\n', e - s); if (!l) l = e; if (!isKnown(s, l - s)) return true; s = l < e ? l + 1 : e; }
+  return false;
+}
+/// The number of a piece in front of it: its length. 0: it has ended, and reads nothing any more. 2: whoever writes has to call `sdz_wait` now.
+static int32_t bring(Solver *z, const uint16_t *s, uint64_t n) {
   pthread_mutex_lock(&z->gate);
   Text *t = &z->todo;
-  bool wake = true, reads = !atomic_load(&z->dead);
+  bool wake = true, reads = !atomic_load(&z->dead), quiet = false;
   if (reads) {
     size_t from = t->n, k = 0; add(t, (const char *) &k, 8);
     if (t->n + 3 * n + 1 > t->room) t->at = need(realloc(t->at, t->room = 2 * (t->n + 3 * n) + 256));
@@ -524,13 +532,18 @@ static bool bring(Solver *z, const uint16_t *s, uint64_t n) {
     t->n = o - t->at, k = t->n - from - 8; memcpy(t->at + from, &k, 8);
     // Whoever only declares something expects no answer: that can wait for what comes next.
     const char *c = t->at + from + 8;
-    wake = t->n > z->woken + 16384 || !(starts(c, k, "(declare-") || starts(c, k, "(assert ") || starts(c, k, "(set-") || starts(c, k, "\n") || starts(c, k, ";"));
+    quiet = starts(c, k, "(declare-") || starts(c, k, "(assert ") || starts(c, k, "(set-") || starts(c, k, "\n") || starts(c, k, ";");
+    if (!z->eager && unusual(c, c + k)) z->eager = true;
+    wake = !quiet || z->eager || t->n > z->woken + 16384;
   }
   if (wake) { z->woken = t->n; pthread_cond_signal(&z->came); }
+  int32_t r = !reads ? 0 : quiet && z->eager ? 2 : 1;
   pthread_mutex_unlock(&z->gate);
-  return reads;
+  return r;
 }
 int32_t sdz_say(int32_t z, const uint16_t *s, uint64_t n) { return bring(at(z), s, n); }
+/// Waits until it has read all that has come, or has ended.
+void sdz_wait(int32_t a) { Solver *z = at(a); pthread_mutex_lock(&z->gate); while (!atomic_load(&z->dead) && (z->busy || z->todo.n)) pthread_cond_wait(&z->idle, &z->gate); pthread_mutex_unlock(&z->gate); }
 /// The end of a pipe that nobody reads.
 int32_t sdz_broken(void) { int f[2]; if (pipe2(f, O_CLOEXEC)) return -1; close(f[0]); return f[1]; }
 /// Nothing comes any more. It may still work for so many milliseconds, or as long as it needs if that is negative.
@@ -556,12 +569,15 @@ int32_t sdz_step(int32_t a) {
     pthread_mutex_lock(&z->gate);
     while (!z->woken && !z->ended) pthread_cond_wait(&z->came, &z->gate);
     bool all = !z->todo.n;
-    Text t = z->work; z->work = z->todo, z->todo = t, z->todo.n = 0, z->woken = 0;
+    Text t = z->work; z->work = z->todo, z->todo = t, z->todo.n = 0, z->woken = 0, z->busy = true;
     pthread_mutex_unlock(&z->gate);
     // Only this Z3 ends when it calls `exit`, as a program of its own would.
     if (!setjmp(z->out)) { if (all) last(z); for (size_t i = 0, k; i < z->work.n; i += k) { memcpy(&k, z->work.at + i, 8); i += 8; read_(z, z->work.at + i, k); } }
     else all = true;
+    pthread_mutex_lock(&z->gate);
     if (all) z->dead = true;
+    z->busy = false; pthread_cond_broadcast(&z->idle);
+    pthread_mutex_unlock(&z->gate);
     z->work.n = 0;
     if (z->dead) for (int f = 0; f < 2; f++) if (z->part[f].n) say(z, f + 1, "\n", 1);
   }

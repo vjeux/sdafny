@@ -26,9 +26,9 @@ const F_NONE: i32 = 128
     rt.initFile(C_FILE0, 0, F_READ, 65536, mem)
     rt.initFile(C_FILE0 + 64, 1, F_WRITE | (if Os.isatty(1) == 1 { F_LINE } else { 0 }), 65536, mem)
     rt.initFile(C_FILE0 + 128, 2, F_WRITE | F_NONE, 1024, mem)
-    mem.set_u64(LOW + 16, 0, C_FILE0)
-    mem.set_u64(LOW + 24, 0, C_FILE0 + 64)
-    mem.set_u64(LOW + 32, 0, C_FILE0 + 128)
+    mem.set_u64(C_STDIO, 0, C_FILE0)
+    mem.set_u64(C_STDIO + 8, 0, C_FILE0 + 64)
+    mem.set_u64(C_STDIO + 16, 0, C_FILE0 + 128)
 }
 @overflow(wrap) fn rt.writeAll(fd: i32, a: u64, n: u64, move mem: [u8]) -> bool needs { Os } {
     let i: u64 = 0

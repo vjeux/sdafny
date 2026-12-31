@@ -52,10 +52,6 @@ pub fn rt.signbit(x: f64) -> i32 { if (x.to_bits() >> 63) != 0 { 1 } else { 0 } 
 
 // Before a thrown object: its type, its destructor, how many handlers hold it, and the exception that was handled before.
 const EX_HEAD: u64 = 32
-/// Address of the exception that is handled now.
-const EX_CURRENT: u64 = LOW + 56
-/// How many are thrown and not caught yet.
-const EX_UNCAUGHT: u64 = LOW + 112
 pub fn rt.uncaught(mem: [u8]) -> i32 { mem.i32(0, EX_UNCAUGHT) }
 
 @overflow(wrap) pub fn rt.exception(size: u64, type_: u64, dtor: u64, move mem: [u8]) -> u64 needs { Os } {
@@ -128,8 +124,6 @@ pub fn rt.dyn_ref(p: u64, type_: u64, move mem: [u8]) -> u64 needs { Os } {
 
 // ---------------------------------------------------------------- the end
 
-/// A list of functions and objects: address, room, length.
-const AT_EXIT: u64 = LOW + 64
 @overflow(wrap) pub fn rt.atexit(f: u64, object: u64, move mem: [u8]) needs { Os } {
     let n = mem.u64(AT_EXIT, 16)
     if n == mem.u64(AT_EXIT, 8) {

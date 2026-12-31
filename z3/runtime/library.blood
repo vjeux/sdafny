@@ -2,10 +2,6 @@ namespace NAMESPACE
 
 // The program as a library. Whoever calls it owns the memory; the functions for that are in runtime/exports.blood.
 
-/// Where the stack begins for a call from outside: what the caller hands over lies above it.
-const C_STACK: u64 = LOW + 120
-/// The place where the program around this one keeps what belongs to this memory.
-const C_PLACE: u64 = LOW
 @inline(always) pub fn rt.stackTop(mem: [u8]) -> u64 { mem.u64(0, C_STACK) }
 
 /// Sets new memory up, which holds only zeros. Gives back where the stack begins.
@@ -13,6 +9,8 @@ const C_PLACE: u64 = LOW
     let sp = rt.STATIC_END + stack & ~15u64
     rt.heapBegins(sp + 8, mem)
     mem.set_u64(0, C_STACK, sp)
+    // The program around this one knows some places by their numbers. With this it can see whether they are still the same.
+    mem.set_u64(0, C_PLACE, C_TOP | (C_LOST << 16) | (C_END << 32) | (C_PEAK << 48))
     rt.load_static(mem)
     rt.initFiles(mem)
     // Nobody empties the buffer when the program ends.

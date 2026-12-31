@@ -2,17 +2,48 @@ namespace NAMESPACE
 
 // The parts of the C library that the programs use: memory, strings, files, formatted output, numbers.
 
-// Addresses of its variables.
-const C_ERRNO: u64 = LOW + 48
-const C_NAME: u64 = LOW + 88
-const C_TOP: u64 = LOW + 96
-const C_FILES: u64 = LOW + 104
-const C_FILE0: u64 = LOW + 128
-const C_BINS: u64 = LOW + 1024
+// Addresses of all variables of the runtime. Each one begins where the one before it ends, so no two can share a place: a new one has to go into this row, too.
+
+/// In a library: some of these addresses, for the program around it (library.blood).
+const C_PLACE: u64 = LOW
+/// `stdin`, `stdout`, `stderr` and `environ`. The translator knows these four by their numbers (link.cpp).
+const C_STDIO: u64 = LOW + 16
+const C_ERRNO: u64 = C_STDIO + 32
+/// Address of the exception that is handled now.
+const EX_CURRENT: u64 = C_ERRNO + 8
+/// What has to be done at the end, a list of functions and objects: address, room, length.
+const AT_EXIT: u64 = EX_CURRENT + 8
+const C_NAME: u64 = AT_EXIT + 24
+/// Where the memory that nobody has asked for begins.
+const C_TOP: u64 = C_NAME + 8
+const C_FILES: u64 = C_TOP + 8
+/// How many exceptions are thrown and not caught yet.
+const EX_UNCAUGHT: u64 = C_FILES + 8
+/// In a library: where the stack begins for a call from outside. What the caller hands over lies above it.
+const C_STACK: u64 = EX_UNCAUGHT + 8
+/// The first three files.
+const C_FILE0: u64 = C_STACK + 8
+/// The numbers of the last calls of `rand`, 31 of them, and how many calls there were.
+const C_RAND: u64 = C_FILE0 + 3 * 64
 /// Not 0 when this memory was too small for something. With pointers of 4 bytes nothing that the program says after that counts: see mem32.blood.
-const C_LOST: u64 = LOW + 520
+const C_LOST: u64 = C_RAND + 32 * 4
 /// Where the room for blocks ends, or 0 for the end of the memory: the program around this one can put something there.
-const C_END: u64 = LOW + 528
+const C_END: u64 = C_LOST + 8
+/// Where the piece for small blocks goes on, and where it ends.
+const C_SMALL: u64 = C_END + 8
+const C_SMALL_END: u64 = C_SMALL + 8
+/// The last large block, or 0. It is never a free one.
+const C_LAST: u64 = C_SMALL_END + 8
+/// The largest value that C_TOP had before something went back.
+const C_PEAK: u64 = C_LAST + 8
+/// Where the first block lies.
+const C_BASE: u64 = C_PEAK + 8
+/// Lists of free blocks.
+const C_BINS: u64 = C_BASE + 8
+const BINS: u64 = 368
+/// Strings and the variables of the program come after that. The translator knows this number, too.
+const C_AFTER: u64 = C_BINS + BINS * 8
+const STATICS: u64 = 20480
 @inline(always) @overflow(wrap) fn rt.roomEnd(mem: [u8]) -> u64 { let e = mem.u64(0, C_END); if e == 0 { mem.len - BEHIND } else { e } }
 
 // ---------------------------------------------------------------- memory
@@ -30,22 +61,13 @@ const C_END: u64 = LOW + 528
 // memory with what they have left behind. A large block begins with three numbers: its room, with 1 added if it is free; the large
 // block before it, or 0; and the size as above. A free one has the next and the one before in its list there instead.
 
-/// Where the piece for small blocks goes on, and where it ends.
-const C_SMALL: u64 = LOW + 536
-const C_SMALL_END: u64 = LOW + 544
-/// The last large block, or 0. It is never a free one.
-const C_LAST: u64 = LOW + 552
-/// The largest value that C_TOP had before something went back.
-const C_PEAK: u64 = LOW + 560
-/// Where the first block lies.
-const C_BASE: u64 = LOW + 568
 const SMALL: u64 = 30720
 /// No large block has less room than this. So no list has blocks of both kinds: the last one for small blocks is the one below this.
 const LARGE: u64 = 32768
 /// No free block, and no new piece for small ones, has less than this.
 const LEAST: u64 = 65536
 
-@overflow(wrap) pub fn rt.heapBegins(at: u64, move mem: [u8]) { mem.set_u64(0, C_TOP, at); mem.set_u64(0, C_SMALL, at); mem.set_u64(0, C_SMALL_END, at); mem.set_u64(0, C_BASE, at) }
+@overflow(wrap) pub fn rt.heapBegins(at: u64, move mem: [u8]) { assert C_AFTER <= STATICS; mem.set_u64(0, C_TOP, at); mem.set_u64(0, C_SMALL, at); mem.set_u64(0, C_SMALL_END, at); mem.set_u64(0, C_BASE, at) }
 @inline(always) @overflow(wrap) fn rt.blockSize(size: u64) -> u64 { if size <= 24 { 32 } else { (size + 23) & ~15u64 } }
 @inline(always) @overflow(wrap) fn rt.roomOf(n: u64) -> u64 {
     if n <= 1024 { return n }
@@ -121,7 +143,7 @@ const SPARE: u64 = 1048576
     let a = mem.u64(list)
     let tries: u32 = 16
     while a != 0 && mem.u64(a) < room { tries -= 1; a = if tries == 0 { 0 } else { mem.u64(a, 16) } }
-    while a == 0 && list < C_BINS + 367 * 8 { list += 8; a = mem.u64(list) }
+    while a == 0 && list < C_BINS + (BINS - 1) * 8 { list += 8; a = mem.u64(list) }
     if a == 0 {
         let top = mem.u64(0, C_TOP)
         if top + room > rt.roomEnd(mem) - left { return 0 }
@@ -314,8 +336,6 @@ pub fn c.strtoul(s: u64, end: u64, base: i32, move mem: [u8]) -> u64 { c.strtoul
 pub fn c.strtol(s: u64, end: u64, base: i32, move mem: [u8]) -> i64 { c.strtoll(s, end, base, mem) }
 pub fn c.atoi(s: u64, move mem: [u8]) -> i32 { c.strtoll(s, 0, 10, mem).to_i32() }
 
-/// The numbers of the last calls, 31 of them, and how many calls there were.
-const C_RAND: u64 = LOW + 512
 /// Like the one of the GNU C library with the seed 1: each number is the sum of the one 3 calls ago and the one 31 calls ago, without its lowest bit.
 @overflow(wrap) pub fn c.rand(move mem: [u8]) -> i32 {
     if mem.u32(C_RAND, 124) == 0 {

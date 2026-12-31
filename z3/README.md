@@ -1,6 +1,6 @@
 # Z3 inside of sDafny
 
-**Not finished.** Since `runtime/libc.blood` has a new way to hand out memory, 7 of Z3's own 1,044 regression files crash here. The steps in [the main README](../README.md) leave this part out, so sDafny still starts the official Z3.
+**Not finished.** The tests of the newest version are still running. The steps in [the main README](../README.md) leave this part out, so sDafny still starts the official Z3.
 
 Dafny starts [Z3](https://github.com/Z3Prover/z3) 4.12.1 as a program of its own, writes questions to it and reads its answers. sDafny can have it as a part of the program. It is still Z3: a translator turns its C++ sources into Blood, function by function, and nothing of its search is written anew. So it searches in the same steps, with the same counts for `rlimit`, and gives the same answers.
 

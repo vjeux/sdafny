@@ -5,6 +5,12 @@
 typedef unsigned long long u64; typedef unsigned u32;
 static u64 seed = 1;
 static u32 rnd() { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (u32)(seed >> 11); }
+// The numbers that `rand` of the GNU library gives. The runtime keeps its own in the same part of the memory as what it knows about blocks.
+static u32 ring[31]; static int turn = -1;
+static u32 gnu() {
+  if (turn < 0) { u64 x = 1; for (int i = 0; i < 31; i++) { ring[i] = (u32)x; x = x * 16807 % 2147483647; } turn = 0; for (int i = 0; i < 310; i++) gnu(); }
+  u32 v = ring[(turn + 3) % 31] += ring[turn]; turn = (turn + 1) % 31; return v >> 1;
+}
 struct B { char *p; u64 n; u32 tag; };
 static B b[4096];
 static u64 used, most, ops[4];
@@ -15,8 +21,9 @@ static void fail(const char *s, int i) { printf("WRONG: %s %d\n", s, i); exit(1)
 static void check(B &x, u64 n, u64 was, int i) { for (u64 k = 0; k < n; k += k < 64 || k + 64 > was ? 1 : was / 40 + 1) if (x.p[k] != (char)(x.tag * 31 + k)) fail("content", i); }
 int main(int argc, char **argv) {
   int rounds = argc > 1 ? atoi(argv[1]) : 1000000; seed = argc > 2 ? atoi(argv[2]) : 1; int many = argc > 3 ? atoi(argv[3]) : 2000;
-  u32 tags = 0;
+  u32 tags = 0; int first = rand(); if (first != 1804289383 || first != (int)gnu()) fail("first random number", first);
   for (int r = 0; r < rounds; r++) {
+    if (rnd() % 50 == 0 && rand() != (int)gnu()) fail("random number", r);
     int i = rnd() % many; B &x = b[i];
     if (!x.p) {
       x.n = size(); if (used + x.n > 900000000ull) continue;
