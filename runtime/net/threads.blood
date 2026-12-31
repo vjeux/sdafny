@@ -64,7 +64,24 @@ pub fn threadNumber(vm: VM, mut th: Th) -> i32 { let o = vm.t(th.id, T_OBJ); if 
 }
 // uses: System.Threading.Thread.StartCallback()
 /// What a thread runs.
-pub fn threadStart(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o == 0 { let t = Thread { r: alloc(C_Thread, fact(C_Thread, F_SIZE), vm, mut th)? }; threadInit(t, vm); vm.putI(t.r, THREAD_PRIORITY, 2); vm.tokenSet(t.r, S_RUNS | S_BACK | (th.id.to_u64() << 8)); published(); vm.setT(th.id, T_OBJ, t.r); answerCalls(vm, mut th)? }; vm.tokenBits(o, 0, th.id.to_u64() << 8); Thread.StartCallback(Thread { r: o }, vm, mut th)? }
+pub fn threadStart(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if o != 0 && vm.cls(o) == C_Thread {
+        vm.tokenBits(o, 0, th.id.to_u64() << 8)
+        Thread.StartCallback(Thread { r: o }, vm, mut th)?
+        return
+    }
+    // One of our own: it gets its object here.
+    let sf = th.enter(2, vm)
+    vm.root(sf, o)
+    let t = Thread { r: alloc(C_Thread, fact(C_Thread, F_SIZE), vm, mut th)? }
+    threadInit(t, vm)
+    vm.putI(t.r, THREAD_PRIORITY, 2)
+    vm.tokenSet(t.r, S_RUNS | S_BACK | (th.id.to_u64() << 8))
+    published()
+    vm.setT(th.id, T_OBJ, t.r)
+    if o == 0 { answerCalls(vm, mut th)? } else { threadWork(o, vm, mut th)? }
+    th.sp = sf
+}
 /// It has ended: who waits for that goes on.
 pub fn threadEnded(o: u32, vm: VM) needs { Os } {
     vm.tokenBits(o, ~(S_BACK | S_POOL), S_ENDED)

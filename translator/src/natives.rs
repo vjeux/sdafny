@@ -193,6 +193,16 @@ static OWN_FIELDS: Mutex<Vec<(String, String, String, String)>> = Mutex::new(vec
 pub fn own_fields() -> Vec<(String, Ty, String)> {
     OWN_FIELDS.lock().unwrap().iter().map(|(n, a, c, f)| (n.clone(), written(assembly(a).unwrap(), c).unwrap(), f.clone())).collect()
 }
+/// Functions of other C sources that belong to the program, as Blood declares them.
+static SYSTEM: Mutex<Vec<String>> = Mutex::new(vec![]);
+pub fn system() -> Vec<String> {
+    SYSTEM.lock().unwrap().clone()
+}
+/// What a thread does that was made for an object of a class: the class, and the function.
+static WORK: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub fn work() -> Vec<(String, String)> {
+    WORK.lock().unwrap().clone()
+}
 /// Classes whose fields the functions that were written by hand read or write by their names.
 static FIELDS: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
 pub fn with_fields() -> Vec<Ty> {
@@ -318,6 +328,11 @@ pub fn read(dirs: &str) {
                 let (a, c) = c.split_once(' ').unwrap();
                 let (c, f) = c.rsplit_once('.').unwrap();
                 STATIC_FIELDS.lock().unwrap().push((n.into(), a.into(), c.into(), f.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// system: ") {
+                SYSTEM.lock().unwrap().push(n.trim().into());
+            } else if let Some(n) = l.trim().strip_prefix("// work: ") {
+                let (c, f) = n.trim().split_once(' ').unwrap();
+                WORK.lock().unwrap().push((c.into(), f.into()));
             } else if let Some(n) = l.trim().strip_prefix("// own: ") {
                 OWN.lock().unwrap().push(n.trim().into());
             } else if let Some(n) = l.trim().strip_prefix("// shared: ") {

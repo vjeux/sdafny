@@ -1,0 +1,4 @@
+# What other programs can call: the function here, and its name there. `-` sets new memory up.
+- sdz_open
+sdz_begin sdz_begin
+sdz_run sdz_run

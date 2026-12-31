@@ -34,6 +34,7 @@ The options are those of Dafny. What is missing ends with a message that says so
 - **[tests/corpus](tests/corpus/README.md)** has the same for 30,846 command lines with programs from 2,390 places on the internet, **[tests/own-run](tests/own-run/README.md)** for Dafny's own tests with the options that each of them asks for, **[tests/prints](tests/prints/README.md)** for what Dafny prints of a program, **[tests/mutants](tests/mutants/README.md)** for 19,991 programs with small mistakes, **[tests/messages](tests/messages/README.md)** for the error messages, and **[tests/new-types](tests/new-types/README.md)** for the new type system.
 - **[tests/dotnet](tests/dotnet/README.md)** runs .NET's own tests with both and compares.
 - **[tools](tools/README.md)** has the programs that measure and compare.
+- **[z3](z3/README.md)** makes Z3 a part of the program. It is not finished, and the steps above leave it out.
 - **[levers](levers/README.md)** has the change to Z3 that was tried for the plan.
 
 ## License

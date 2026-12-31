@@ -75,7 +75,7 @@ Each step has a test that says when it is done. The third and the fourth can be 
 
    **The first release comes after this step,** as correct as we can show and not yet tuned.
 7. **The parts where the time goes, written anew** (levers 1 to 6), one at a time. *Each is done when* the whole reference is still the same, the new part and the translated one give the same on random programs, and the time is measured. Then the translated one leaves the program and stays as a test.
-8. **Z3** (levers 7 to 10). *Each is done when* all recorded questions have the same answers.
+8. **Z3** (levers 7 to 10): under way for levers 7 to 9, see [z3](z3/README.md). *Each is done when* all recorded questions have the same answers.
 9. **Macs, Linux on ARM, and Windows,** with the same reference.
 
 ## The levers

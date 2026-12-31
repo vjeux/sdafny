@@ -1,0 +1,205 @@
+namespace sdafny
+
+// Z3 inside of this program. `SMTLibProcess` starts Z3 as a program of its own, writes to its standard input, and gets each line that it says as an event of `Process`. Here a thread stands for that program: it runs the port of Z3 in `z3/`, and says its lines to the same methods, in the order in which Z3 has said them. The `Process` object stays, but nothing has started it.
+// That is so if Dafny looks for the Z3 beside itself and there is none. A Z3 that lies there, one that the user names, and any other solver are still programs of their own. `z3/library/bridge.c` says what this Z3 does differently.
+
+// system: fn z3New() -> i32 = "sdz_new";
+// system: fn z3Say(z: i32, s: u64, n: u64) -> i32 = "sdz_say";
+// system: fn z3Broken() -> i32 = "sdz_broken";
+// system: fn z3End(z: i32, ms: i64) -> () = "sdz_end";
+// system: fn z3Step(z: i32) -> i32 = "sdz_step";
+// system: fn z3Line(z: i32, to: u64) -> u64 = "sdz_line";
+// system: fn z3Code(z: i32) -> i32 = "sdz_code";
+// system: fn z3Free(z: i32) -> () = "sdz_free";
+// names: System.Diagnostics.Process System.Diagnostics.Process
+// names: System.TimeSpan
+// names: System.IO.TextWriter
+// names: System.IO.TextReader
+// names: System.IO.StreamWriter
+// names: System.IO.StreamReader
+// names: System.Threading.Tasks.Task
+// names: System.Text.Encoding
+// names: System.IO.Stream
+// names: System.IO.Pipes System.IO.Pipes.AnonymousPipeClientStream
+// fields: System.Diagnostics.Process System.Diagnostics.Process
+// fields: System.Diagnostics.Process System.Diagnostics.ProcessStartInfo
+// adds: SOLVER_INPUT System.Private.CoreLib System.IO.StreamWriter
+// work: Process_0 solverWork
+// uses: System.Environment.get_ProcessPath()
+// uses: System.IO.File.Exists(System.String)
+// uses: System.Threading.Tasks.Task.get_CompletedTask()
+// uses: System.Text.Encoding.get_Default()
+// uses: System.IO.StreamWriter..ctor(System.IO.Stream,System.Text.Encoding,System.Int32)
+// uses: System.IO.StreamWriter.set_AutoFlush(System.Boolean)
+// uses: System.Diagnostics.Process System.Diagnostics.Process.OpenStream(System.Int32,System.IO.Pipes.PipeDirection)
+// uses: System.Diagnostics.Process System.Diagnostics.Process..ctor()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.OutputReadNotifyUser(System.String)
+// uses: System.Diagnostics.Process System.Diagnostics.Process.ErrorReadNotifyUser(System.String)
+// uses: System.Diagnostics.Process System.Diagnostics.Process.OnExited()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.Start()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.Start(System.Diagnostics.ProcessStartInfo)
+// uses: System.Diagnostics.Process System.Diagnostics.Process.BeginErrorReadLine()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.BeginOutputReadLine()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.WaitForExit()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.WaitForExitAsync(System.Threading.CancellationToken)
+// uses: System.Diagnostics.Process System.Diagnostics.Process.get_ExitCode()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.get_StandardOutput()
+// uses: System.Diagnostics.Process System.Diagnostics.Process.get_UserProcessorTime()
+// uses virtual: System.IO.TextWriter.WriteLine(System.String)
+// uses virtual: System.IO.TextWriter.Flush()
+// uses virtual: System.IO.TextWriter.FlushAsync()
+// uses virtual: System.IO.TextWriter.Close()
+// uses virtual: System.IO.TextReader.ReadToEnd()
+
+/// Where Dafny looks for its Z3, seen from the program.
+const PLACE_OF_Z3: str = "z3/bin/z3-4.12.1"
+/// Whether that is the path of the Z3 in this program: the one beside it, if no file is there.
+@overflow(wrap) fn ownZ3(s: Str, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if s.r == 0 { return false }
+    let sf = th.enter(2, vm)
+    vm.root(sf, s.r)
+    let p: Vec<u8> = Vec.new()
+    Environment.get_ProcessPath(vm, mut th)?.utf8(vm, mut p)
+    let end = p.len()
+    while end > 0 && p[end - 1] != '/' { end -= 1 }
+    let want = p[0..end].to_vec()
+    put(mut want, PLACE_OF_Z3)
+    let have: Vec<u8> = Vec.new()
+    s.utf8(vm, mut have)
+    leave(std.bytes.eq(want.view_of(), have.view_of()) && !File.Exists(s, vm, mut th)?, sf, mut th)
+}
+/// .NET in Microsoft.Dafny.DafnyOptions.SetZ3ExecutablePath: System.IO.File.Exists(System.String)
+/// .NET in Microsoft.Boogie.ProverOptions.ExecutablePath: System.IO.File.Exists(System.String)
+pub fn solverThere(s: Str, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, s.r)
+    leave(File.Exists(s, vm, mut th)? || ownZ3(s, vm, mut th)?, sf, mut th)
+}
+
+// ---------------------------------------------------------------- which version it is
+
+/// `_processId` has the number of its Z3 with this bit. No process has such a number, and `_haveProcessId` stays false.
+const SOLVER: i32 = 0x40000000
+@overflow(wrap) fn solverOf(p: Process_0, vm: VM) -> i32 fails { Ex } {
+    if p.r == 0 { fail nullRef() }
+    let n = p._processId_(vm)
+    if (n & SOLVER) != 0 && !p._haveProcessId_(vm) { n ^ SOLVER } else { 0 }
+}
+/// .NET in Microsoft.Dafny.DafnyOptions.GetZ3Version: System.Diagnostics.Process.Start(System.Diagnostics.ProcessStartInfo)
+pub fn versionStart(i: ProcessStartInfo, vm: VM, mut th: Th) -> Process_0 needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, i.r)
+    if !ownZ3(i._fileName_(vm), vm, mut th)? { return leave(Process_0.Start_ProcessStartInfo(i, vm, mut th)?, sf, mut th) }
+    let p = Process_0.new(vm, mut th)?
+    p._processId_set(SOLVER | 1, vm)
+    leave(p, sf, mut th)
+}
+/// .NET in Microsoft.Dafny.DafnyOptions.GetZ3Version: System.Diagnostics.Process.get_StandardOutput()
+pub fn versionOutput(p: Process_0, vm: VM, mut th: Th) -> StreamReader needs { Os } fails { Ex } { if solverOf(p, vm)? != 0 { StreamReader.null } else { Process_0.get_StandardOutput(p, vm, mut th)? } }
+/// .NET in Microsoft.Dafny.DafnyOptions.GetZ3Version: System.IO.TextReader.ReadToEnd()
+pub fn versionText(r: TextReader, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { if r.r == 0 { newText8("Z3 version 4.12.1 - 64 bit\n", vm, mut th)? } else { TextReader.ReadToEnd_v(r, vm, mut th)? } }
+/// .NET in Microsoft.Dafny.DafnyOptions.GetZ3Version: System.Diagnostics.Process.WaitForExit()
+pub fn versionEnd(p: Process_0, vm: VM, mut th: Th) needs { Os } fails { Ex } { if solverOf(p, vm)? == 0 { Process_0.WaitForExit(p, vm, mut th)? } }
+
+// ---------------------------------------------------------------- its life
+
+/// What Boogie calls Z3 with.
+const ARGUMENTS: str = "-smt2 -in"
+/// Native stack for a Z3. The program of its own has 8 MiB and smaller frames.
+const SOLVER_STACK: u64 = 268435456
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess..ctor: System.Diagnostics.Process.Start()
+@overflow(wrap) pub fn solverStart(p: Process_0, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    if p.r == 0 { fail nullRef() }
+    let sf = th.enter(2, vm)
+    vm.root(sf, p.r)
+    let i = ProcessStartInfo { r: there(p._startInfo_(vm).r)? }
+    vm.root(sf + 1, i.r)
+    if !ownZ3(i._fileName_(vm), vm, mut th)? { return leave(Process_0.Start(p, vm, mut th)?, sf, mut th) }
+    // Options that somebody gives to Z3's own command line, with `/proverOpt:C:`, stand in front of these two.
+    let words: Vec<u8> = Vec.new()
+    let a = i._arguments_(vm)
+    if a.r != 0 { a.utf8(vm, mut words) }
+    if !std.bytes.eq(words.view_of(), ARGUMENTS) { missing("options for the command line of the Z3 inside of this program (/proverOpt:C:). A Z3 of its own takes them: --solver-path says where it is") }
+    // It only has to say which Z3 gets the text.
+    let w = StreamWriter { r: alloc(C_StreamWriter, fact(C_StreamWriter, F_SIZE), vm, mut th)? }
+    vm.putL(w.r, SOLVER_INPUT, p.r)
+    published()
+    p._standardInput_set(w, vm)
+    p._processId_set(SOLVER | Os.z3New(), vm)
+    if vm.newThread(p.r, true, SOLVER_STACK, mut th) == 0 { fail Ex { v: EX_MEMORY } }
+    leave(true, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess..ctor: System.Diagnostics.Process.BeginErrorReadLine()
+pub fn solverErrors(p: Process_0, vm: VM, mut th: Th) needs { Os } fails { Ex } { if solverOf(p, vm)? == 0 { Process_0.BeginErrorReadLine(p, vm, mut th)? } }
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess..ctor: System.Diagnostics.Process.BeginOutputReadLine()
+pub fn solverOutput(p: Process_0, vm: VM, mut th: Th) needs { Os } fails { Ex } { if solverOf(p, vm)? == 0 { Process_0.BeginOutputReadLine(p, vm, mut th)? } }
+
+/// What its thread does.
+@overflow(wrap) pub fn solverWork(p: Process_0, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, p.r)
+    let z = solverOf(p, vm)?
+    loop {
+        th.outside(vm)
+        let from = Os.z3Step(z)
+        let n = if from == 0 { 0u64 } else { Os.z3Line(z, 0) }
+        th.inside(vm)
+        if from == 0 { break }
+        let s = newString(n.to_i32(), vm, mut th)?
+        vm.root(sf + 1, s.r)
+        let _ = Os.z3Line(z, ptrTo(s.r, 12))
+        if from == 1 { Process_0.OutputReadNotifyUser(p, s, vm, mut th)? } else { Process_0.ErrorReadNotifyUser(p, s, vm, mut th)? }
+    }
+    Os.z3Free(z)
+    Process_0.OnExited(p, vm, mut th)?
+    th.sp = sf
+}
+
+/// The Z3 that gets what somebody writes there, or 0. -1: it has ended, and somebody has written to it since.
+fn solverBehind(w: TextWriter, vm: VM) -> i32 fails { Ex } {
+    if w.r == 0 { fail nullRef() }
+    if vm.cls(w.r) != C_StreamWriter { return 0 }
+    let p = vm.getL(w.r, SOLVER_INPUT)
+    if p == 0 { 0 } else if vm.cls(p) == C_StreamWriter { -1 } else { solverOf(Process_0 { r: p }, vm)? }
+}
+/// A Z3 of its own that has ended reads nothing any more, and whoever writes to it gets an error. So what comes now goes to a pipe that nobody reads, in the way of .NET.
+fn solverGone(w: TextWriter, vm: VM, mut th: Th) -> TextWriter needs { Os } fails { Ex } {
+    let p = vm.getL(w.r, SOLVER_INPUT)
+    if vm.cls(p) == C_StreamWriter { return TextWriter { r: p } }
+    let sf = th.enter(3, vm)
+    vm.root(sf, w.r)
+    let s = Process_0.OpenStream(Os.z3Broken(), 2, vm, mut th)?
+    vm.root(sf + 1, s.r)
+    let e = Encoding.get_Default(vm, mut th)?
+    vm.root(sf + 2, e.r)
+    let r = StreamWriter.new_Stream_Encoding_Int32(Stream { r: s.r }, e, 4096, vm, mut th)?
+    vm.root(sf + 1, r.r)
+    StreamWriter.set_AutoFlush(r, true, vm, mut th)?
+    vm.putL(w.r, SOLVER_INPUT, r.r)
+    leave(TextWriter { r: r.r }, sf, mut th)
+}
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.Send: System.IO.TextWriter.WriteLine(System.String)
+pub fn solverSay(w: TextWriter, s: Str, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let z = solverBehind(w, vm)?
+    if z > 0 && Os.z3Say(z, if s.r == 0 { 0u64 } else { ptrTo(s.r, 12) }, if s.r == 0 { 0u64 } else { vm.ld(s.r + 2).to_u64() }) != 0 { return }
+    let sf = th.enter(2, vm)
+    vm.root(sf, s.r)
+    let to = if z == 0 { w } else { solverGone(w, vm, mut th)? }
+    vm.root(sf + 1, to.r)
+    TextWriter.WriteLine_v30324(to, s, vm, mut th)?
+    th.sp = sf
+}
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.Send: System.IO.TextWriter.Flush()
+pub fn solverFlush(w: TextWriter, vm: VM, mut th: Th) needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.Flush_v(w, vm, mut th)? } else if z < 0 { TextWriter.Flush_v(solverGone(w, vm, mut th)?, vm, mut th)? } }
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess+<GetProverResponse>d__21.MoveNext: System.IO.TextWriter.FlushAsync()
+pub fn solverFlushAsync(w: TextWriter, vm: VM, mut th: Th) -> Task needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.FlushAsync_v30344(w, vm, mut th)? } else if z < 0 { TextWriter.FlushAsync_v30344(solverGone(w, vm, mut th)?, vm, mut th)? } else { Task.get_CompletedTask(vm, mut th)? } }
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.IndicateEndOfInput: System.IO.TextWriter.Close()
+pub fn solverClose(w: TextWriter, vm: VM, mut th: Th) needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.Close_v(w, vm, mut th)? } else if z < 0 { TextWriter.Close_v(solverGone(w, vm, mut th)?, vm, mut th)? } else { Os.z3End(z, -1) } }
+/// Boogie gives a Z3 that shall end one second, and then ends it. This one looks at the clock itself, so nobody has to wait for it.
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess+<TerminateProver>d__13.MoveNext: System.Diagnostics.Process.WaitForExitAsync(System.Threading.CancellationToken)
+pub fn solverEnds(p: Process_0, t: CancellationToken, vm: VM, mut th: Th) -> Task needs { Os } fails { Ex } { let z = solverOf(p, vm)?; if z == 0 { return Process_0.WaitForExitAsync(p, t, vm, mut th)? }; Os.z3End(z, 1000); Task.get_CompletedTask(vm, mut th)? }
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.SolverExited: System.Diagnostics.Process.get_ExitCode()
+pub fn solverCode(p: Process_0, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } { let z = solverOf(p, vm)?; if z == 0 { Process_0.get_ExitCode(p, vm, mut th)? } else { Os.z3Code(z) } }
+/// Only for a sum that nobody asks for.
+/// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.Close: System.Diagnostics.Process.get_UserProcessorTime()
+pub fn solverTime(p: Process_0, vm: VM, mut th: Th) -> TimeSpan needs { Os } fails { Ex } { if solverOf(p, vm)? == 0 { Process_0.get_UserProcessorTime(p, vm, mut th)? } else { TimeSpan.zero } }

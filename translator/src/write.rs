@@ -92,7 +92,7 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     gen("callbacks", callbacks(p));
     gen("reflection", reflection(p, starts_with));
     gen("main", main(p, starts_with, one));
-    gen("calls", calls(p));
+    gen("calls", calls(p) + &work());
     gen("tables", tables(p));
     gen("types", types(p));
     for (name, mut v) in files {
@@ -903,6 +903,15 @@ fn properties(p: &Program) -> String {
     s
 }
 
+/// What threads do that were made for other objects than those of the class `Thread`.
+fn work() -> String {
+    let mut s = String::from("\n/// What a thread does that was made for this object.\npub fn threadWork(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {\n    match vm.cls(o) {\n");
+    for (c, f) in natives::work() {
+        writeln!(s, "        C_{c} => {f}({c} {{ r: o }}, vm, mut th)?,").unwrap();
+    }
+    s.push_str("        _ => {},\n    }\n}\n");
+    s
+}
 /// The functions of the system that the program calls. Their pointers are numbers of bytes in the heap, and the collector need not wait for the thread meanwhile.
 fn calls(p: &Program) -> String {
     let _ = p;
@@ -946,6 +955,10 @@ pub fn package(dirs: &str, out: &Path) {
                     symbols.push(e.name.to_string());
                 }
             }
+            for f in natives::system() {
+                writeln!(more, "    {f}").unwrap();
+                symbols.push(f.split('"').nth(1).unwrap().to_string());
+            }
             b = t.replace("    // more\n", &more).into_bytes();
         }
         std::fs::write(out.join(&to), b).unwrap();
@@ -959,8 +972,13 @@ pub fn package(dirs: &str, out: &Path) {
     flags.extend(["malloc", "calloc", "realloc", "free", "strdup", "realpath", "strerror_r", "opendir", "readdir", "closedir", "aligned_alloc"].map(|f| format!("-D{f}=sd_{f}")));
     flags.push("-Dmalloc_usable_size=sd_malloc_size".into());
     let flags: Vec<String> = flags.iter().map(|s| format!("{s:?}")).collect();
+    // The functions of other C sources come with a package of their own, which lies beside this one: Z3.
+    let deps = if natives::system().is_empty() { "" } else { "    deps: [Dep { name: \"z3\", source: .Path { path: \"z3\" }, allow_ffi: true }]\n" };
+    if !deps.is_empty() {
+        std::fs::write(out.join("workspace.blood"), "Workspace { members: [\".\", \"z3\"] }\n").unwrap();
+    }
     let text = format!(
-        "Package {{\n    name: \"sdafny\"\n    entry: \"sdafny.main\"\n    ffi: Ffi {{\n        symbols: [{}]\n        linux: Link {{ c_sources: [{}], include_dirs: [\"runtime/native/dotnet\"], c_flags: [{}] }}\n    }}\n}}\n",
+        "Package {{\n    name: \"sdafny\"\n    entry: \"sdafny.main\"\n{deps}    ffi: Ffi {{\n        symbols: [{}]\n        linux: Link {{ c_sources: [{}], include_dirs: [\"runtime/native/dotnet\"], c_flags: [{}] }}\n    }}\n}}\n",
         symbols.join(", "),
         sources.join(", "),
         flags.join(", ")

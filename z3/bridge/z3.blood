@@ -1,0 +1,4 @@
+namespace z3
+
+// What `bridge.c` has for other programs. sDafny's own file for it is z3/inside/solver.blood.
+pub shareable extern service Z3 { fn new() -> i32 = "sdz_new"; }

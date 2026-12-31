@@ -1,0 +1,28 @@
+namespace NAMESPACE
+
+// The program as a library. Whoever calls it owns the memory; the functions for that are in runtime/exports.blood.
+
+/// Where the stack begins for a call from outside: what the caller hands over lies above it.
+const C_STACK: u64 = LOW + 120
+/// The place where the program around this one keeps what belongs to this memory.
+const C_PLACE: u64 = LOW
+@inline(always) pub fn rt.stackTop(mem: [u8]) -> u64 { mem.u64(0, C_STACK) }
+
+/// Sets new memory up, which holds only zeros. Gives back where the stack begins.
+@overflow(wrap) pub fn rt.library(stack: u64, move mem: [u8]) -> u64 needs { Os } {
+    let sp = rt.STATIC_END + stack & ~15u64
+    rt.heapBegins(sp + 8, mem)
+    mem.set_u64(0, C_STACK, sp)
+    rt.load_static(mem)
+    rt.initFiles(mem)
+    // Nobody empties the buffer when the program ends.
+    mem.set_i32(C_FILE0 + 64, 4, F_WRITE | F_NONE)
+    sp
+}
+
+/// Whether the program around this one has set a mark.
+@inline(always) pub fn c.sdz_late(mem: [u8]) -> bool needs { Os } { Os.late() }
+/// Ends this Z3 if the program around it wants that.
+pub fn c.sdz_look(mem: [u8]) needs { Os } { Os.look() }
+/// When the mark shall be set.
+pub fn c.sdz_alarm(at: i64, mem: [u8]) needs { Os } { Os.alarm(at) }

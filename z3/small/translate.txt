@@ -1,0 +1,48 @@
+# How Z3 4.12.1 becomes Blood code with pointers of 4 bytes. The sources are the directory src of the release after `python3 scripts/mk_make.py --build=build`, which writes the files with the parameters and the tactics.
+namespace z3
+program z3
+headers ../runtime/include
+extra ../runtime/lib/std.cpp
+# Files of Z3 that are changed for the port. The change and its reason stand in each of them.
+own ../changed-small
+own ../changed
+own ../library
+include .
+# In memory. All numbers are as large as on a machine with 64 bits.
+pointers 4
+flag -std=gnu++20
+flag -D_EXTERNAL_RELEASE
+flag -D_MP_INTERNAL
+flag -DNDEBUG
+flag -D__NO_CTYPE
+# Threads do their work one after the other, see ../runtime/include/thread.
+flag -DSTLA_THREADS_IN_TURN
+# The official program was compiled in a directory beside src, and some messages name a file.
+files-as ../src/
+files ../files.txt
+# What sDafny calls, see ../bridge/bridge.c.
+extra ../library/library.cpp
+exports exports.txt
+escaped sdz_escaped
+# Called through `opt_wrapper` from files that never heard of it.
+outer opt
+runtime ../runtime/mem32.blood
+runtime ../library/os.blood
+runtime ../runtime/rt.blood
+runtime ../runtime/libc.blood
+runtime ../runtime/stdio.blood
+runtime ../runtime/start32.blood
+runtime ../runtime/library.blood
+system fn look() -> () = "sdz_asked";
+system fn late() -> bool = "sdz_late";
+system fn alarm(at: i64) -> () = "sdz_alarm";
+runtime ../runtime/z3/assertions.blood
+instead notify_assertion_violation
+instead exit
+stops throw_out_of_memory
+stops throw_alloc_counts_exceeded
+stops expand_vector
+stops expand_table
+stops __throw_bad_variant_access
+stops __throw_bad_optional_access
+stops __throw_bad_function_call
