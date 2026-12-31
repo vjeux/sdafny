@@ -353,8 +353,9 @@ pub fn spinLock(l: std.sync.Atomic<u32>) {
 
 // ---------------------------------------------------------------- frames
 
-/// Takes `n` cleared words of the shadow stack, an even number.
-@inline(always) @overflow(wrap) pub fn Th.enter(mut th: Th, n: u32, vm: VM) -> u32 needs { Os } {
+/// Takes `n` cleared words of the shadow stack, or one more if that is odd: each frame begins at an even one, because some values take two words and lie at even places.
+@inline(always) @overflow(wrap) pub fn Th.enter(mut th: Th, words: u32, vm: VM) -> u32 needs { Os } {
+    let n = (words + 1) & ~1u32
     let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); assert m.len() == WHOLE / 2
     let f = th.sp
     let t = f + n
