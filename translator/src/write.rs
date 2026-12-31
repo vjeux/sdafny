@@ -51,6 +51,45 @@ fn numbers(name: &str, v: &[u32]) -> String {
     let v = if v.is_empty() { vec![0] } else { v.to_vec() };
     table(name, "u32", v.iter().map(|n| n.to_string()))
 }
+/// Bytes as a text of Blood, which is much shorter than numbers.
+fn bytes(name: &str, v: &[u8]) -> String {
+    let mut s = format!("pub const {name}: [u8; {}] = b\"", v.len());
+    for b in v {
+        match b {
+            b'"' | b'\\' | b'$' => write!(s, "\\x{b:02x}").unwrap(),
+            b' '..=b'~' => s.push(*b as char),
+            _ => write!(s, "\\x{b:02x}").unwrap(),
+        }
+    }
+    s + "\"\n"
+}
+/// Bytes that can be too many for one array of Blood, which takes 1,048,576, and a function that puts some of them at the end of others.
+fn long_bytes(name: &str, function: &str, v: &[u8]) -> String {
+    const MOST: usize = 1 << 20;
+    let mut s = String::new();
+    let mut arms = String::new();
+    let n = v.len().div_ceil(MOST).max(1);
+    for k in 0..n {
+        s += &bytes(&format!("{name}_{k}"), &v[k * MOST..v.len().min((k + 1) * MOST)]);
+        arms += &format!("{} => {{ let v: [u8] = {name}_{k}; let e = std.num.min<u64>(a + n, v.len()); put(mut to, v[a..e]); e - a }}, ", if k + 1 == n { "_".into() } else { k.to_string() });
+    }
+    s + &format!("/// `n` bytes from `i` on.\n@overflow(wrap) pub fn {function}(mut to: Vec<u8>, from: u64, size: u64) {{ let i = from; let n = size; while n > 0 {{ let a = i & {}; let k = match i >> {} {{ {arms}}}; i += k; n -= k }} }}\n", MOST - 1, MOST.trailing_zeros())
+}
+/// A table that can be too long for one array of Blood, which takes fewer than 900,000 numbers, and a function that looks into it.
+fn long(name: &str, function: &str, v: &[u32]) -> String {
+    const MOST: usize = 1 << 19;
+    if v.len() <= MOST * 3 / 2 {
+        return numbers(name, v) + &format!("@inline(always) @overflow(wrap) pub fn {function}(i: u64) -> u32 {{ let v: [u32] = {name}; v[i] }}\n");
+    }
+    let mut s = String::new();
+    let mut arms = String::new();
+    for (k, l) in v.chunks(MOST).enumerate() {
+        s += &numbers(&format!("{name}_{k}"), l);
+        let last = (k + 1) * MOST >= v.len();
+        arms += &format!("{} => {{ let v: [u32] = {name}_{k}; v[i & {}] }}, ", if last { "_".into() } else { k.to_string() }, MOST - 1);
+    }
+    s + &format!("@inline(always) @overflow(wrap) pub fn {function}(i: u64) -> u32 {{ match i >> {} {{ {arms}}} }}\n", MOST.trailing_zeros())
+}
 
 pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     let _ = std::fs::remove_dir_all(out);
@@ -117,18 +156,27 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
 /// A file of Blood has at most 16 MiB. A larger one becomes several, cut in front of a definition.
 fn split(s: &str) -> Vec<String> {
     const MOST: usize = 12 << 20;
-    let mut out = vec![];
-    let mut now = String::new();
-    let mut before = "";
+    // Where definitions begin.
+    let (mut starts, mut at, mut before) = (vec![], 0, "");
     for l in s.split_inclusive('\n') {
-        let begins = ["pub ", "@", "// ", "fn ", "const "].iter().any(|b| l.starts_with(b)) && !before.starts_with("//") && !before.starts_with("@derive");
-        if now.len() > MOST && begins {
-            out.push(std::mem::replace(&mut now, String::from("namespace sdafny\n\n")));
+        if ["pub ", "@", "// ", "fn ", "const "].iter().any(|b| l.starts_with(b)) && !before.starts_with("//") && !before.starts_with("@derive") {
+            starts.push(at);
         }
-        now.push_str(l);
+        at += l.len();
         before = l;
     }
+    starts.push(s.len());
+    let mut out = vec![];
+    let mut now = String::from(&s[..starts[0]]);
+    for w in starts.windows(2) {
+        // A single definition can be larger than what is usual for a file.
+        if now.len() + w[1] - w[0] > MOST && now.len() > 1 << 20 {
+            out.push(std::mem::replace(&mut now, String::from("namespace sdafny\n\n")));
+        }
+        now.push_str(&s[w[0]..w[1]]);
+    }
     out.push(now);
+    out.iter().for_each(|f| assert!(f.len() < 16 << 20, "a definition is too large for a file"));
     out
 }
 
@@ -673,9 +721,9 @@ fn tables(p: &Program) -> String {
     }
     writeln!(s, "\npub const CLASS_COUNT: u32 = {n}\npub const STATICS_END: u32 = {}\npub const TYPES_AT: u32 = {}\npub const TYPE_WORDS: u32 = {}\npub const IMAGE_END: u32 = {}\npub const OWN_WORDS: u32 = {}\n", p.statics_end, p.types_at, p.type_words, p.image_end, p.local_bytes.div_ceil(8) * 2).unwrap();
     s.push_str("/// For each class: the one above it, the last one below it, words or bytes of an element, the kind, and where its references, its rows, and what fits it begin; the class of its elements.\n");
-    s.push_str(&numbers("CLASS_FACTS", &facts));
+    s.push_str(&long("CLASS_FACTS", "factAt", &facts));
     s.push_str("/// For each class: bytes of its fields, the class of its arrays, that of the number which an enum is or of what a `Nullable` is of, and that of a generic type without its arguments.\n");
-    s.push_str(&numbers("CLASS_MORE", &more_facts));
+    s.push_str(&long("CLASS_MORE", "moreAt", &more_facts));
     structs.extend([u32::MAX, struct_fields.len() as u32 / 3]);
     struct_fields.extend([0, 0, 0]);
     s.push_str("/// Structs that are compared field by field, by the number of their class: which row of the next table begins them. There, each field has the byte where it stands, its kind, and its class.\n");
@@ -686,7 +734,7 @@ fn tables(p: &Program) -> String {
     s.push_str(&numbers("CLASS_REFS", &refs));
     s.push_str(&numbers("CLASS_ROWS", &rows_of));
     s.push_str(&numbers("CLASS_FITS", &fits));
-    s.push_str(&numbers("ROWS", &p.row_table));
+    s.push_str(&long("ROWS", "rowAt", &p.row_table));
     s.push_str(&numbers("STATIC_REFS", &p.static_refs));
     s.push_str(&numbers("OWN_REFS", &p.local_refs));
     s.push_str(&names(p));
@@ -792,7 +840,8 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
     }
     writeln!(s, "\n/// Files in assemblies: for each one its assembly, place and length of its name, and place and length of what is in it.\npub const FILES: u64 = {}", rows.len() / 5).unwrap();
     s.push_str(&numbers("FILE_FACTS", &rows));
-    s.push_str(&table("FILE_DATA", "u8", data.iter().chain([&0]).map(|b| b.to_string())));
+    data.push(0);
+    s.push_str(&long_bytes("FILE_DATA", "fileData", &data));
     // What the files say about their versions.
     let mut versions: Vec<u32> = vec![];
     let mut text: Vec<u8> = vec![];
@@ -803,7 +852,8 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
     }
     s.push_str("/// The version of the file of each assembly: place and length of the text.\n");
     s.push_str(&numbers("FILE_VERSIONS", &versions));
-    s.push_str(&table("VERSION_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
+    text.push(0);
+    s.push_str(&bytes("VERSION_TEXT", &text));
     let (mut versions, mut text): (Vec<u32>, Vec<u8>) = (vec![], vec![]);
     for m in &p.modules {
         let v = assembly(m).unwrap().attributes(0x2000_0001, "AssemblyInformationalVersionAttribute").first().map_or(vec![], |v| v[3..3 + v[2] as usize].to_vec());
@@ -812,7 +862,8 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
     }
     s.push_str("/// What `[AssemblyInformationalVersion]` says for each assembly: place and length of the text.\n");
     s.push_str(&numbers("WHOLE_VERSIONS", &versions));
-    s.push_str(&table("WHOLE_VERSION_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
+    text.push(0);
+    s.push_str(&bytes("WHOLE_VERSION_TEXT", &text));
     s.push_str("\n/// A new object of the class with that number.\npub fn makeByClass(c: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {\n    match c {\n");
     let mut all = natives::by_name();
     all.sort_by_key(|t| p.id(*t));
@@ -903,7 +954,8 @@ fn properties(p: &Program) -> String {
     let mut s = String::from("\n/// Properties that the program asks for by their names: the class, place and length of the name, the class of its type, and whether something can write it.\n");
     writeln!(s, "pub const PROPERTY_COUNT: u32 = {}", table.len() / 5).unwrap();
     s.push_str(&numbers("PROPERTIES", &table));
-    s.push_str(&self::table("PROPERTY_TEXT", "u8", text.iter().chain([&0]).map(|b| b.to_string())));
+    text.push(0);
+    s.push_str(&bytes("PROPERTY_TEXT", &text));
     writeln!(s, "pub fn propertyGet(k: u32, o: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{\n    match k {{\n{get}        _ => {{ missing(\"a property by its name\"); Object.null }},\n    }}\n}}").unwrap();
     writeln!(s, "pub fn propertySet(k: u32, o: u32, v: u32, vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{\n    match k {{\n{set}        _ => {{ missing(\"to set a property by its name\") }},\n    }}\n}}").unwrap();
     s
@@ -1158,7 +1210,13 @@ fn names(p: &Program) -> String {
     s.push_str(&numbers("ENUMS", &enums));
     s.push_str(&numbers("ENUM_NAMES", &enum_names));
     s.push_str(&table("ENUM_VALUES", "u64", enum_values.iter().chain([&0]).map(|b| b.to_string())));
-    s.push_str(&table("DEF_TEXT", "u8", text.iter().map(|b| b.to_string())));
+    s.push_str(&bytes("DEF_TEXT", &text));
+    for (n, l) in natives::texts_on() {
+        let w = l.iter().map(|x| x.len()).max().unwrap_or(0);
+        let all = l.iter().flat_map(|x| (0..w).map(move |i| x.get(i).cloned().flatten()));
+        // Null is a text that no attribute has.
+        writeln!(s, "/// Texts of an attribute on the values of an enum, {w} for each. A single zero stands for null.\npub const {n}: [str; {}] = [{}]", l.len() * w, all.map(|t| t.map_or("\"\\0\"".into(), |t| format!("{t:?}"))).collect::<Vec<_>>().join(", ")).unwrap();
+    }
     writeln!(s, "pub const MODULES: [str; {}] = [{}]\n/// A word for the object of each one.\npub const ASSEMBLIES_AT: u32 = {}", p.modules.len(), p.modules.iter().map(|m| format!("{m:?}")).collect::<Vec<_>>().join(", "), p.assemblies_at).unwrap();
     s
 }

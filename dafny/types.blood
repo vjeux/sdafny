@@ -2,6 +2,10 @@ namespace sdafny
 
 // What a type stands for. Dafny's resolver asks that more often than anything else.
 
+// called: Declaration_0 DafnyCore Microsoft.Dafny.Declaration
+// called: Type_Dafny DafnyCore Microsoft.Dafny.Type
+// called: TypeProxy_0 DafnyCore Microsoft.Dafny.TypeProxy
+// called: Expression DafnyCore Microsoft.Dafny.Expression
 // own field: SCOPES_ENABLED DafnyCore Microsoft.Dafny.Type.scopesEnabled
 // fields: DafnyCore Microsoft.Dafny.TypeProxy
 // fields: DafnyCore Microsoft.Dafny.UserDefinedType

@@ -2219,8 +2219,8 @@ impl Builder {
                 }
                 _ => return false,
             },
-            // Which assembly the code is in, only the translator knows.
-            ("System.Reflection", "Assembly") if name == "GetExecutingAssembly" => {
+            // Which assembly the code is in, only the translator knows. Nobody in another one calls a private method.
+            ("System.Reflection", "Assembly") if name == "GetExecutingAssembly" || name == "GetCallingAssembly" && self.m.0.def.private() => {
                 let t = m.sig().ret;
                 let o = self.make(t, Op::Assembly(&self.m.0.def.module.m.name), vec![]);
                 self.push(o, t);

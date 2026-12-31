@@ -4,6 +4,9 @@ namespace sdafny
 //
 // The first time, Boogie's own code makes the text, and a log says what it asked the builder of types for. Then the text is written again with names of its own: first the symbols of the program, in the order in which Boogie declares them, then the variables that the axiom binds. The next time the builder is asked for the same things in the same order, the symbols are declared, and their names of this time are put into the text. What cannot be kept goes Boogie's way each time.
 
+// called: Function Boogie.Core Microsoft.Boogie.Function
+// called: MapType Boogie.Core Microsoft.Boogie.MapType
+// called: Type_0 Boogie.Core Microsoft.Boogie.Type
 // adds: BUILDER_LOG Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder
 // adds: AXIOM_TEXTS Boogie.Core Microsoft.Boogie.Axiom
 // fields: Boogie.VCExpr Microsoft.Boogie.TypeErasure.TypeAxiomBuilder

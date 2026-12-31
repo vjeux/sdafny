@@ -2,6 +2,7 @@ namespace sdafny
 
 // Which basic types a program has, in the order in which Boogie meets them. Boogie goes through the whole program for that, once for each question to Z3. But only one implementation is new each time: the rest is the same for all questions, so it is gone through once.
 
+// called: Program Boogie.Core Microsoft.Boogie.Program
 // fields: Boogie.Core Microsoft.Boogie.BasicTypeVisitor
 // fields: Boogie.Core Microsoft.Boogie.Program
 // adds: PROGRAM_TYPES Boogie.Core Microsoft.Boogie.Program

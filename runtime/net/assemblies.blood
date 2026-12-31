@@ -181,23 +181,56 @@ pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { 
     makeByClass(c, vm, mut th)?
 }
 
+/// Whether the `n` bytes at `at` in the data of the embedded files are this text.
+@overflow(wrap) fn sameFile(at: u64, n: u64, want: [u8]) -> bool {
+    if n != want.len() { return false }
+    let d: Vec<u8> = Vec.new()
+    fileData(mut d, at, n)
+    std.bytes.eq(d.view_of(), want)
+}
+/// The names of the files that are embedded in an assembly, in its own order.
+/// .NET: System.Reflection.RuntimeAssembly.GetManifestResourceNames()
+@overflow(wrap) pub fn assemblyFiles(a: RuntimeAssembly, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
+    let k = numberOf(a.r, vm)
+    let l: [u32] = FILE_FACTS
+    let n: i64 = 0
+    let i: u64 = 0
+    while i < FILES { if l[i * 5] == k { n += 1 }; i += 1 }
+    let sf = th.enter(2, vm)
+    let r = newArr(C_Str_s, n, 4, vm, mut th)?
+    vm.root(sf, r)
+    let next: u32 = 0
+    i = 0
+    while i < FILES {
+        if l[i * 5] == k {
+            let b: Vec<u8> = Vec.new()
+            fileData(mut b, l[i * 5 + 1].to_u64(), l[i * 5 + 2].to_u64())
+            let s = newText8(b.view_of(), vm, mut th)?
+            published()
+            vm.st(r + 4 + next, s.r)
+            next += 1
+        }
+        i += 1
+    }
+    leave(Arr { r: r }, sf, mut th)
+}
 /// What is in an embedded file, and how much, or null. The memory stays until the program ends, as in .NET.
 /// .NET: QCall!AssemblyNative_GetResource
 @overflow(wrap) pub fn assemblyFile(a: QCallAssembly, name: u64, length: u64, vm: VM) -> u64 needs { Os } fails { Ex } {
     let k = (a.v_assembly - 1).to_u32()
     let want = std.utf16.utf16_to_utf8_lossy(vm.wide_text(name)?)
     let l: [u32] = FILE_FACTS
-    let d: [u8] = FILE_DATA
     let i: u64 = 0
     while i < FILES {
-        let n = l[i * 5 + 1].to_u64()
-        if l[i * 5] == k && std.bytes.eq(d[n..n + l[i * 5 + 2].to_u64()], want) {
+        if l[i * 5] == k && sameFile(l[i * 5 + 1].to_u64(), l[i * 5 + 2].to_u64(), want) {
             if l[i * 5 + 3] == 0xffffffff { let m: Vec<u8> = Vec.new(); put(mut m, "the embedded file "); put(mut m, want); missing(m.view_of()) }
             let from = l[i * 5 + 3].to_u64()
             let size = l[i * 5 + 4].to_u64()
             let p = Os.take(size + 1)
             if p == 0 { fail Ex { v: EX_MEMORY } }
-            vm.putBytes(p - BASE, d[from..from + size])
+            let d: Vec<u8> = Vec.with_capacity(size)
+            fileData(mut d, from, size)
+            vm.putBytes(p - BASE, d.view_of())
             vm.putUodd(length, size.to_u32())?
             return p
         }

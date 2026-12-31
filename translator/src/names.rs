@@ -87,7 +87,18 @@ impl Names {
         all.dedup();
         let mut taken: HashSet<String> = TAKEN.iter().map(|s| s.to_string()).chain(crate::natives::taken()).collect();
         let mut n = Names::default();
+        // What the code written by hand calls a type stays its name, whatever else the program has.
+        let fixed: HashMap<&'static TDef, String> = crate::natives::called().into_iter().map(|(n, d)| (d, n)).collect();
+        taken.extend(fixed.values().cloned());
+        let words = crate::natives::words();
+        let mut several: HashMap<String, usize> = HashMap::new();
+        all.iter().for_each(|d| *several.entry(short(d)).or_default() += 1);
+        let mut unclear = vec![];
         for d in all {
+            if let Some(name) = fixed.get(d) {
+                n.defs.insert(d, name.clone());
+                continue;
+            }
             let s = match (d.is("System", "Object"), d.is("System", "String")) {
                 (true, _) => {
                     n.defs.insert(d, "Object".into());
@@ -115,9 +126,14 @@ impl Names {
             let tries = [s.clone(), format!("{s}_{}", d.params), format!("{s}_{last}"), format!("{s}_{last}_{}", d.params), format!("{s}_{}_{}", clean(outer.ns), d.params), format!("{s}_{}_{}_{}", clean(&d.module.m.name), clean(outer.ns), d.params)];
             let tries = tries.into_iter().map(short_name);
             let name = tries.chain((2..).map(|i| short_name(format!("{s}_{i}")))).find(|t| !taken.contains(t)).unwrap();
+            // The types of the core library get their names first.
+            if let Some(f) = words.get(&name).filter(|_| several[&short(d)] > 1 && d.module.m.name != "System.Private.CoreLib") {
+                unclear.push(format!("{f}: // called: {name} {} {}", d.module.m.name, d.full()));
+            }
             taken.insert(name.clone());
             n.defs.insert(d, name);
         }
+        assert!(unclear.is_empty(), "several types could have these names, so the code written by hand has to say which one it means:\n{}", unclear.join("\n"));
         n
     }
     pub fn def(&self, d: &'static TDef) -> &str {

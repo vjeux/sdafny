@@ -1,86 +1,10 @@
 namespace sdafny
 
-// Parts of Dafny and of the libraries that come with it which `dafny verify` and `dafny resolve` do not need, or which this program does not have yet. Who gets there ends the program with a message that says so.
+// Parts of Dafny and of the libraries that come with it which this program does not have yet. Who gets there ends the program with a message that says so.
 
-// Commands other than `verify` and `resolve`: compiling, tests, documentation, the language server. The command line of Dafny 3, which has no command, verifies as well, and stops here if it is to compile.
-// gap: Microsoft.Dafny.SynchronousCliCompilation.CompileDafnyProgram(
+// The language server.
 // gap: Microsoft.Dafny.LanguageServer.LanguageServer.Start(
 // gap: Microsoft.Dafny.LanguageServer.LanguageServer.ConfigureDafnyOptionsForServer(
-// gap: Microsoft.Dafny.DafnyDoc.
-// gap: Microsoft.Dafny.DafnyDocHtml.
-// gap: Microsoft.Dafny.FormatCommand.DoFormatting(
-// gap: Microsoft.Dafny.ExtractCommand.HandleExtraction(
-// gap: Microsoft.Dafny.GenerateTestsCommand.GenerateTests(
-// gap: Microsoft.Dafny.DocumentationCommand.CreateDocumentation(
-// gap: DafnyDriver.Commands.MeasureComplexityCommand.Execute(
-// gap: Microsoft.Dafny.MeasureComplexityCommand.Execute(
-// gap: DafnyTestGeneration.
-// gap: Microsoft.Dafny.CoverageReporter.Merge(
-
-// The compilers to other languages. Each command line asks them for their names.
-// gap: Microsoft.Dafny.Compilers.
-// no gap: Microsoft.Dafny.Compilers.InternalBackendsPluginConfiguration.
-// no gap: Microsoft.Dafny.Compilers.SinglePassCompilerExtensions.CanCompile(
-// no gap: Microsoft.Dafny.Compilers.CoverageInstrumenter..ctor(
-// no gap: Microsoft.Dafny.Compilers.CppBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.CppBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.CppBackend.GetCommand(
-// no gap: Microsoft.Dafny.Compilers.CppBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.CppBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.CppBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.CsharpBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.CsharpBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.CsharpBackend.CreateCodeGenerator(
-// no gap: Microsoft.Dafny.Compilers.CsharpBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.CsharpBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.CsharpBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.CsharpCodeGenerator..ctor(
-// no gap: Microsoft.Dafny.Compilers.DafnyExecutableBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.DafnyExecutableBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend..cctor(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend.get_SupportedOptions(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.JavaBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.JavaScriptBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.JavaScriptBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.JavaScriptBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.JavaScriptBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.JavaScriptBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.LibraryBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.LibraryBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.LibraryBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.LibraryBackend.get_TargetId(
-// no gap: Microsoft.Dafny.Compilers.LibraryBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend..cctor(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend.get_SupportedOptions(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.PythonBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.ResolvedDesugaredExecutableDafnyBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.ResolvedDesugaredExecutableDafnyBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.ResolvedDesugaredExecutableDafnyBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.ResolvedDesugaredExecutableDafnyBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.ResolvedDesugaredExecutableDafnyBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.RustBackend..cctor(
-// no gap: Microsoft.Dafny.Compilers.RustBackend..ctor(
-// no gap: Microsoft.Dafny.Compilers.RustBackend.get_SupportedExtensions(
-// no gap: Microsoft.Dafny.Compilers.RustBackend.get_IsStable(
-// no gap: Microsoft.Dafny.Compilers.RustBackend.get_SupportedOptions(
-// no gap: Microsoft.Dafny.Compilers.RustBackend.get_TargetExtension(
-// no gap: Microsoft.Dafny.Compilers.RustBackend.get_TargetName(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator..cctor(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator..ctor(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.HasMain(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.IsPermittedAsMain(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.ReportError(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.get_ModuleSeparator(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.get_SupportsDatatypeWrapperErasure(
-// no gap: Microsoft.Dafny.Compilers.SinglePassCodeGenerator.get_Options(
 
 // `--log-format trx`, a file in XML for tools of .NET.
 // gap: Microsoft.VisualStudio.TestPlatform.Extensions.TrxLogger.

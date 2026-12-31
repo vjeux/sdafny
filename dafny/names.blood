@@ -2,5 +2,6 @@ namespace sdafny
 
 // What Dafny only names in texts: files that are embedded in its assemblies.
 
-// resource: DafnyCore DafnyCore.assets.messages.txt
-// resource: DafnyPipeline DafnyStandardLibraries*
+// resource: DafnyCore *
+// resource: DafnyPipeline *
+// resource: DafnyDriver *

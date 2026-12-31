@@ -3,6 +3,7 @@ namespace sdafny
 // Z3 inside of this program. `SMTLibProcess` starts Z3 as a program of its own, writes to its standard input, and gets each line that it says as an event of `Process`. Here a thread stands for that program: it runs the port of Z3 in `z3/`, and says its lines to the same methods, in the order in which Z3 has said them. The `Process` object stays, but nothing has started it.
 // That is so if Dafny looks for the Z3 beside itself and there is none. A Z3 that lies there, one that the user names, and any other solver are still programs of their own. `z3/library/bridge.c` says what this Z3 does differently.
 
+// called: Process_0 System.Diagnostics.Process System.Diagnostics.Process
 // system: fn z3New() -> i32 = "sdz_new";
 // system: fn z3Say(z: i32, s: u64, n: u64) -> i32 = "sdz_say";
 // system: fn z3Wait(z: i32) -> () = "sdz_wait";

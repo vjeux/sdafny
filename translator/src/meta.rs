@@ -382,6 +382,9 @@ impl<'a> Reader<'a> {
     pub fn done(&self) -> bool {
         self.at >= self.d.len()
     }
+    pub fn left(&self) -> usize {
+        self.d.len() - self.at
+    }
     pub fn u8(&mut self) -> u8 {
         self.at += 1;
         self.d[self.at - 1]

@@ -65,13 +65,13 @@ pub const F_ROWS: u32 = 5
 pub const F_FITS: u32 = 6
 /// The class of an array's elements.
 pub const F_ELEM: u32 = 7
-@inline(always) @overflow(wrap) pub fn fact(c: u32, k: u32) -> u32 { let v: [u32] = CLASS_FACTS; v[c.to_u64() * 8 + k.to_u64()] }
+@inline(always) @overflow(wrap) pub fn fact(c: u32, k: u32) -> u32 { factAt(c.to_u64() * 8 + k.to_u64()) }
 /// Facts that are rarely asked for: bytes of its fields, the class of its arrays, that of the number which an enum is or of what a `Nullable` is of, and that of a generic type without its arguments.
 pub const M_BYTES: u32 = 0
 pub const M_ARRAY: u32 = 1
 pub const M_INNER: u32 = 2
 pub const M_WHOLE: u32 = 3
-@inline(always) @overflow(wrap) pub fn more(c: u32, k: u32) -> u32 { let v: [u32] = CLASS_MORE; v[c.to_u64() * 4 + k.to_u64()] }
+@inline(always) @overflow(wrap) pub fn more(c: u32, k: u32) -> u32 { moreAt(c.to_u64() * 4 + k.to_u64()) }
 
 // Its kind: what an object of it has in it,
 pub const K_PLAIN: u32 = 0
@@ -175,7 +175,7 @@ pub fn spinLock(l: std.sync.Atomic<u32>) {
 /// Whether a class was initialized.
 @inline(always) pub fn VM.started(vm: VM, flag: u32) -> bool { let m: [std.sync.Atomic<u32>] = vm.mem.view_of(); assert m.len() == WHOLE; m[flag].load(std.sync.Ordering.Acquire) == 1 }
 /// An exact type for shared code.
-@inline(always) @overflow(wrap) pub fn VM.look(vm: VM, i: u32) -> u32 { let v: [u32] = ROWS; v[i] }
+@inline(always) @overflow(wrap) pub fn VM.look(vm: VM, i: u32) -> u32 { rowAt(i.to_u64()) }
 /// The row for the `n`-th generic class above an object, from the top.
 @inline(always) @overflow(wrap) pub fn VM.rowOf(vm: VM, o: u32, n: u32) -> u32 { let v: [u32] = CLASS_ROWS; v[fact(vm.cls(o), F_ROWS) + n] }
 

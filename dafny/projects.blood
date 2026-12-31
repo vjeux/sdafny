@@ -1,13 +1,16 @@
 namespace sdafny
 
-// Project files and the head of `.doo` files. Tomlyn puts what is in such a file into the properties of a class, which it finds by their names.
+// Project files, the head of `.doo` files, and what translated programs have beside them (`.dtr`). Tomlyn puts what is in such a file into the properties of a class, which it finds by their names.
 
 // properties: DafnyCore Microsoft.Dafny.DafnyProjectFile
 // properties: DafnyCore DafnyCore.DooFile+ManifestData
+// properties: DafnyCore DafnyCore.Options.TranslationRecord
 // interfaces: DafnyCore Microsoft.Dafny.DafnyProjectFile
 // interfaces: DafnyCore DafnyCore.DooFile+ManifestData
+// interfaces: DafnyCore DafnyCore.Options.TranslationRecord
 // interfaces: System.Private.CoreLib System.String[]
 // interfaces: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]
+// interfaces: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.Dictionary`2[System.String,System.Object]]
 // interfaces: Tomlyn Tomlyn.Model.TomlArray
 // interfaces: Tomlyn Tomlyn.Model.TomlTable
 // interfaces: Tomlyn Tomlyn.Model.TomlTableArray

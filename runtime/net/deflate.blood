@@ -1,0 +1,303 @@
+namespace sdafny
+
+// Packing zip files: `deflate`, for the libraries that `dafny build --target lib` writes. The packed bytes are other ones than zlib's, and what comes out of them is the same. Such a file has times in it, so that .NET doesn't write the same one twice either.
+
+/// The output: whole bytes, and the bits behind them.
+struct Packed { out: Vec<u8>, hold: u64, bits: u32 }
+@overflow(wrap) fn Packed.put(mut p: Packed, v: u32, n: u32) {
+    p.hold |= v.to_u64() << p.bits
+    p.bits += n
+    while p.bits >= 8 { p.out.push((p.hold & 255).to_u8()); p.hold >>= 8; p.bits -= 8 }
+}
+
+const NO_SYMBOL: u64 = 0xffffffff
+/// How many bits each symbol gets for how often it occurs, at most `most`. This is the best code there is ("package-merge"). A symbol that doesn't occur gets none.
+@overflow(wrap) fn codeLengths(often: [u32], most: u64) -> Vec<u32> {
+    let lens: Vec<u32> = Vec.filled<u32>(often.len(), 0)
+    // The symbols that occur, rare ones first.
+    let leaves: Vec<u64> = Vec.new()
+    let i: u64 = 0
+    while i < often.len() { if often[i] != 0 { leaves.push(often[i].to_u64() << 16 | i) }; i += 1 }
+    leaves.sort()
+    let n = leaves.len()
+    // Each level has all symbols, and pairs of items of the level before, by weight.
+    let weights: Vec<u64> = Vec.new()
+    let whose: Vec<u64> = Vec.new()
+    let starts: Vec<u64> = Vec.new()
+    let level: u64 = 0
+    while level < most {
+        let from = if level == 0 { 0u64 } else { starts[level - 1] }
+        let to = weights.len()
+        starts.push(to)
+        let pairs = if level == 0 { 0u64 } else { (to - from) / 2 }
+        let a: u64 = 0
+        let b: u64 = 0
+        while a < n || b < pairs {
+            let leaf = if a < n { leaves[a] >> 16 } else { 0xffffffffffffffff }
+            let pair = if b < pairs { weights[from + b * 2] + weights[from + b * 2 + 1] } else { 0xffffffffffffffff }
+            if a < n && leaf <= pair { weights.push(leaf); whose.push(leaves[a] & 65535); a += 1 } else { weights.push(pair); whose.push(NO_SYMBOL); b += 1 }
+        }
+        level += 1
+    }
+    let take = n * 2 - 2
+    while level > 0 {
+        level -= 1
+        let from = starts[level]
+        let pairs: u64 = 0
+        i = 0
+        while i < take { let k = whose[from + i]; if k == NO_SYMBOL { pairs += 1 } else { lens[k] += 1 }; i += 1 }
+        take = pairs * 2
+    }
+    lens
+}
+/// The code of each symbol, by the lengths. The first bit is the lowest one.
+@overflow(wrap) fn codesFor(lens: [u32]) -> Vec<u32> {
+    let count: [u32; 17] = [0; 17]
+    let i: u64 = 0
+    while i < lens.len() { if lens[i] != 0 { count[lens[i].to_u64()] += 1 }; i += 1 }
+    let next: [u32; 17] = [0; 17]
+    let code: u32 = 0
+    let k: u64 = 1
+    while k <= 15 { code = (code + count[k - 1]) << 1; next[k] = code; k += 1 }
+    let r: Vec<u32> = Vec.filled<u32>(lens.len(), 0)
+    i = 0
+    while i < lens.len() {
+        let n = lens[i]
+        if n != 0 {
+            let c = next[n.to_u64()]
+            next[n.to_u64()] = c + 1
+            let back: u32 = 0
+            let j: u32 = 0
+            while j < n { back = back << 1 | (c >> j & 1); j += 1 }
+            r[i] = back
+        }
+        i += 1
+    }
+    r
+}
+/// Which code a length has, and which one a distance.
+@overflow(wrap) fn lengthCode(n: u32) -> u64 { if n == 258 { return 28 }; let k: u64 = 27; while LBASE[k] > n { k -= 1 }; k }
+@overflow(wrap) fn distanceCode(n: u32) -> u64 { let k: u64 = 29; while DBASE[k] > n { k -= 1 }; k }
+/// A code needs two symbols at least.
+@overflow(wrap) fn twoAtLeast(mut often: Vec<u32>) {
+    let n: u32 = 0
+    let i: u64 = 0
+    while i < often.len() { if often[i] != 0 { n += 1 }; i += 1 }
+    i = 0
+    while n < 2 { if often[i] == 0 { often[i] = 1; n += 1 }; i += 1 }
+}
+/// Writes a block. Each item is a letter, or a length with the distance from bit 9 on.
+@overflow(wrap) fn Packed.block(mut p: Packed, items: [u32], last: bool) {
+    let letters: Vec<u32> = Vec.filled<u32>(286, 0)
+    let distances: Vec<u32> = Vec.filled<u32>(30, 0)
+    letters[256] = 1
+    let i: u64 = 0
+    while i < items.len() {
+        let t = items[i]
+        if t < 512 { letters[t.to_u64()] += 1 } else { letters[257 + lengthCode(t & 511)] += 1; distances[distanceCode(t >> 9)] += 1 }
+        i += 1
+    }
+    twoAtLeast(mut letters)
+    twoAtLeast(mut distances)
+    let l = codeLengths(letters.view_of(), 15)
+    let d = codeLengths(distances.view_of(), 15)
+    let nl: u64 = 286
+    while nl > 257 && l[nl - 1] == 0 { nl -= 1 }
+    let nd: u64 = 30
+    while nd > 1 && d[nd - 1] == 0 { nd -= 1 }
+    // The lengths are packed, too: 16 repeats the last one 3 to 6 times, 17 stands for 3 to 10 zeros and 18 for 11 to 138. What says how many stands from bit 8 on.
+    let all: Vec<u32> = Vec.new()
+    i = 0
+    while i < nl { all.push(l[i]); i += 1 }
+    i = 0
+    while i < nd { all.push(d[i]); i += 1 }
+    let small: Vec<u32> = Vec.new()
+    let often: Vec<u32> = Vec.filled<u32>(19, 0)
+    i = 0
+    while i < all.len() {
+        let x = all[i]
+        let n: u64 = 1
+        while i + n < all.len() && all[i + n] == x { n += 1 }
+        i += n
+        if x != 0 { small.push(x); n -= 1 }
+        while n > 0 {
+            if n < 3 { small.push(x); n -= 1 }
+            else if x != 0 { let k = std.num.min<u64>(n, 6); small.push(16 | (k - 3).to_u32() << 8); n -= k }
+            else if n < 11 { small.push(17 | (n - 3).to_u32() << 8); n = 0 }
+            else { let k = std.num.min<u64>(n, 138); small.push(18 | (k - 11).to_u32() << 8); n -= k }
+        }
+    }
+    i = 0
+    while i < small.len() { often[(small[i] & 255).to_u64()] += 1; i += 1 }
+    twoAtLeast(mut often)
+    let s = codeLengths(often.view_of(), 7)
+    let sc = codesFor(s.view_of())
+    let ns: u64 = 19
+    while ns > 4 && s[ZORDER[ns - 1].to_u64()] == 0 { ns -= 1 }
+    p.put(if last { 1 } else { 0 }, 1)
+    p.put(2, 2)
+    p.put((nl - 257).to_u32(), 5)
+    p.put((nd - 1).to_u32(), 5)
+    p.put((ns - 4).to_u32(), 4)
+    i = 0
+    while i < ns { p.put(s[ZORDER[i].to_u64()], 3); i += 1 }
+    i = 0
+    while i < small.len() {
+        let k = small[i] & 255
+        p.put(sc[k.to_u64()], s[k.to_u64()])
+        if k == 16 { p.put(small[i] >> 8, 2) } else if k == 17 { p.put(small[i] >> 8, 3) } else if k == 18 { p.put(small[i] >> 8, 7) }
+        i += 1
+    }
+    let lc = codesFor(l.view_of())
+    let dc = codesFor(d.view_of())
+    i = 0
+    while i < items.len() {
+        let t = items[i]
+        if t < 512 { p.put(lc[t.to_u64()], l[t.to_u64()]) } else {
+            let n = t & 511
+            let k = lengthCode(n)
+            p.put(lc[257 + k], l[257 + k])
+            p.put(n - LBASE[k], LEXT[k] & 15)
+            let far = t >> 9
+            let q = distanceCode(far)
+            p.put(dc[q], d[q])
+            p.put(far - DBASE[q], DEXT[q] & 15)
+        }
+        i += 1
+    }
+    p.put(lc[256], l[256])
+}
+
+const NO_PLACE: u32 = 0xffffffff
+@inline(always) @overflow(wrap) fn hash3(d: [u8], i: u64) -> u64 { ((d[i].to_u64() << 16 | d[i + 1].to_u64() << 8 | d[i + 2].to_u64()) * 2654435761 >> 17) & 32767 }
+/// The longest text before `i` that is the same as the one there: its length, and how far back it is. `first` has the last place with a hash, and `before` the one before each place.
+@overflow(wrap) fn longest(d: [u8], i: u64, first: [u32], before: [u32]) -> (u64, u64) {
+    let most = std.num.min<u64>(258, d.len() - i)
+    if most < 3 { return (0, 0) }
+    let best: u64 = 2
+    let far: u64 = 0
+    let c = first[hash3(d, i)]
+    let tries: u32 = 128
+    while c != NO_PLACE && i - c.to_u64() <= 32768 && tries > 0 {
+        let a = c.to_u64()
+        if d[a + best] == d[i + best] {
+            let n: u64 = 0
+            while n < most && d[a + n] == d[i + n] { n += 1 }
+            if n > best { best = n; far = i - a; if n == most { break } }
+        }
+        let next = before[a & 32767]
+        if next >= c { break }
+        c = next
+        tries -= 1
+    }
+    if far == 0 { (0, 0) } else { (best, far) }
+}
+@overflow(wrap) fn remember(d: [u8], i: u64, mut first: Vec<u32>, mut before: Vec<u32>) {
+    if i + 3 > d.len() { return () }
+    let h = hash3(d, i)
+    before[i & 32767] = first[h]
+    first[h] = i.to_u32()
+}
+/// All of it, packed.
+@overflow(wrap) fn deflated(d: [u8]) -> Vec<u8> {
+    let p = Packed { out: Vec.new(), hold: 0, bits: 0 }
+    let first: Vec<u32> = Vec.filled<u32>(32768, NO_PLACE)
+    let before: Vec<u32> = Vec.filled<u32>(32768, NO_PLACE)
+    let items: Vec<u32> = Vec.new()
+    let i: u64 = 0
+    while i < d.len() {
+        let (n, far) = longest(d, i, first.view_of(), before.view_of())
+        remember(d, i, mut first, mut before)
+        // If the next letter begins a longer text, this one stands for itself.
+        let better = n != 0 && n < 32 && i + 1 < d.len() && longest(d, i + 1, first.view_of(), before.view_of()).0 > n
+        if n == 0 || better { items.push(d[i].to_u32()); i += 1 } else {
+            items.push(n.to_u32() | far.to_u32() << 9)
+            let k: u64 = 1
+            while k < n { remember(d, i + k, mut first, mut before); k += 1 }
+            i += n
+        }
+        if items.len() == 32768 && i < d.len() { p.block(items.view_of(), false); items.clear() }
+    }
+    p.block(items.view_of(), true)
+    if p.bits > 0 { p.put(0, 8 - p.bits) }
+    p.out
+}
+
+// What has to be there from one call to the next, in bytes: where the input so far lies, how much it is, and how much has room there; the same for the output, how much of it was taken, and whether it is there.
+const D_IN: u64 = 0
+const D_SIZE: u64 = 8
+const D_ROOM: u64 = 16
+const D_OUT: u64 = 24
+const D_LONG: u64 = 32
+const D_TAKEN: u64 = 40
+const D_READY: u64 = 48
+const D_BYTES: u64 = 56
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_DeflateInit2_
+pub fn packBegin(z: u64, level: i32, method: i32, bits: i32, memory: i32, strategy: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    if bits != -15 { missing("to pack data for anything but a zip file") }
+    let p = Os.take(D_BYTES)
+    if p == 0 { return -4 }
+    vm.set_(p, 0, D_BYTES)?
+    vm.putQodd(z + ZS_STATE.to_u64(), p)?
+    0
+}
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_DeflateEnd
+pub fn packEnd(z: u64, vm: VM) -> i32 needs { Os } fails { Ex } {
+    let p = vm.getQodd(z + ZS_STATE.to_u64())?
+    if p == 0 { return -2 }
+    let a = vm.getQodd(p + D_IN)?
+    let b = vm.getQodd(p + D_OUT)?
+    if a != 0 { Os.give(a) }
+    if b != 0 { Os.give(b) }
+    Os.give(p)
+    vm.putQodd(z + ZS_STATE.to_u64(), 0)?
+    0
+}
+/// The input is kept until its end is there, and then packed as a whole.
+/// .NET: libSystem.IO.Compression.Native!CompressionNative_Deflate
+@overflow(wrap) pub fn packMore(z: u64, flush: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    let p = vm.getQodd(z + ZS_STATE.to_u64())?
+    if p == 0 { return -2 }
+    let have = vm.getUodd(z + ZS_HAVE.to_u64())?.to_u64()
+    let next = vm.getQodd(z + ZS_IN.to_u64())?
+    if have != 0 {
+        if vm.getQodd(p + D_READY)? != 0 { return -2 }
+        let size = vm.getQodd(p + D_SIZE)?
+        if size + have > vm.getQodd(p + D_ROOM)? {
+            let room = std.num.max<u64>((size + have) * 2, 65536)
+            let q = Os.take(room)
+            if q == 0 { return -4 }
+            let old = vm.getQodd(p + D_IN)?
+            if old != 0 { vm.putBytes(q - BASE, vm.bytes(old - BASE, size).view_of()); Os.give(old) }
+            vm.putQodd(p + D_IN, q)?
+            vm.putQodd(p + D_ROOM, room)?
+        }
+        vm.putBytes(vm.getQodd(p + D_IN)? + size - BASE, vm.bytes(next - BASE, have).view_of())
+        vm.putQodd(p + D_SIZE, size + have)?
+        vm.putQodd(z + ZS_IN.to_u64(), next + have)?
+        vm.putUodd(z + ZS_HAVE.to_u64(), 0)?
+    }
+    // 4: this was all of it.
+    if flush != 4 { return if have != 0 { Z_OK } else { Z_BUF_ERROR } }
+    if vm.getQodd(p + D_READY)? == 0 {
+        let size = vm.getQodd(p + D_SIZE)?
+        let all: Vec<u8> = if size == 0 { Vec.new() } else { vm.bytes(vm.getQodd(p + D_IN)? - BASE, size) }
+        let r = deflated(all.view_of())
+        let q = Os.take(r.len())
+        if q == 0 { return -4 }
+        vm.putBytes(q - BASE, r.view_of())
+        vm.putQodd(p + D_OUT, q)?
+        vm.putQodd(p + D_LONG, r.len())?
+        vm.putQodd(p + D_READY, 1)?
+    }
+    let taken = vm.getQodd(p + D_TAKEN)?
+    let long = vm.getQodd(p + D_LONG)?
+    let left = vm.getUodd(z + ZS_LEFT.to_u64())?.to_u64()
+    let to = vm.getQodd(z + ZS_OUT.to_u64())?
+    let n = std.num.min<u64>(left, long - taken)
+    if n != 0 { vm.putBytes(to - BASE, vm.bytes(vm.getQodd(p + D_OUT)? + taken - BASE, n).view_of()) }
+    vm.putQodd(p + D_TAKEN, taken + n)?
+    vm.putQodd(z + ZS_OUT.to_u64(), to + n)?
+    vm.putUodd(z + ZS_LEFT.to_u64(), (left - n).to_u32())?
+    if taken + n == long { Z_END } else { Z_OK }
+}

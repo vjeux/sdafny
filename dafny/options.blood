@@ -2,6 +2,8 @@ namespace sdafny
 
 // Dafny's command line. Dafny finds methods by their names there, and calls them for types that only the running program knows: `ParseResult.GetValueForOption<T>` for the type of each option. Here a table made by the translator says which one is called.
 
+// called: Option_0 System.CommandLine System.CommandLine.Option
+// called: Options DafnyCore Microsoft.Dafny.Options
 // uses: System.CommandLine.Option.get_ValueType()
 // uses: System.Reflection.TargetInvocationException..ctor(System.Exception)
 // names: System.CommandLine System.CommandLine.Parsing.ParseResult
@@ -47,17 +49,24 @@ pub fn optionByType(r: ParseResult, o: Option_0, vm: VM, mut th: Th) -> Object n
 pub fn noMethods(t: Type, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { Arr { r: newArr(C_MethodInfo_s, 0, 4, vm, mut th)? } }
 
 // `parseResult.GetValueForOption((dynamic)option)`: C# looks for the best method for the class of the option while the program runs, and that is the same one, without an exception around that of the method.
+// `options.Get((dynamic)option)` is `Get<T>` for the type of the option in the same way.
 // names: System.Linq.Expressions System.Runtime.CompilerServices.CallSiteBinder
 // names: Microsoft.CSharp Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo
 /// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags,System.String)
 /// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags,System.String)
+/// .NET in DafnyCore.DooFile+ManifestData..ctor: Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags,System.String)
+/// .NET in DafnyCore.Options.TranslationRecord..ctor: Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags,System.String)
 pub fn noArgument(flags: i32, name: Str) -> CSharpArgumentInfo { CSharpArgumentInfo.null }
 /// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: Microsoft.CSharp.RuntimeBinder.Binder.InvokeMember(Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags,System.String,System.Collections.Generic.IEnumerable`1<System.Type>,System.Type,System.Collections.Generic.IEnumerable`1<Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo>)
 /// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: Microsoft.CSharp.RuntimeBinder.Binder.InvokeMember(Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags,System.String,System.Collections.Generic.IEnumerable`1<System.Type>,System.Type,System.Collections.Generic.IEnumerable`1<Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo>)
+/// .NET in DafnyCore.DooFile+ManifestData..ctor: Microsoft.CSharp.RuntimeBinder.Binder.InvokeMember(Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags,System.String,System.Collections.Generic.IEnumerable`1<System.Type>,System.Type,System.Collections.Generic.IEnumerable`1<Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo>)
+/// .NET in DafnyCore.Options.TranslationRecord..ctor: Microsoft.CSharp.RuntimeBinder.Binder.InvokeMember(Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags,System.String,System.Collections.Generic.IEnumerable`1<System.Type>,System.Type,System.Collections.Generic.IEnumerable`1<Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo>)
 pub fn noBinder(flags: i32, name: Str, types: Object, context: Type, arguments: Object) -> CallSiteBinder { CallSiteBinder.null }
 /// The object for the place of such a call, with nothing in it.
 /// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: System.Runtime.CompilerServices.CallSite`1.Create(System.Runtime.CompilerServices.CallSiteBinder)
 /// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: System.Runtime.CompilerServices.CallSite`1.Create(System.Runtime.CompilerServices.CallSiteBinder)
+/// .NET in DafnyCore.DooFile+ManifestData..ctor: System.Runtime.CompilerServices.CallSite`1.Create(System.Runtime.CompilerServices.CallSiteBinder)
+/// .NET in DafnyCore.Options.TranslationRecord..ctor: System.Runtime.CompilerServices.CallSite`1.Create(System.Runtime.CompilerServices.CallSiteBinder)
 pub fn emptySite(b: CallSiteBinder, cls: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(cls, fact(cls, F_SIZE), vm, mut th)?; published(); Object { r: r } }
 /// .NET in Microsoft.Dafny.DafnyProject.TryGetValue: System.Func`4.Invoke(!0,!1,!2)
 /// .NET in DafnyCore.DooFile.CheckAndGetLibraryOptions: System.Func`4.Invoke(!0,!1,!2)
@@ -69,6 +78,26 @@ pub fn optionByClass(f: Object, site: Object, r: Object, o: Object, vm: VM, mut 
     let c = classIn(Option_0.get_ValueType(Option_0 { r: o.r }, vm, mut th)?.r)
     leave(call_System_CommandLine_Parsing_ParseResult_GetValueForOption(c, r.r, o.r, vm, mut th)?, sf, mut th)
 }
+
+// makes boxes for elements
+/// `options.Get((dynamic)option)`: the value, or the zero of its type if the command has no such option.
+/// .NET in DafnyCore.DooFile+ManifestData..ctor: System.Func`4.Invoke(!0,!1,!2)
+/// .NET in DafnyCore.Options.TranslationRecord..ctor: System.Func`4.Invoke(!0,!1,!2)
+pub fn valueByClass(f: Object, site: Object, r: Object, o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, r.r)
+    vm.root(sf + 1, o.r)
+    if r.r == 0 || o.r == 0 { missing("a call of `dynamic` with null") }
+    let v = Object.null
+    if Dictionary.TryGetValue(Dictionary { r: there(Options.get_OptionArguments(Options { r: there(DafnyOptions.get_Options(DafnyOptions { r: r.r }, vm).r)? }, vm).r)? }, o, mut v, vm, mut th)? { return leave(v, sf, mut th) }
+    let c = classIn(Option_0.get_ValueType(Option_0 { r: o.r }, vm, mut th)?.r)
+    let k = fact(c, F_KIND)
+    if (k & K_VALUE) == 0 || (k & K_NULLABLE) != 0 { return leave(Object.null, sf, mut th) }
+    leave(Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? }, sf, mut th)
+}
+/// `recordedOptions.Add(option.Name, optionValue)`, where the value is `dynamic`.
+/// .NET in DafnyCore.Options.TranslationRecord..ctor: System.Action`4.Invoke(!0,!1,!2,!3)
+pub fn addDynamic(f: Object, site: Object, d: Object, k: Object, v: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { Dictionary.Add(Dictionary { r: d.r }, k, v, vm, mut th)? }
 
 // Lists that the command line makes for the type of an option.
 // by name: System.Private.CoreLib System.Collections.Generic.List`1[System.String]

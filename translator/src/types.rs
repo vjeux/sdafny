@@ -246,6 +246,9 @@ impl MDef {
     pub fn public(&self) -> bool {
         self.flags & 7 == 6
     }
+    pub fn private(&self) -> bool {
+        self.flags & 7 == 1
+    }
     pub fn pinvoke(&self) -> bool {
         self.flags & 0x2000 != 0
     }

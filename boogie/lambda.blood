@@ -2,6 +2,7 @@ namespace sdafny
 
 // Boogie writes each lambda as text, for a trace and for the checksums of verification that remembers old results (`VerifySnapshots`). Dafny asks for neither.
 
+// called: Expr Boogie.Core Microsoft.Boogie.Expr
 // fields: Boogie.Core Microsoft.Boogie.TokenTextWriter
 // uses: Boogie.Core Microsoft.Boogie.Expr.Emit(Microsoft.Boogie.TokenTextWriter)
 // uses: System.IO.TextWriter+NullTextWriter..ctor()

@@ -231,6 +231,21 @@ fn run(args: Vec<String>) {
                 println!("  {m}: {}", l.join(", "));
             }
         }
+        // How many exact functions and classes there are of each generic one: where a program gets large.
+        ["many", runtime, program, dirs @ ..] => {
+            let program = PathBuf::from(program);
+            look_in([program.parent().unwrap().to_path_buf()].into_iter().chain(dirs.iter().map(PathBuf::from)).collect());
+            natives::read(runtime);
+            let r = Reach::go(roots(&[entry(&program)]));
+            let mut by: BTreeMap<String, usize> = BTreeMap::new();
+            r.seen.keys().for_each(|f| *by.entry(f.meth().0.def.full()).or_default() += 1);
+            r.made.iter().filter_map(|t| t.tdef()).for_each(|d| *by.entry(format!("class {}", d.full())).or_default() += 1);
+            r.calls.keys().for_each(|m| *by.entry(format!("call {}", m.0.def.full())).or_default() += 1);
+            let mut l: Vec<(usize, String)> = by.into_iter().map(|(n, k)| (k, n)).collect();
+            l.sort_by(|a, b| b.0.cmp(&a.0));
+            println!("{} functions, {} classes", r.seen.len(), r.made.len());
+            l.iter().take(80).for_each(|(k, n)| println!("  {k} {n}"));
+        }
         ["write", runtime, out, program, dirs @ ..] => {
             let program = PathBuf::from(program);
             look_in([program.parent().unwrap().to_path_buf()].into_iter().chain(dirs.iter().map(PathBuf::from)).collect());

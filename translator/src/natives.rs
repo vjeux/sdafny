@@ -175,6 +175,48 @@ pub fn properties() -> Vec<(Ty, Vec<(&'static str, Meth, Option<Meth>)>)> {
         Some((t, l.map(|(n, g, s)| (n, Meth::new(g, t, &[]), s.filter(|s| s.public()).map(|s| Meth::new(s, t, &[])))).collect()))
     }).collect()
 }
+/// Texts that an attribute gives to the values of an enum: the name of the table, the assembly, the enum, and the attribute.
+static TEXTS_ON: Mutex<Vec<(String, String, String, String)>> = Mutex::new(vec![]);
+/// Each table: for the values in their order the texts that are the arguments of the attribute, which can be null.
+pub fn texts_on() -> Vec<(String, Vec<Vec<Option<String>>>)> {
+    let l = TEXTS_ON.lock().unwrap().clone();
+    l.iter()
+        .filter_map(|(n, a, c, by)| {
+            let d = written(assembly(a)?, c).unwrap_or_else(|| panic!("{a} has no {c}")).tdef().unwrap();
+            let all = d.fields.iter().filter(|f| f.is_static()).map(|f| {
+                let v = f.attributes(by).first().copied().unwrap_or_else(|| panic!("{c}.{} has no {by}", f.name));
+                let mut r = crate::meta::Reader::new(&v[2..]);
+                // As many texts as the constructor has parameters; the names behind them count as none.
+                let mut l = vec![];
+                while r.left() > 2 {
+                    l.push(r.text().map(String::from));
+                }
+                l
+            });
+            Some((n.clone(), all.collect()))
+        })
+        .collect()
+}
+/// Names that types have in the code written by hand, where several types could have the same one: the name, the assembly, and the class.
+static CALLED: Mutex<Vec<(String, String, String)>> = Mutex::new(vec![]);
+pub fn called() -> Vec<(String, &'static TDef)> {
+    let l = CALLED.lock().unwrap().clone();
+    l.iter().filter_map(|(n, a, c)| Some((n.clone(), written(assembly(a)?, c).unwrap_or_else(|| panic!("{a} has no {c}")).tdef().unwrap()))).collect()
+}
+/// The words in the code written by hand that begin with a capital letter, each with a file that has it.
+pub fn words() -> HashMap<String, String> {
+    let mut v = HashMap::new();
+    for (f, text, _) in SOURCES.lock().unwrap().iter() {
+        for l in text.lines().map(|l| l.split("//").next().unwrap()) {
+            // What stands in a text is no name.
+            let l: String = l.split('"').step_by(2).collect::<Vec<_>>().join(" ");
+            for w in l.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').filter(|w| w.starts_with(|c: char| c.is_ascii_uppercase())) {
+                v.entry(w.to_string()).or_insert_with(|| f.display().to_string());
+            }
+        }
+    }
+    v
+}
 /// Files in assemblies that the program can ask for: the assembly, and a name or the beginning of names in front of `*`.
 static RESOURCES: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
 /// Each one with its assembly and name.
@@ -186,7 +228,8 @@ pub fn resources() -> Vec<(String, &'static str, &'static [u8])> {
         let all = m.m.embedded().into_iter().filter(|(x, _)| n.strip_suffix('*').map_or(*x == *n, |p| x.starts_with(p)));
         v.extend(all.map(|(x, d)| (a.clone(), x, d)));
     }
-    v.sort();
+    // Those of one assembly stay in its own order, in which programs get to see them.
+    v.sort_by(|a, b| a.0.cmp(&b.0));
     v
 }
 /// Fields that the runtime reads or writes itself: the name of a constant for each one's place in its object, the class, and the field.
@@ -358,6 +401,13 @@ pub fn read(dirs: &str) {
                 PLACES.lock().unwrap().push((n.into(), c.into(), f.trim().into()));
             } else if let Some(n) = l.trim().strip_prefix("// names: ") {
                 NAMES.lock().unwrap().push(n.trim().to_string());
+            } else if let Some(n) = l.trim().strip_prefix("// texts on: ") {
+                let w: Vec<&str> = n.trim().split(' ').collect();
+                TEXTS_ON.lock().unwrap().push((w[0].into(), w[1].into(), w[2].into(), w[3].into()));
+            } else if let Some(n) = l.trim().strip_prefix("// called: ") {
+                let (n, c) = n.trim().split_once(' ').unwrap();
+                let (a, c) = c.split_once(' ').unwrap();
+                CALLED.lock().unwrap().push((n.into(), a.into(), c.into()));
             } else if let Some(n) = l.trim().strip_prefix("// adds: ") {
                 let (n, c) = n.trim().split_once(' ').unwrap();
                 let (a, c) = c.split_once(' ').unwrap();
