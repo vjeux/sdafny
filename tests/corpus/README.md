@@ -50,6 +50,30 @@ The texts of `crashes` and `order-varies` are not the same twice. `expected` has
 
 **How they were checked.** Each ran with one solver and with eight, on Linux with .NET 8.0.19. Then all but the crashes, `order-varies` and `slow` ran a third time, on files that the program here had just downloaded into an empty directory. Exit codes, texts and questions were the same each time, except as said below.
 
+## With the real Z3
+
+The lists say what Dafny asks, not what Z3 answers. So each of the 30,846 command lines also ran with proofs, once with Dafny and the official Z3 and once with sDafny and [the Z3 inside of it](../../z3/README.md), with two solvers for each, and with an end after 600 seconds.
+
+**Is it the same?** 30,559 have the same exit code and the same text. The other 287:
+
+- 203 have to do with time. In 70, only the seconds in "timed out after 30 seconds" differ. In 100, a proof is close to its limit: sDafny finds more of them in 70 and Dafny in 29, and in one, each finds another. In 32, one of the two, or both, are not done after 600 seconds: Dafny alone in 28, sDafny alone in 2. In the last one, Dafny found three errors in this run and two in three others, and sDafny found two.
+- 82 are crashes of Dafny. 81 have the same exit code and message, without the call stack. In the other one, Dafny runs out of stack.
+- 2 were refused by sDafny at that time, because Z3 made a table of more than 4 GB. Now they end like Dafny.
+
+**How fast is it?** The clock, with 23 command lines at once on 46 processors:
+
+- In the middle 0.10 seconds instead of 1.36. A quarter is more than 14 times as fast, a quarter less than 6 times. 104 are slower, by more than half a second and 5%.
+- All together 121,850 seconds instead of 222,305, 1.8 times as fast. Without the 695 where a proof reaches its limit, 42,267 instead of 110,793, 2.6 times. About 80% of the time that is left is Z3's.
+- By the time that Dafny takes: up to 2 seconds 10.5 times as fast, 2 to 5 seconds 4.1 times, 5 to 20 seconds 2.2 times, 20 to 100 seconds 1.3 times, and more than 100 seconds 1.6 times.
+
+**With the official Z3 beside sDafny,** on the list `first`:
+
+- In the middle 0.11 seconds. With the Z3 inside it is 0.09, with Dafny 1.36.
+- All together, without the 93 where a proof reaches its limit, 3,497 seconds. With the Z3 inside it is 3,183, with Dafny 8,410.
+- Dafny's own part, everything but Z3, takes 1,496 seconds of processor time instead of 7,848.
+
+**Whole projects:** 155 with a `dfyconfig.toml`, with 16 solvers for each and eight projects at once. All have the same exit code and text. They take 1,117 seconds instead of 2,762, and in the middle 2.2 instead of 8.0.
+
 ## The lists of files
 
 - **`sources.tsv`**: one source per row: its name (the directory it is put in), what kind it is, address, commit or checksum, license, number of files, and how it was found. The license is what a file like `LICENSE` or the README says; a program read it, no person did.
