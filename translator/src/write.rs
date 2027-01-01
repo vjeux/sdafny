@@ -1123,6 +1123,8 @@ fn calls(p: &Program) -> String {
 /// The package for Blood: the runtime beside the program, with the functions of the system that it calls.
 pub fn package(dirs: &str, out: &Path) {
     let mut symbols: Vec<String> = vec![];
+    // What the C sources call of the program.
+    let mut exports: Vec<String> = vec![];
     let mut sources = vec![];
     let first = Path::new(dirs.split(',').next().unwrap());
     std::fs::write(out.join("gen/icu.blood"), crate::icu::tables(first, |n, t, v| table(n, t, v))).unwrap();
@@ -1154,6 +1156,9 @@ pub fn package(dirs: &str, out: &Path) {
             b = t.replace("    // more\n", &more).into_bytes();
         }
         let c = to.extension().is_some_and(|e| e == "c");
+        if to.extension().is_some_and(|e| e == "blood") {
+            exports.extend(std::str::from_utf8(&b).unwrap().lines().filter_map(|l| l.strip_prefix("@export(\"")?.split('"').next()).map(|s| s.to_string()));
+        }
         if c && to.starts_with("runtime/native/dotnet") && natives::target() == natives::System::Mac {
             b.splice(0..0, *b"#include \"names.h\"\n#line 1\n");
         }
@@ -1162,7 +1167,7 @@ pub fn package(dirs: &str, out: &Path) {
             sources.push(format!("{:?}", to.display().to_string()));
         }
     }
-    let symbols: Vec<String> = symbols.iter().map(|s| format!("{s:?}")).collect();
+    let symbols: Vec<String> = symbols.iter().chain(&exports).map(|s| format!("{s:?}")).collect();
     // As .NET's own build sets them for each system.
     let system: &[&str] = match natives::target() {
         natives::System::Windows => &["-DUNICODE", "-D_UNICODE"],

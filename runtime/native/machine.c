@@ -1,8 +1,6 @@
 // What the machine has for this program: processors and memory. Dafny takes as many solvers as half of the processors, so the number has to be the one that .NET finds. In a container that may only use a part of the machine, the system still counts all of it,
 // and the limits stand somewhere else: in files on Linux (cgroups), and in a job on Windows. This does what .NET 8.0.19 does, see GetCurrentProcessCpuCount in src/coreclr/utilcode/util.cpp, src/coreclr/pal/src/misc/cgroup.cpp and sysinfo.cpp,
 // and GetRestrictedPhysicalMemoryLimit in src/coreclr/gc/unix/cgroup.cpp and src/coreclr/gc/windows/gcenv.windows.cpp.
-//
-// At the end: what Blood gets to hear about the processors.
 #undef _GNU_SOURCE
 #define _GNU_SOURCE
 #if defined(_WIN32)
@@ -48,7 +46,6 @@ uint64_t sd_physical(void) { return bytes; }
 #if defined(_WIN32)
 typedef BOOL (WINAPI *Groups)(HANDLE, PUSHORT, PUSHORT);
 typedef DWORD (WINAPI *Count)(WORD);
-/// The functions of the system itself: see the end of this file.
 static void *ask(const char *name) { return (void *) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), name); }
 static int all(void) { Count f = (Count) ask("GetActiveProcessorCount"); return f ? (int) f(ALL_PROCESSOR_GROUPS) : 1; }
 
@@ -84,6 +81,12 @@ static uint64_t memory(void) {
   if ((f & JOB_OBJECT_LIMIT_PROCESS_MEMORY) && l.ProcessMemoryLimit < n) n = l.ProcessMemoryLimit;
   if ((f & JOB_OBJECT_LIMIT_WORKINGSET) && l.BasicLimitInformation.MaximumWorkingSetSize < n) n = l.BasicLimitInformation.MaximumWorkingSetSize;
   return n;
+}
+/// Bytes that the program could still get without taking them from others. Very many if the system does not say that.
+uint64_t sd_available(void) {
+  MEMORYSTATUSEX m = {.dwLength = sizeof m};
+  if (!GlobalMemoryStatusEx(&m)) return UINT64_MAX;
+  return m.ullAvailPhys < m.ullAvailPageFile ? m.ullAvailPhys : m.ullAvailPageFile;
 }
 #else
 #include <unistd.h>
@@ -174,6 +177,9 @@ static int share(void) {
   double n = (double) quota / (double) period + 0.999999999;
   return n < 1 << 20 ? (int) n : 1 << 20;
 }
+/// Files that say how much memory a container uses, if it has a limit. `old`: the first kind of cgroups, with other names.
+static char inUse[LONG + 32], parts[LONG + 32];
+static int old;
 /// The limit for memory, or 0.
 static uint64_t room(void) {
   static char dir[LONG];
@@ -181,11 +187,14 @@ static uint64_t room(void) {
   const char *end;
   int64_t n;
   int k = kind();
+  old = k == 1;
   if (!k || !place(k, "memory", dir) || !first(dir, k == 2 ? "memory.max" : "memory.limit_in_bytes", a, sizeof a)) return 0;
   // `max`, or a number that no machine has: there is no limit.
   if (!number(a, &n, &end) || n <= 0) return 0;
   n *= *end == 'g' || *end == 'G' ? 1 << 30 : *end == 'm' || *end == 'M' ? 1 << 20 : *end == 'k' || *end == 'K' ? 1 << 10 : 1;
   if (n > 0x7fffffff00000000) return 0;
+  snprintf(inUse, sizeof inUse, "%s/%s", dir, old ? "memory.usage_in_bytes" : "memory.current");
+  snprintf(parts, sizeof parts, "%s/memory.stat", dir);
   struct rlimit l;
   if (!getrlimit(RLIMIT_AS, &l) && l.rlim_cur < (uint64_t) n) return l.rlim_cur;
   return (uint64_t) n;
@@ -211,24 +220,41 @@ static uint64_t memory(void) {
   uint64_t n = installed();
 #if defined(__linux__)
   uint64_t k = room();
-  if (k && k < n) n = k;
+  if (k && k < n) n = k; else *inUse = 0;
 #endif
   return n;
 }
-#endif
-
-// Blood lets as many of its tasks run at once as there are processors, and puts another thread in the place of one that waits. But it only knows that one waits if it does so in Blood's own library. If it waits in a function of the system, the tasks behind it begin late: on
-// Linux and Macs up to half a second later, because Blood looks at such threads from time to time, and on Windows never. Each of our threads is a task, and it is the system that shares the processors among them. So Blood gets a large number.
-#if defined(_WIN32)
-/// These two stand in front of the functions of the system that it asks.
-BOOL groups(HANDLE p, USHORT *n, USHORT *to) __asm__("GetProcessGroupAffinity");
-BOOL groups(HANDLE p, USHORT *n, USHORT *to) { (void) p, (void) n, (void) to; return FALSE; }
-DWORD tasks(WORD group) __asm__("GetActiveProcessorCount");
-DWORD tasks(WORD group) { (void) group; return 4096; }
-int sd_marked(void) { return 0; }
+#if defined(__linux__)
+/// The number behind a name at the beginning of a line, or 0.
+static uint64_t entry(const char *path, const char *name) {
+  char line[256];
+  int64_t n = 0;
+  size_t k = strlen(name);
+  FILE *f = fopen(path, "r");
+  if (!f) return 0;
+  while (fgets(line, sizeof line, f)) if (!strncmp(line, name, k)) { if (!number(line + k, &n, 0)) n = 0; break; }
+  fclose(f);
+  return n > 0 ? (uint64_t) n : 0;
+}
+/// Bytes that the program could still get without taking them from others.
+uint64_t sd_available(void) {
+  uint64_t n = entry("/proc/meminfo", "MemAvailable:") << 10;
+  if (!n) n = UINT64_MAX;
+  if (!*inUse) return n;
+  // What the container uses includes copies of files that the system can drop.
+  uint64_t used = entry(inUse, ""), spare = entry(parts, old ? "total_inactive_file " : "inactive_file ");
+  uint64_t taken = used > spare ? used - spare : 0, rest = bytes > taken ? bytes - taken : 0;
+  return rest < n ? rest : n;
+}
 #else
-/// It also takes the number from a variable, and then it does not look at the limits of a container. The program itself must not see that variable: main.blood leaves it out if this is 1.
-static int marked;
-__attribute__((constructor)) static void mark(void) { if (!getenv("BLOOD_THREADS")) marked = !setenv("BLOOD_THREADS", "4096", 1); }
-int sd_marked(void) { return marked; }
+#include <mach/mach.h>
+uint64_t sd_available(void) {
+  static host_t host;
+  if (!host) host = mach_host_self();
+  vm_statistics64_data_t s;
+  mach_msg_type_number_t n = HOST_VM_INFO64_COUNT;
+  if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t) &s, &n) != KERN_SUCCESS) return UINT64_MAX;
+  return ((uint64_t) s.free_count + s.inactive_count + s.purgeable_count) * vm_kernel_page_size;
+}
+#endif
 #endif

@@ -653,7 +653,7 @@ pub fn file(s: &str) -> R<File> {
             if r.is("(") {
                 r.skip()?;
             }
-        } else if r.eat_word("pub") || r.eat_word("shareable") || r.eat_word("extern") {
+        } else if r.eat_word("pub") || r.eat_word("priv") || r.eat_word("shareable") || r.eat_word("extern") {
         } else if r.eat_word("namespace") {
             r.path()?;
         } else if r.eat_word("fn") {

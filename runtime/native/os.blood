@@ -8,6 +8,8 @@ pub shareable extern service Os {
     fn clock(id: i32) -> i64 = "sd_clock";
     fn giveWay() -> () = "sd_yield";
     fn physical() -> u64 = "sd_physical";
+    /// Memory that nobody uses now: see machine.c.
+    fn available() -> u64 = "sd_available";
     fn exit(code: i32) -> () = "sd_exit";
     fn abort() -> () = "sd_abort";
     /// The address of a place with an address and a length: those of the heap with `n` elements.
@@ -23,8 +25,10 @@ pub shareable extern service Os {
     fn limit() -> u64 = "sd_limit";
     /// The system itself may write to this part of the heap from now on. Only Windows wants to know that.
     fn come(at: u64, bytes: u64) -> () = "sd_come";
-    /// The native stack of threads that start from now on.
-    fn stacks(bytes: u64) -> () = "sd_stacks";
+    /// Threads: see threads.c.
+    fn shared() -> u64 = "sd_shared";
+    fn fork(id: u32, stack: u64) -> i32 = "sd_fork";
+    fn rest() -> () = "sd_rest";
     fn clear(at: u64, n: u64) -> () = "sd_clear";
     fn words(to: u64, @ptr from_: [u32], n: u64) -> () = "sd_words";
     fn move_(to: u64, from_: u64, n: u64) -> () = "sd_move";
@@ -75,8 +79,6 @@ pub shareable extern service Os {
     fn powf(a: f32, b: f32) -> f32 = "powf";
     /// What the program may use of them: see machine.c.
     fn processors() -> i32 = "sd_processors";
-    /// Whether the variable BLOOD_THREADS comes from machine.c.
-    fn marked() -> i32 = "sd_marked";
     fn errno() -> i32 = "sd_errno";
     fn errno_set(e: i32) -> () = "sd_errno_set";
     /// Memory that the garbage collector does not know.

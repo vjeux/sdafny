@@ -5,7 +5,7 @@ namespace sdafny
 /// What the program began with, or the text that is there now.
 fn environment(vm: VM) -> Vec<u16> {
     let e = vm.ldv(G_ENV)
-    if e == 0 { return std.utf16.utf8_to_utf16(std.text.from_utf8_lossy(vm.env.view_of())) }
+    if e == 0 { return std.utf16.utf8_to_utf16(std.text.from_utf8_lossy(vm.env)) }
     let r: Vec<u16> = Vec.new()
     let i: u32 = 0
     while i < vm.ld(e + 2) { r.push(vm.letter(e, i)); i += 1 }

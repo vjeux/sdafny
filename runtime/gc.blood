@@ -29,23 +29,23 @@ pub const B_LOOK: u32 = 7
 pub const B_GONE: u32 = 8
 
 /// Memory and threads as the collector sees them.
-pub struct Mem {
+@derive(Copy) pub struct Mem {
     /// First block of the heap, how many blocks may have memory, and the first one behind its addresses. There can be more addresses than memory: see `elsewhere`.
     pub first: u32
     pub most: u32
     pub max: u32
-    pub blocks: Vec<std.sync.Atomic<u32>>
+    pub blocks: [std.sync.Atomic<u32>]
     /// One bit for each line: it has something of a live object in it.
-    pub lines: Vec<std.sync.Atomic<u32>>
+    pub lines: [std.sync.Atomic<u32>]
     /// Blocks to fill, found by the last collection: first those that are partly used, then free ones.
-    pub part: Vec<std.sync.Atomic<u32>>
-    pub free: Vec<std.sync.Atomic<u32>>
+    pub part: [std.sync.Atomic<u32>]
+    pub free: [std.sync.Atomic<u32>]
     /// For each block in `part`: it has no gap with more lines than that. See `gap`.
-    pub room: Vec<std.sync.Atomic<u32>>
+    pub room: [std.sync.Atomic<u32>]
     /// Collect after this many allocations, and overwrite what is free: finds references that the collector cannot see.
     pub stress: u32
     /// Objects and words of each class at the last collection, with SDAFNY_HEAP; else empty.
-    pub counts: Vec<std.sync.Atomic<u32>>
+    pub counts: [std.sync.Atomic<u32>]
 }
 
 // Counters and flags of the runtime, each on a cache line of its own.
@@ -70,8 +70,8 @@ pub const G_LARGE_LOCK: u32 = CONTROL + 9 * 16
 pub const G_LARGE_AT: u32 = CONTROL + 10 * 16
 /// Lines with live objects at the last collection.
 pub const G_ALIVE: u32 = CONTROL + 11 * 16
-/// Number of threads that were started.
-pub const G_FRESH_IN: u32 = CONTROL + 13 * 16
+/// Free blocks that it wanted to keep after the last collection, see `trim`.
+pub const G_NEED: u32 = CONTROL + 11 * 16 + 1
 /// Threads that keep the program alive.
 pub const G_USERS: u32 = CONTROL + 14 * 16
 /// The blocks for locks and hashes: a lock, the first free one, and how many were ever used. The same for handles.
@@ -118,27 +118,59 @@ pub const G_WORDS: u32 = CONTROL + 31 * 16 + 10
 pub const G_PACE: u32 = CONTROL + 31 * 16 + 12
 
 /// A heap that ends at the word `size`, and `more` blocks of addresses behind it.
-pub fn Mem.new(first: u32, size: u32, more: u32, stress: u32, count: bool) -> Mem {
-    let n = (size / BLOCK + more).to_u64()
+pub fn Mem.new(t: Tables, first: u32, size: u32, more: u32, stress: u32) -> Mem {
     Mem {
         first: first / BLOCK
         most: size / BLOCK - first / BLOCK
         max: size / BLOCK + more
+        blocks: t.blocks.view_of()
+        lines: t.lines.view_of()
+        part: t.part.view_of()
+        free: t.free.view_of()
+        room: t.room.view_of()
+        stress: stress
+        counts: t.counts.view_of()
+    }
+}
+/// What the views in a `VM` look at.
+pub struct Tables {
+    blocks: Vec<std.sync.Atomic<u32>>
+    lines: Vec<std.sync.Atomic<u32>>
+    part: Vec<std.sync.Atomic<u32>>
+    free: Vec<std.sync.Atomic<u32>>
+    room: Vec<std.sync.Atomic<u32>>
+    counts: Vec<std.sync.Atomic<u32>>
+    gates: Vec<std.sync.Semaphore>
+    heads: Vec<std.sync.Atomic<u32>>
+    tails: Vec<std.sync.Atomic<u32>>
+    locks: Vec<std.sync.Atomic<u32>>
+    env: Vec<u8>
+    args: Vec<Vec<u8>>
+}
+/// For a heap of so many words, and as many blocks of addresses behind it.
+pub fn Tables.new(size: u32, more: u32, count: bool, move env: Vec<u8>, move args: Vec<Vec<u8>>) -> Tables {
+    let n = (size / BLOCK + more).to_u64()
+    Tables {
         blocks: Vec.zeroed_atomic_u32(n)
         lines: Vec.zeroed_atomic_u32(n * MARKS.to_u64())
         part: Vec.zeroed_atomic_u32(n)
         free: Vec.zeroed_atomic_u32(n)
         room: Vec.zeroed_atomic_u32(n)
-        stress: stress
         counts: Vec.zeroed_atomic_u32(if count { CLASS_COUNT.to_u64() * 2 } else { 0 })
+        gates: Vec.from_fn(GATES.to_u64()) { i => std.sync.Semaphore.new(0) }
+        heads: Vec.zeroed_atomic_u32(64)
+        tails: Vec.zeroed_atomic_u32(64)
+        locks: Vec.zeroed_atomic_u32(1040)
+        env: env
+        args: args
     }
 }
 /// The first collection comes after 512 MiB.
 pub const START_BUDGET: u32 = 134217728 / LINE
 
-@inline(always) fn at(v: Vec<std.sync.Atomic<u32>>, i: u32) -> u32 { let s: [std.sync.Atomic<u32>] = v.view_of(); s[i].load(std.sync.Ordering.Relaxed) }
-@inline(always) fn setAt(v: Vec<std.sync.Atomic<u32>>, i: u32, x: u32) { let s: [std.sync.Atomic<u32>] = v.view_of(); s[i].store(x, std.sync.Ordering.Relaxed) }
-@inline(always) fn casAt(v: Vec<std.sync.Atomic<u32>>, i: u32, a: u32, b: u32) -> bool { let s: [std.sync.Atomic<u32>] = v.view_of(); let (_, ok) = s[i].compare_exchange(a, b, std.sync.Ordering.SeqCst, std.sync.Ordering.SeqCst); ok }
+@inline(always) fn at(s: [std.sync.Atomic<u32>], i: u32) -> u32 { s[i].load(std.sync.Ordering.Relaxed) }
+@inline(always) fn setAt(s: [std.sync.Atomic<u32>], i: u32, x: u32) { s[i].store(x, std.sync.Ordering.Relaxed) }
+@inline(always) fn casAt(s: [std.sync.Atomic<u32>], i: u32, a: u32, b: u32) -> bool { let (_, ok) = s[i].compare_exchange(a, b, std.sync.Ordering.SeqCst, std.sync.Ordering.SeqCst); ok }
 
 // ---------------------------------------------------------------- allocation
 
@@ -313,11 +345,48 @@ fn Th.stressGap(mut th: Th, vm: VM) -> bool needs { Os } {
 }
 
 /// Blocks that were never used, or 0.
-@overflow(wrap) fn fresh(n: u32, vm: VM) -> u32 {
+@overflow(wrap) fn fresh(n: u32, vm: VM) -> u32 needs { Os } {
     loop {
         let b = vm.ldv(G_TOP)
         if n > vm.ld(G_LIMIT) - b { return 0 }
-        if vm.cas(G_TOP, b, b + n) { return b }
+        if vm.cas(G_TOP, b, b + n) { if (b + n) / STEP != b / STEP { vm.sparing() }; return b }
+    }
+}
+/// After so many new blocks, 64 MiB, the program looks at how much memory the machine has left.
+const STEP: u32 = 2048
+/// Whether that is little: less than a tenth, or than 8 GiB. .NET has limits like these.
+fn VM.short(vm: VM) -> bool needs { Os } { Os.available() < std.num.min<u64>(vm.memory / 10, 8589934592) }
+/// How many lines a program can have between two collections even then: half of what it has alive, and 64 MiB.
+@overflow(wrap) fn VM.least(vm: VM) -> u32 { std.num.max<u32>(vm.ld(G_ALIVE) / 2, STEP * LINES) }
+/// If little is left, the next collection comes early.
+@cold fn VM.sparing(vm: VM) needs { Os } { if vm.short() { vm.stv(G_BUDGET, std.num.min<u32>(vm.ld(G_BUDGET), std.num.max<u32>(vm.ld(G_SPENT), vm.least()))) } }
+/// After a collection: free blocks that the program will not need before the next one give their memory back. If the machine has little left, this one is early, and all of these blocks do it. Else the need of the last time counts for three quarters of
+/// it, because what comes back soon costs time: the system has to fill it with zeros again.
+@overflow(wrap) fn VM.trim(vm: VM) needs { Os } {
+    let short = vm.short()
+    if short { vm.stv(G_BUDGET, std.num.min<u32>(vm.ld(G_BUDGET), vm.least())) }
+    let need = vm.ld(G_BUDGET) / LINES
+    if !short { need = std.num.max<u32>(need, vm.ld(G_NEED) / 4 * 3) }
+    vm.st(G_NEED, need)
+    let top = vm.ldv(G_TOP)
+    let frees: u32 = 0
+    let b = vm.gc.first
+    while b < top { if at(vm.gc.blocks, b) == B_FREE { frees += 1 }; b += 1 }
+    if frees < need + STEP { return () }
+    giveUp(frees - need, top, vm)
+    vm.settle(vm.ld(G_GONE) + frees - need)
+}
+/// So many free blocks in front of `end` give their memory back, the last ones first, because the first ones are used first.
+@overflow(wrap) fn giveUp(n: u32, end: u32, vm: VM) needs { Os } {
+    let over = n
+    let b = end
+    while over > 0 {
+        b -= 1
+        if at(vm.gc.blocks, b) != B_FREE { continue }
+        let last = b + 1
+        while over > 0 && b >= vm.gc.first && at(vm.gc.blocks, b) == B_FREE { setAt(vm.gc.blocks, b, B_GONE); over -= 1; b -= 1 }
+        b += 1
+        Os.giveBack((b * BLOCK).to_u64() * 4, ((last - b) * BLOCK).to_u64() * 4)
     }
 }
 
@@ -416,6 +485,7 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
         r = NONE
     }
     if r == NONE && vm.gc.counts.len() > 0 { write(2, "no room for $n words\n") }
+    vm.trim()
     vm.stv(G_STOP, 0)
     r
 }
@@ -564,8 +634,9 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     let frees: u32 = 0
     let alive: u32 = 0
     let gone: u32 = 0
-    // Some of those without memory get it again, for small objects: else these would use up the addresses behind the others, which large ones need.
-    let back = std.num.min<u32>(vm.ld(G_GONE), (vm.ld(G_LIMIT) - top) / 2)
+    // Some of those without memory get it again, for small objects: else these would use up the addresses behind the others, which large ones need. And where there are not enough addresses for others in their place, they have to.
+    let had = vm.ld(G_GONE)
+    let back = std.num.max<u32>(std.num.min<u32>(had, (vm.ld(G_LIMIT) - top) / 2), had - std.num.min<u32>(had, vm.gc.max - vm.gc.first - vm.ld(G_MOST)))
     let b = vm.gc.first
     while b < top {
         let s = at(vm.gc.blocks, b)
@@ -604,9 +675,9 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     vm.stv(G_BUDGET, std.num.max<u32>(alive, std.num.max<u32>(few, std.num.min<u32>(START_BUDGET * std.num.min<u32>(busy, 32), all / 3))))
     gone
 }
-/// Says up to where blocks can be used, if `gone` of them have no memory: so many more can lie behind the others. There are never more of them than addresses for that, see `elsewhere`.
+/// Says up to where blocks can be used, if `gone` of them have no memory: so many more can lie behind the others, as far as there are addresses.
 @overflow(wrap) fn VM.settle(vm: VM, gone: u32) needs { Os } {
-    let end = vm.gc.first + vm.ld(G_MOST) + gone
+    let end = std.num.min<u32>(vm.gc.first + vm.ld(G_MOST) + gone, vm.gc.max)
     vm.stv(G_GONE, gone)
     vm.stv(G_LIMIT, if vm.reach(end) { end } else { vm.ld(G_REACH) })
 }
@@ -628,7 +699,7 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     let gone = vm.ld(G_GONE)
     let had = vm.ld(G_MOST)
     // Not one by one: each time took a collection.
-    let most = std.num.min<u32>(std.num.min<u32>(had + std.num.max<u32>(blocksOf(n), vm.own() / 64), 2 * vm.own()), vm.gc.max - vm.gc.first - gone)
+    let most = std.num.min<u32>(std.num.min<u32>(had + std.num.max<u32>(blocksOf(n), vm.own() / 64), 2 * vm.own()), vm.gc.max - std.num.min<u32>(vm.gc.first + gone, vm.gc.max))
     if most <= had { return false }
     vm.stv(G_MOST, most)
     vm.settle(gone)
@@ -665,19 +736,10 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     }
     let end = std.num.max<u32>(top, from + k)
     vm.stv(G_TOP, end)
-    // The last ones give their memory back, because the first ones are used first. More than it takes: then there is room behind the others for the next large objects, too, and not each of them needs a collection.
-    let over = std.num.max<u32>(if used + k + frees > most { used + k + frees - most } else { 0 }, std.num.min<u32>(frees / 2, vm.gc.max - (vm.gc.first + most + gone)))
-    gone += over
-    b = end
-    while over > 0 {
-        b -= 1
-        if at(vm.gc.blocks, b) != B_FREE { continue }
-        let last = b + 1
-        while over > 0 && b >= vm.gc.first && at(vm.gc.blocks, b) == B_FREE { setAt(vm.gc.blocks, b, B_GONE); over -= 1; b -= 1 }
-        b += 1
-        Os.giveBack((b * BLOCK).to_u64() * 4, ((last - b) * BLOCK).to_u64() * 4)
-    }
-    vm.settle(gone)
+    // More than it takes: then there is room behind the others for the next large objects, too, and not each of them needs a collection.
+    let over = std.num.max<u32>(if used + k + frees > most { used + k + frees - most } else { 0 }, std.num.min<u32>(frees / 2, vm.gc.max - std.num.min<u32>(vm.gc.first + most + gone, vm.gc.max)))
+    giveUp(over, end, vm)
+    vm.settle(gone + over)
     vm.clear(from * BLOCK, from * BLOCK + n)
     let _ = vm.add(G_SPENT, k * LINES)
     from

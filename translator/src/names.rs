@@ -8,7 +8,7 @@ use std::sync::Mutex;
 /// Words of the language, and types that every program has.
 const TAKEN: &[&str] = &[
     "Vec", "Box", "Option", "Result", "Map", "Set", "Ordering", "NotFound", "Eq", "Ord", "Hash", "Show", "Default", "Copy", "Clone", "Discard", "Storable", "Shared", "Mutex", "Atomic", "OrderedMap", "SecureMap", "Overflow",
-    "VM", "Th", "Ex", "Loc", "Os", "Mem", "Park", "Gates", "Words", "Pairs", "Hardware", "Arr", "Self", "Str", "Object", "Json", "Portable", "Shareable", "Iter", "Tape", "Draw", "Log", "Redacted", "ReadMap", "Row", "StatBuf", "TimeSpec", "PollFd", "Ptr", "Errno",
+    "VM", "Th", "Ex", "Loc", "Os", "Mem", "Park", "Gates", "Tables", "Words", "Pairs", "Hardware", "Arr", "Self", "Str", "Object", "Json", "Portable", "Shareable", "Iter", "Tape", "Draw", "Log", "Redacted", "ReadMap", "Row", "StatBuf", "TimeSpec", "PollFd", "Ptr", "Errno",
 ];
 const WORDS: &[&str] = &[
     "as", "break", "catch", "const", "continue", "defer", "else", "enum", "errdefer", "fail", "fails", "false", "fn", "for", "from", "if", "impl", "in", "is", "layer", "let", "linear", "loop", "match", "move", "mut", "namespace", "needs", "priv", "provide", "pub", "recur", "region", "return", "scope", "service", "struct",

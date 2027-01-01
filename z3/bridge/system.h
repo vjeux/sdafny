@@ -98,7 +98,7 @@ enum { LOST_GUARDS = 1 };
 static size_t page(void) { return 4096; }
 
 #define THREAD DWORD WINAPI
-static bool thread(THREAD (*f)(void *), void *x, size_t stack) { HANDLE h = CreateRemoteThread(GetCurrentProcess(), 0, stack, f, x, STACK_SIZE_PARAM_IS_A_RESERVATION, 0); if (h) CloseHandle(h); return h != 0; }
+static bool thread(THREAD (*f)(void *), void *x, size_t stack) { HANDLE h = CreateThread(0, stack, f, x, STACK_SIZE_PARAM_IS_A_RESERVATION, 0); if (h) CloseHandle(h); return h != 0; }
 
 /// The end of a pipe that nobody reads.
 static int64_t unreadPipe(void) { HANDLE r, w; if (!CreatePipe(&r, &w, 0, 0)) return -1; CloseHandle(r); return (int64_t) w; }

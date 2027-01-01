@@ -30,7 +30,7 @@ fn nameOfLanguage(l: u32) -> str { match l { L_ROOT => "", L_EN => "en", _ => "e
 
 /// A variable of the environment that the program began with: ICU does not see what .NET changes.
 fn VM.variable(vm: VM, name: str) -> Option<Vec<u8>> {
-    let env = vm.env.view_of()
+    let env = vm.env
     let n: [u8] = name
     let i: u64 = 0
     while i < env.len() {

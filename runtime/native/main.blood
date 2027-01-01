@@ -25,12 +25,7 @@ pub fn main() -> u8 needs { std.sys.Env } {
     let args: Vec<Vec<u8>> = Vec.new()
     for a in std.os.args_bytes() { args.push(a.view_of().to_vec()) }
     let env: Vec<u8> = Vec.new()
-    let marked = provide { Os } { Os.marked() } != 0
-    for e in std.os.environ_bytes() {
-        if marked && std.bytes.starts_with(e.view_of(), "BLOOD_THREADS=") { continue }
-        for c in e.view_of() { env.push(c) }
-        env.push(0)
-    }
+    for e in std.os.environ_bytes() { for c in e.view_of() { env.push(c) }; env.push(0) }
     // For looking for mistakes: collect after so many allocations, say what each collection leaves, and megabytes of the heap.
     let stress = setting(env.view_of(), "SDAFNY_STRESS", 0)
     let count = setting(env.view_of(), "SDAFNY_HEAP", 0) != 0
@@ -43,19 +38,18 @@ pub fn main() -> u8 needs { std.sys.Env } {
     // Half of the other addresses, at most four times as many as it has memory, are for large objects that find no place in the heap: see `elsewhere` in runtime/gc.blood.
     let more = std.num.min<u64>(4 * (words - HEAP_START.to_u64()), (end - stacks - words) / 2) / BLOCK.to_u64()
     if provide { Os } { Os.reserve(WHOLE * 4, words * 4) } != 0 || provide { Os } { Os.commit(words * 4) } != 0 { provide { Os } { write(2, "sDafny: the system gives no memory\n") }; return 1 }
-    let vm = provide { Os, std.Unsafe } { boot(words.to_u32(), more.to_u32(), stress.to_u32(), count, env, args, NATIVE_STACK) }
-    provide { Os } { Os.stacks(NATIVE_STACK + 1500000) }
-    provide { std.tasks.Tasks = std.tasks.PoolTasks, Os } {
-        scope {
-            let s = fork { starter(vm) }
-            let t = fork { vm.release(GATE_BEGUN); launch(vm, lowest(NATIVE_STACK)) }
-            // Who waits for a task may run it on its own stack, so it has to have begun.
-            let _ = vm.acquire(GATE_BEGUN, 0)
-            let code = t.join_ok()
-            // The number stands for "no more threads".
-            vm.fork(THREADS)
-            s.join_ok()
-            code
-        }
-    }
+    // These stay until the program ends, and so does this function: all threads look at them.
+    let tables = Tables.new(words.to_u32(), more.to_u32(), count, move env, move args)
+    provide { std.Unsafe } { provide { Os } {
+        let vm = boot(tables, words.to_u32(), more.to_u32(), stress.to_u32(), NATIVE_STACK)
+        if std.mem.size_of<VM>() > SHARED { return 1 }
+        std.ffi.MutPtr.from_raw<VM>(Os.shared()).write(vm)
+        if !vm.fork(1, NATIVE_STACK) { write(2, "sDafny: the system gives no thread\n"); return 1 }
+        Os.rest()
+    } }
+    keep(tables)
+    1
 }
+/// Bytes for the `VM` in threads.c.
+const SHARED: u64 = 1024
+priv fn keep<T>(_v: T) {}

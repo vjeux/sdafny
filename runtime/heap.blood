@@ -33,8 +33,8 @@ pub const I16_MIN: i16 = -32767i16 - 1i16
 pub const I32_MIN: i32 = -2147483647 - 1
 pub const I64_MIN: i64 = -9223372036854775807i64 - 1i64
 
-/// What all threads share. Nothing in here changes, so the compiler may keep the address of the heap in a register: counters and flags lie in the heap too, see `G_STOP` and the ones after it.
-pub struct VM {
+/// What all threads share: numbers and views, so each thread has all of it, see `native/main.blood`. Nothing in here changes, so the compiler may keep the address of the heap in a register: counters and flags lie in the heap too, see `G_STOP` and the ones after it.
+@derive(Copy) pub struct VM {
     /// The block, as words and as parts of them.
     pub mem: Words
     pub wide: Pairs
@@ -47,10 +47,12 @@ pub struct VM {
     pub gc: Mem
     pub park: Park
     /// The environment as `name=value` strings that end in zeros, and the command line without the program itself.
-    pub env: Vec<u8>
-    pub args: Vec<Vec<u8>>
+    pub env: [u8]
+    pub args: [Vec<u8>]
     /// Bytes of the native stack of each new thread that asks for no more.
     pub deep: u64
+    /// Bytes of memory that the program may use.
+    pub memory: u64
 }
 
 // Facts about the classes, by number: see `gen/tables.blood`. The class above it, the last one below it, words of an object or bytes of an element.

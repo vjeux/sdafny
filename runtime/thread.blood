@@ -55,32 +55,22 @@ pub const M_ONE: u32 = 0x800
 pub const M_AGAIN: u32 = 0xf800
 pub const M_WAITERS: u32 = 0x10000
 
-pub struct Park {
-    /// Each thread waits at its own gate. There are four more, see below.
+@derive(Copy) pub struct Park {
+    /// Each thread waits at its own gate. There are two more, see below.
     pub gates: Gates
     /// Threads that wait, in 64 queues by the object they wait for: first and last one, and a lock.
-    pub heads: Vec<std.sync.Atomic<u32>>
-    pub tails: Vec<std.sync.Atomic<u32>>
-    pub locks: Vec<std.sync.Atomic<u32>>
+    pub heads: [std.sync.Atomic<u32>]
+    pub tails: [std.sync.Atomic<u32>]
+    pub locks: [std.sync.Atomic<u32>]
 }
 /// Behind the locks of the queues: for the threads that wait for each other's classes.
 pub const PARK_INIT: u32 = 64
 /// Nobody ever opens this gate: for short waits.
 pub const GATE_NEVER: u32 = THREADS
-/// Opens for each new thread.
-pub const GATE_START: u32 = THREADS + 1
 /// Opens when only background threads are left.
-pub const GATE_IDLE: u32 = THREADS + 2
-/// Opens when the main thread runs.
-pub const GATE_BEGUN: u32 = THREADS + 3
-pub fn Park.new() -> Park {
-    Park {
-        gates: Gates.new((THREADS + 4).to_u64())
-        heads: Vec.zeroed_atomic_u32(64)
-        tails: Vec.zeroed_atomic_u32(64)
-        locks: Vec.zeroed_atomic_u32(1040)
-    }
-}
+pub const GATE_IDLE: u32 = THREADS + 1
+pub const GATES: u32 = THREADS + 2
+pub fn Park.new(t: Tables) -> Park { Park { gates: Gates { all: t.gates.view_of() }, heads: t.heads.view_of(), tails: t.tails.view_of(), locks: t.locks.view_of() } }
 
 @inline(always) @overflow(wrap) pub fn VM.t(vm: VM, id: u32, k: u32) -> u32 { vm.ldv(THREAD_TABLE + id * T_WORDS + k) }
 @inline(always) @overflow(wrap) pub fn VM.setT(vm: VM, id: u32, k: u32, v: u32) { vm.stv(THREAD_TABLE + id * T_WORDS + k, v) }
@@ -143,11 +133,11 @@ const PIECE_MOST: u32 = 4194304
 
 // ---------------------------------------------------------------- waiting
 
-@inline(always) pub fn seqAt(v: Vec<std.sync.Atomic<u32>>, i: u32) -> u32 { let s: [std.sync.Atomic<u32>] = v.view_of(); s[i].load(std.sync.Ordering.SeqCst) }
-@inline(always) pub fn seqSet(v: Vec<std.sync.Atomic<u32>>, i: u32, x: u32) { let s: [std.sync.Atomic<u32>] = v.view_of(); s[i].store(x, std.sync.Ordering.SeqCst) }
+@inline(always) pub fn seqAt(s: [std.sync.Atomic<u32>], i: u32) -> u32 { s[i].load(std.sync.Ordering.SeqCst) }
+@inline(always) pub fn seqSet(s: [std.sync.Atomic<u32>], i: u32, x: u32) { s[i].store(x, std.sync.Ordering.SeqCst) }
 @inline(always) pub fn bucket(o: u32) -> u32 { (o >> 1 ^ (o >> 7)) & 63 }
-pub fn Park.lock(p: Park, b: u32) { let l: [std.sync.Atomic<u32>] = p.locks.view_of(); spinLock(l[b << 4]) }
-pub fn Park.unlock(p: Park, b: u32) { let l: [std.sync.Atomic<u32>] = p.locks.view_of(); spinUnlock(l[b << 4]) }
+pub fn Park.lock(p: Park, b: u32) { spinLock(p.locks[b << 4]) }
+pub fn Park.unlock(p: Park, b: u32) { spinUnlock(p.locks[b << 4]) }
 
 /// Puts a thread at the end of its queue. The queue is locked.
 pub fn VM.join(vm: VM, id: u32, o: u32, why: u32) {
@@ -324,7 +314,7 @@ pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {
 
 // ---------------------------------------------------------------- threads
 
-/// Asks for a thread that runs what [[threadMain]] says, with so many bytes of stack or 0. The number of the thread, or 0 if there are too many.
+/// Starts a thread that runs what [[threadMain]] says, with so many bytes of stack or 0. The number of the thread, or 0 if there are too many, or if the system has none for us.
 @overflow(wrap) pub fn VM.newThread(vm: VM, object: u32, back: bool, deep: u64, mut th: Th) -> u32 needs { Os } {
     let id: u32 = 2
     while id < THREADS && (vm.t(id, T_STATE) != FREE || !vm.cas(THREAD_TABLE + id * T_WORDS + T_STATE, FREE, OUTSIDE)) { id += 1 }
@@ -347,7 +337,12 @@ pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {
     vm.setT(id, T_INTERRUPT, 0)
     vm.setT(id, T_DEEP, (std.num.max<u64>(deep, vm.deep) >> 10).to_u32())
     if !back { let _ = vm.add(G_USERS, 1) }
-    vm.fork(id)
+    if !vm.fork(id, vm.t(id, T_DEEP).to_u64() << 10) {
+        if !back { let _ = vm.sub(G_USERS, 1) }
+        vm.setT(id, T_OBJ, 0)
+        vm.setT(id, T_STATE, FREE)
+        return 0
+    }
     id
 }
 /// What a thread has for itself when it begins.

@@ -97,17 +97,6 @@ int sd_extend(size_t at, size_t bytes) { return at + bytes <= whole ? mprotect(h
 /// Takes memory back that the program does not need. If the system refuses, the program has more than it should, and nothing else changes.
 void sd_give_back(size_t at, size_t bytes) { forget(heap + at, bytes); }
 
-/// The native stack of threads that start from now on. Blood asks for 8 MiB for each, and it asks this function, which stands in front of the one of the
-/// C library.
-static size_t stacks;
-int pthread_attr_setstacksize(pthread_attr_t *a, size_t n) {
-  static int (*real)(pthread_attr_t *, size_t);
-  if (!real) real = (int (*)(pthread_attr_t *, size_t)) dlsym(RTLD_NEXT, "pthread_attr_setstacksize");
-  n = n < stacks ? stacks : n;
-  return real(a, (n + PAGE - 1) & -(size_t) PAGE); // some systems refuse a part of a page
-}
-void sd_stacks(size_t bytes) { stacks = bytes; }
-
 /// The system itself can write to memory that nobody has touched yet.
 void sd_come(size_t at, size_t bytes) { (void) at, (void) bytes; }
 
@@ -307,14 +296,6 @@ int sd_shield(void) { DWORD old; return VirtualProtect(heap, 16384, PAGE_READONL
 /// The next one who touches it gets new memory, with zeros.
 void sd_give_back(size_t at, size_t bytes) { VirtualFree(heap + at, bytes, MEM_DECOMMIT); }
 size_t sd_limit(void) { return 0; }
-
-/// The native stack of threads that start from now on: addresses, which get memory when the stack grows. Blood asks this function for 8 MiB for each, because it stands in front of the one of the system.
-static size_t stacks;
-void sd_stacks(size_t bytes) { stacks = bytes; }
-HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, void *x, DWORD flags, DWORD *id) __asm__("CreateThread");
-HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, void *x, DWORD flags, DWORD *id) {
-  return CreateRemoteThread(GetCurrentProcess(), a, stack < stacks ? rounded(stacks, PAGE) : stack, f, x, flags | STACK_SIZE_PARAM_IS_A_RESERVATION, id);
-}
 
 /// Here this is the last error of the system, which .NET's library asks for.
 int sd_errno(void) { return (int) GetLastError(); }
