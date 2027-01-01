@@ -1,0 +1,84 @@
+01/maps.dfy	4	.	PROGRAM	verify	--cores	1	maps.dfy
+01/many.dfy	4	.	PROGRAM	verify	--cores	1	many.dfy
+01/fuel.dfy	4	.	PROGRAM	verify	--cores	1	fuel.dfy
+01/exports.dfy	4	.	PROGRAM	verify	--cores	1	exports.dfy
+01/hide.dfy	4	.	PROGRAM	verify	--cores	1	hide.dfy
+01/wide.dfy	4	.	PROGRAM	verify	--cores	1	wide.dfy
+01/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	1	proj/dfyconfig.toml
+02/maps.dfy	4	.	PROGRAM	verify	--cores	8	maps.dfy
+02/many.dfy	4	.	PROGRAM	verify	--cores	8	many.dfy
+02/fuel.dfy	4	.	PROGRAM	verify	--cores	8	fuel.dfy
+02/exports.dfy	4	.	PROGRAM	verify	--cores	8	exports.dfy
+02/hide.dfy	4	.	PROGRAM	verify	--cores	8	hide.dfy
+02/wide.dfy	4	.	PROGRAM	verify	--cores	8	wide.dfy
+02/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	proj/dfyconfig.toml
+03/maps.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	maps.dfy
+03/many.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	many.dfy
+03/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	fuel.dfy
+03/exports.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	exports.dfy
+03/hide.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	hide.dfy
+03/wide.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	wide.dfy
+03/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	proj/dfyconfig.toml
+04/maps.dfy	2	.	PROGRAM	verify	--cores	2	--filter-symbol	L	maps.dfy
+04/many.dfy	4	.	PROGRAM	verify	--cores	2	--filter-symbol	L	many.dfy
+04/fuel.dfy	4	.	PROGRAM	verify	--cores	2	--filter-symbol	L	fuel.dfy
+04/exports.dfy	0	.	PROGRAM	verify	--cores	2	--filter-symbol	L	exports.dfy
+04/hide.dfy	0	.	PROGRAM	verify	--cores	2	--filter-symbol	L	hide.dfy
+04/wide.dfy	4	.	PROGRAM	verify	--cores	2	--filter-symbol	L	wide.dfy
+04/proj/dfyconfig.toml	0	.	PROGRAM	verify	--cores	2	--filter-symbol	L	proj/dfyconfig.toml
+05/maps.dfy	2	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	maps.dfy
+05/many.dfy	0	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	many.dfy
+05/fuel.dfy	4	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	fuel.dfy
+05/exports.dfy	0	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	exports.dfy
+05/hide.dfy	4	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	hide.dfy
+05/wide.dfy	4	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	wide.dfy
+05/proj/dfyconfig.toml	0	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	proj/dfyconfig.toml
+06/maps.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	maps.dfy
+06/many.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	many.dfy
+06/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	fuel.dfy
+06/exports.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	exports.dfy
+06/hide.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	hide.dfy
+06/wide.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	wide.dfy
+06/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	proj/dfyconfig.toml
+07/maps.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	maps.dfy
+07/many.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	many.dfy
+07/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	fuel.dfy
+07/exports.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	exports.dfy
+07/hide.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	hide.dfy
+07/wide.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	wide.dfy
+07/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	proj/dfyconfig.toml
+08/maps.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	maps.dfy
+08/many.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	many.dfy
+08/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	fuel.dfy
+08/exports.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	exports.dfy
+08/hide.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	hide.dfy
+08/wide.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	wide.dfy
+08/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--json-output	proj/dfyconfig.toml
+09/maps.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	maps.dfy
+09/many.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	many.dfy
+09/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	fuel.dfy
+09/exports.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	exports.dfy
+09/hide.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	hide.dfy
+09/wide.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	wide.dfy
+09/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--standard-libraries	proj/dfyconfig.toml
+10/maps.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	maps.dfy
+10/many.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	many.dfy
+10/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	fuel.dfy
+10/exports.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	exports.dfy
+10/hide.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	hide.dfy
+10/wide.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	wide.dfy
+10/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	proj/dfyconfig.toml
+11/maps.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	maps.dfy
+11/many.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	many.dfy
+11/fuel.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	fuel.dfy
+11/exports.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	exports.dfy
+11/hide.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	hide.dfy
+11/wide.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	wide.dfy
+11/proj/dfyconfig.toml	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	proj/dfyconfig.toml
+12/maps.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	maps.dfy
+12/many.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	many.dfy
+12/fuel.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	fuel.dfy
+12/exports.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	exports.dfy
+12/hide.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	hide.dfy
+12/wide.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	wide.dfy
+12/proj/dfyconfig.toml	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	proj/dfyconfig.toml

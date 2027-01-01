@@ -58,7 +58,7 @@ fn pack(a: &[String]) {
         let p: Vec<&str> = l.split('\t').collect();
         let (true, Some(code)) = (ids.contains(p[0]), codes.get(p[0])) else { continue };
         if dirs.insert(p[1].to_string()) {
-            copy(&base.join(p[1]), &to.join("files").join(p[1]));
+            copy(&base.join(p[1]), &if p[1] == "." { to.join("files") } else { to.join("files").join(p[1]) });
         }
         let text = read(&results.join("log").join(p[0].replace('/', "~"))).replace(base.to_str().unwrap(), "@");
         fs::write(to.join("expected").join(p[0].replace('/', "~")), text).unwrap();

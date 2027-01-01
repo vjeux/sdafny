@@ -3,27 +3,36 @@
 // and GetRestrictedPhysicalMemoryLimit in src/coreclr/gc/unix/cgroup.cpp and src/coreclr/gc/windows/gcenv.windows.cpp.
 //
 // At the end: what Blood gets to hear about the processors.
+#undef _GNU_SOURCE
 #define _GNU_SOURCE
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #endif
-#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+/// A decimal number behind spaces and a sign, as `strtoll` reads it. What stands behind it goes to `end`. False if there is none, or if it is too large.
+/// This is by hand, and so is the reading below, because with new headers of the C library `strtoll` and `sscanf` become functions that systems from before 2023 don't have.
+static int number(const char *s, int64_t *to, const char **end) {
+  while (*s == ' ' || (*s >= '\t' && *s <= '\r')) s++;
+  int minus = *s == '-', some = 0;
+  if (minus || *s == '+') s++;
+  int64_t n = 0;
+  for (; *s >= '0' && *s <= '9'; s++, some = 1) if (__builtin_mul_overflow(n, 10, &n) || __builtin_add_overflow(n, *s - '0', &n)) return 0;
+  *to = minus ? -n : n;
+  if (end) *end = s;
+  return some;
+}
 /// The number that somebody has set for .NET, or 0.
 static int told(void) {
   const char *v = getenv("DOTNET_PROCESSOR_COUNT");
   if (!v || !*v) v = getenv("COMPlus_PROCESSOR_COUNT");
-  if (!v) return 0;
-  char *end;
-  errno = 0;
-  unsigned long long n = strtoull(v, &end, 10);
-  return errno || end == v || n > 0xffff ? 0 : (int) n;
+  int64_t n;
+  return v && number(v, &n, 0) && n > 0 && n <= 0xffff ? (int) n : 0;
 }
 
 static int processors(void);
@@ -92,6 +101,8 @@ static int kind(void) {
   if (statfs("/sys/fs/cgroup", &s)) return 0;
   return s.f_type == 0x01021994 ? 1 : s.f_type == 0x63677270 ? 2 : 0;
 }
+/// The next word of a line, or 0.
+static char *word(char **rest) { return strtok_r(0, " \t\n", rest); }
 /// Whether the name stands in a list with commas.
 static int in(char *list, const char *name) {
   char *rest;
@@ -100,23 +111,35 @@ static int in(char *list, const char *name) {
 }
 /// The directory with the limits of this program for `cpu` or `memory`. False if there is none.
 static int place(int kind, const char *name, char *to) {
-  static char line[LONG], a[LONG], b[LONG], mount[LONG], root[LONG], own[LONG];
+  static char line[LONG], mount[LONG], root[LONG], own[LONG];
   int found = 0;
   FILE *f = fopen("/proc/self/mountinfo", "r");
   if (!f) return 0;
   while (fgets(line, sizeof line, f)) {
-    const char *s = strstr(line, " - ");
-    if (!s || sscanf(s, " - %s %*s %s", a, b) != 2) break;
+    // ID PARENT DEVICE ROOT MOUNT … - TYPE SOURCE OPTIONS
+    char *s = strstr(line, " - "), *w = line, *type, *options;
+    if (!s) break;
+    *s = 0, s += 3;
+    type = word(&s), word(&s), options = word(&s);
+    if (!type || !options) break;
+    if (strncmp(type, "cgroup", 6) || (kind == 1 && !in(options, name))) continue;
+    word(&w), word(&w), word(&w);
+    char *r = word(&w), *m = word(&w);
     // The last one counts.
-    if (!strncmp(a, "cgroup", 6) && (kind == 2 || in(b, name)) && sscanf(line, "%*s %*s %*s %s %s ", root, mount) == 2) found = 1;
+    if (r && m) strcpy(root, r), strcpy(mount, m), found = 1;
   }
   fclose(f);
   if (!found || !(f = fopen("/proc/self/cgroup", "r"))) return 0;
   found = 0;
   while (!found && fgets(line, sizeof line, f)) {
-    if (kind == 2) found = sscanf(line, "0::%s", own) == 1;
-    else if (sscanf(line, "%*[^:]:%[^:]:%s", a, own) != 2) break;
-    else found = in(a, name);
+    // ID:LIST:PATH, and for the second kind 0::PATH
+    char *list = strchr(line, ':'), *path = list ? strchr(list + 1, ':') : 0;
+    if (!path) break;
+    *list++ = 0, *path++ = 0;
+    if (kind == 1 && !*list) break;
+    found = kind == 2 ? !*list && !strcmp(line, "0") : in(list, name);
+    char *w = word(&path);
+    if (found) { if (!w) return fclose(f), 0; strcpy(own, w); }
   }
   fclose(f);
   if (!found) return 0;
@@ -135,19 +158,18 @@ static int first(const char *dir, const char *name, char *to, int n) {
   fclose(f);
   return r;
 }
-static int number(const char *s, long long *to) { char *end; errno = 0; *to = strtoll(s, &end, 10); return end != s && !errno; }
 /// How many processors the limit amounts to, rounded up, or 0 if there is none. It says for how long the program may run in each period, on all processors together.
 static int share(void) {
   static char dir[LONG];
   char a[256], b[256], *rest;
-  long long quota, period;
+  int64_t quota, period;
   int k = kind();
   if (!k || !place(k, "cpu", dir)) return 0;
   if (k == 2) {
     if (!first(dir, "cpu.max", a, sizeof a)) return 0;
     char *q = strtok_r(a, " ", &rest), *p = q ? strtok_r(0, " ", &rest) : 0;
-    if (!p || !strcmp(q, "max") || !number(q, &quota) || !number(p, &period)) return 0;
-  } else if (!first(dir, "cpu.cfs_quota_us", a, sizeof a) || !number(a, &quota) || quota <= 0 || !first(dir, "cpu.cfs_period_us", b, sizeof b) || !number(b, &period) || period <= 0) return 0;
+    if (!p || !strcmp(q, "max") || !number(q, &quota, 0) || !number(p, &period, 0)) return 0;
+  } else if (!first(dir, "cpu.cfs_quota_us", a, sizeof a) || !number(a, &quota, 0) || quota <= 0 || !first(dir, "cpu.cfs_period_us", b, sizeof b) || !number(b, &period, 0) || period <= 0) return 0;
   if (quota <= period) return 1;
   double n = (double) quota / (double) period + 0.999999999;
   return n < 1 << 20 ? (int) n : 1 << 20;
@@ -155,17 +177,18 @@ static int share(void) {
 /// The limit for memory, or 0.
 static uint64_t room(void) {
   static char dir[LONG];
-  char a[256], *end;
+  char a[256];
+  const char *end;
+  int64_t n;
   int k = kind();
   if (!k || !place(k, "memory", dir) || !first(dir, k == 2 ? "memory.max" : "memory.limit_in_bytes", a, sizeof a)) return 0;
-  errno = 0;
-  uint64_t n = strtoull(a, &end, 0);
-  if (errno) return 0;
+  // `max`, or a number that no machine has: there is no limit.
+  if (!number(a, &n, &end) || n <= 0) return 0;
   n *= *end == 'g' || *end == 'G' ? 1 << 30 : *end == 'm' || *end == 'M' ? 1 << 20 : *end == 'k' || *end == 'K' ? 1 << 10 : 1;
   if (n > 0x7fffffff00000000) return 0;
   struct rlimit l;
-  if (!getrlimit(RLIMIT_AS, &l) && l.rlim_cur < n) n = l.rlim_cur;
-  return n;
+  if (!getrlimit(RLIMIT_AS, &l) && l.rlim_cur < (uint64_t) n) return l.rlim_cur;
+  return (uint64_t) n;
 }
 #endif
 
