@@ -1085,8 +1085,8 @@ impl<'a> Look<'a> {
             return V::default();
         }
         let Some(sum) = self.w.sums.get(&n) else {
-            // `NAME.to_u64()`
-            let of_number = n.split('.').next().unwrap().bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_') && n.contains('.');
+            // `NAME.to_u64()`, and `C_Class.to_u64()` with the number of a class
+            let of_number = n.starts_with("C_") && n.contains(".to_") || n.split('.').next().unwrap().bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_') && n.contains('.');
             if !of_number && !n.starts_with("std.") && !n.starts_with("Vec.") {
                 self.unknown.insert(n);
             }

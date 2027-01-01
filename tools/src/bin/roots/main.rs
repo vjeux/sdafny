@@ -19,7 +19,7 @@ fn files(d: &Path, v: &mut Vec<PathBuf>) {
     for p in l {
         if p.is_dir() {
             files(&p, v);
-        } else if p.extension().is_some_and(|e| e == "blood") && p.file_name().unwrap() != "package.blood" {
+        } else if p.extension().is_some_and(|e| e == "blood") && !matches!(p.file_name().and_then(|n| n.to_str()), Some("package.blood" | "workspace.blood")) {
             v.push(p);
         }
     }

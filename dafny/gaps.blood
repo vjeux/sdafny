@@ -1,16 +1,8 @@
 namespace sdafny
 
-// Parts of Dafny and of the libraries that come with it which this program does not have yet. Who gets there ends the program with a message that says so.
+// Parts of Dafny and of the libraries that come with it which this program does not have. Who gets there ends the program with a message that says so.
 
-// The language server.
-// gap: Microsoft.Dafny.LanguageServer.LanguageServer.Start(
-// gap: Microsoft.Dafny.LanguageServer.LanguageServer.ConfigureDafnyOptionsForServer(
-
-// What only the language server and other commands use of the libraries.
-// gap: Newtonsoft.Json.
-// gap: OmniSharp.Extensions.JsonRpc.
-// gap: Microsoft.Extensions.DependencyModel.
-// gap: Microsoft.Extensions.Configuration.
+// Newtonsoft can write tables of a database, and .NET has a reader of its own for JSON that it uses for dates. Nothing in Dafny has either.
 // gap: System.Data.
 // gap: System.Runtime.Serialization.Json.
 // gap: System.Runtime.Serialization.DataContract

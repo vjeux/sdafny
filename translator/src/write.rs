@@ -638,8 +638,10 @@ fn types(p: &Program) -> String {
             };
             writeln!(s, "pub fn {n}.box(v: {n}, cls: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{ if v.{h} {{ {of} }} else {{ Object.null }} }}").unwrap();
             writeln!(s, "pub fn {n}.open(vm: VM, r: u32, cls: u32) -> {n} fails {{ Ex }} {{ if r == 0 {{ return {n}.zero }}; let o = vm.unbox(r, cls)?.o; {n} {{ {h}: true, {v}: {read} }} }}").unwrap();
+            s.push_str(&keep_box(p, t));
         } else {
             writeln!(s, "@overflow(wrap) pub fn {n}.box(v: {n}, cls: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{ let r = alloc(cls, {}, vm, mut th)?; {n}.put(vm, r, {HEAD}, v); published(); Object {{ r: r }} }}", layout::object(t)).unwrap();
+            s.push_str(&keep_box(p, t));
         }
     }
     s.push_str("\n// Fields of objects.\n");
@@ -648,6 +650,16 @@ fn types(p: &Program) -> String {
         s.push('\n');
     }
     s
+}
+
+/// See `boxing`.
+fn keep_box(p: &Program, t: Ty) -> String {
+    let (n, l) = (p.names.ty(t), layout::refs(t));
+    if l.is_empty() {
+        return String::new();
+    }
+    let keep: String = l.iter().enumerate().map(|(k, at)| format!("vm.root(sf + {k}, {}); ", emit::reference(p, t, "v", *at))).collect();
+    format!("@overflow(wrap) pub fn {n}.keep_box(v: {n}, cls: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{ let sf = th.enter({}, vm); {keep}leave({n}.box(v, cls, vm, mut th)?, sf, mut th) }}\n", l.len().next_multiple_of(2))
 }
 
 // ---------------------------------------------------------------- tables
@@ -973,10 +985,14 @@ fn boxed(p: &Program, m: Meth, e: String) -> String {
         return format!("Object {{ r: {}.r }}", paren(&e));
     }
     match (t.nullable_of(), emit::letter(t)) {
-        (Some(u), _) => format!("{}.box({e}, {}, vm, mut th)?", p.names.ty(t), p.id(u)),
+        (Some(u), _) => format!("{}.{}({e}, {}, vm, mut th)?", p.names.ty(t), boxing(t), p.id(u)),
         (None, Some(l)) => format!("box{l}({e}, {}, vm, mut th)?", p.id(t)),
-        _ => format!("{}.box({e}, {}, vm, mut th)?", p.names.ty(t), p.id(t)),
+        _ => format!("{}.{}({e}, {}, vm, mut th)?", p.names.ty(t), boxing(t), p.id(t)),
     }
+}
+/// The function that puts a struct into a box. To make the box can collect, and then the objects in the struct have to be kept: the code of a method does so for its own variables, but nobody does for what a method has just given.
+fn boxing(t: Ty) -> &'static str {
+    if layout::refs(t).is_empty() { "box" } else { "keep_box" }
 }
 /// Generic methods for a type that only the running program knows: the number of its class says which one is called.
 fn by_type(p: &Program) -> String {

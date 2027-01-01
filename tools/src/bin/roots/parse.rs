@@ -124,7 +124,10 @@ pub fn lex(s: &str) -> Result<Vec<Tok>, String> {
             }
             continue;
         }
-        let at = i;
+        // `b"…"`: a text that is read as bytes.
+        let bytes = c == b'b' && matches!(b.get(i + 1), Some(b'"' | b'\''));
+        i += bytes as usize;
+        let (at, c) = (i, b[i]);
         let t = if c.is_ascii_alphabetic() || c == b'_' {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                 i += 1;
@@ -402,6 +405,10 @@ impl Reader {
                 } else {
                     e = E::Field(Box::new(e), n);
                 }
+            } else if let (true, T::Num(n)) = (self.is("."), self.ahead(1).clone()) {
+                // `p.0`: one of several values.
+                self.i += 2;
+                e = E::Index(Box::new(e), Box::new(E::Num(n)));
             } else if self.is("[") && !self.first() {
                 self.i += 1;
                 let k = self.expr(true)?;

@@ -272,3 +272,28 @@ fn in_time(vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
     leave(a, sf, mut th)
 }");
 }
+/// Bytes as a text, and one of two values: once, the program could not read a file with either.
+#[test]
+fn bytes_and_pairs() {
+    is("
+pub const WORDS: [u8; 4] = b\"a\\x22b\"
+fn two(n: u32) -> (u32, u32) { (n, n + 1) }
+fn forgotten(vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let a = make(vm, mut th)?
+    let n = if two(1).0 > 1 { two(1).1 } else { 0 }
+    let b = make(vm, mut th)?
+    read(a, vm) + read(b, vm) + n // wrong
+}");
+}
+/// A struct with objects in it, from a method right into a box.
+#[test]
+fn a_struct_into_a_box() {
+    is("
+pub struct Pair { pub a: Object, pub n: u32 }
+fn pair(vm: VM, mut th: Th) -> Pair needs { Os } fails { Ex } { Pair { a: make(vm, mut th)?, n: 1 } }
+fn Pair.box(v: Pair, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let r = alloc(8, 4, vm, mut th)?; vm.st(r + 2, v.a.r); Object { r: r } }
+fn Pair.keep_box(v: Pair, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let sf = th.enter(2, vm); vm.root(sf + 0, v.a.r); leave(Pair.box(v, vm, mut th)?, sf, mut th) }
+fn kept(vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Pair.keep_box(pair(vm, mut th)?, vm, mut th)? }
+fn forgotten(vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Pair.box(pair(vm, mut th)?, vm, mut th)? } // wrong
+}".trim_end_matches('}'));
+}

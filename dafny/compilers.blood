@@ -9,18 +9,18 @@ namespace sdafny
 
 /// .NET: Microsoft.Dafny.FeatureDescriptionAttribute.GetDescription(Microsoft.Dafny.Feature)
 @overflow(wrap) pub fn featureTexts(f: i32, vm: VM, mut th: Th) -> FeatureDescriptionAttribute needs { Os } fails { Ex } {
-    let l: [str] = FEATURES
     let sf = th.enter(4, vm)
-    let v: [u32; 4] = [0; 4]
-    let i: u64 = 0
-    while i < 4 {
-        let t = l[f.to_u64() * 4 + i]
-        if t != "\0" { let s = newText8(t, vm, mut th)?; v[i] = s.r }
-        vm.root(sf + i.to_u32(), v[i])
-        i += 1
-    }
-    leave(FeatureDescriptionAttribute.new(Str { r: v[0] }, Str { r: v[1] }, Str { r: v[2] }, Str { r: v[3] }, vm, mut th)?, sf, mut th)
+    let a = featureText(f, 0, vm, mut th)?
+    vm.root(sf, a.r)
+    let b = featureText(f, 1, vm, mut th)?
+    vm.root(sf + 1, b.r)
+    let c = featureText(f, 2, vm, mut th)?
+    vm.root(sf + 2, c.r)
+    let d = featureText(f, 3, vm, mut th)?
+    vm.root(sf + 3, d.r)
+    leave(FeatureDescriptionAttribute.new(a, b, c, d, vm, mut th)?, sf, mut th)
 }
+@overflow(wrap) fn featureText(f: i32, k: u64, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { let l: [str] = FEATURES; let t = l[f.to_u64() * 4 + k]; if t == "\0" { Str.null } else { newText8(t, vm, mut th)? } }
 
 // names: System.Diagnostics.StackTrace
 // no gap: System.Diagnostics.StackTrace..ctor(System.Boolean)

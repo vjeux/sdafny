@@ -1,7 +1,5 @@
 namespace sdafny
 
-// Not finished, and no part of the program yet: the steps to build it leave this directory out.
-
 // The language server: what its libraries find by names while they run. OmniSharp's server is put together by a container (DryIoc), which looks at the constructors of classes, and talks in JSON, which Newtonsoft writes and reads by looking at the properties of objects.
 
 // Assemblies that the server goes through for its handlers.

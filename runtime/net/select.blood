@@ -11,7 +11,7 @@ pub fn listSpan(l: List, vm: VM, mut th: Th) -> Span needs { Os } fails { Ex } {
     if l.r == 0 { return Span.zero }
     let a = l._items_(vm)
     let n = l._size_(vm)
-    if n.to_u32() > vm.len(a.r)?.to_u32() { ThrowHelper.ThrowArgumentOutOfRangeException(vm, mut th)? }
+    if n.to_u32() > vm.len(a.r)?.to_u32() { ThrowHelper.ThrowArgumentOutOfRangeException(vm, mut th)?; return Span.zero }
     Span { v_reference: Loc { o: a.r, k: 16 }, v_length: n }
 }
 /// .NET in System.Linq.Enumerable+SelectListIterator`2.ToList: System.Runtime.InteropServices.CollectionsMarshal.AsSpan(System.Collections.Generic.List`1<!!0>)

@@ -176,10 +176,11 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
     let _ = s.text(vm, mut b)
     let c = typeByText(s.k, b.view_of(), vm)
     if c == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
+    let number = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff
     let t = newText8(b.view_of(), vm, mut th)?.r
     published()
     vm.st(name, t)
-    Coded { kind: 0x55, list: 0, number: (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff }
+    Coded { kind: 0x55, list: 0, number: number }
 }
 /// Reads a value of such a type into the `CustomAttributeEncodedArgument` at `to`. `name` is the word with the name of the enum.
 @overflow(wrap) fn Cursor.encode(mut s: Cursor, given: Coded, name: u32, to: Loc, vm: VM, mut th: Th) needs { Os } fails { Ex } {
