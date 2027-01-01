@@ -20,6 +20,16 @@ namespace sdafny
     let kind = match token >> 24 { 6 => 0u32, 4 => 1, 1 => 2, 2 => 3, 8 => 4, 9 => 5, 0xa => 6, 0 => 7, 0xe => 8, 0x17 => 9, 0x14 => 10, 0x11 => 11, 0x1a => 12, 0x1b => 13, 0x20 => 14, 0x23 => 15, 0x26 => 16, 0x27 => 17, 0x28 => 18, 0x2a => 19, 0x2c => 20, 0x2b => 21, _ => 31 }
     ((token & 0xffffff) << 5) | kind
 }
+/// Where a field lies, if the program says it.
+/// .NET: System.Reflection.MetadataImport._GetFieldOffset(System.IntPtr,System.Int32,System.Int32,System.Int32&)
+@overflow(wrap) pub fn fieldPlace(s: i64, t: i32, f: i32, out: Loc, vm: VM) -> bool needs { Os } {
+    let k = scopeOf(s)
+    let row = f.to_u32() & 0xffffff
+    let r = firstRow(k, T_PLACE, 1, row, 0, vm)
+    let has = r <= rowsIn(k, T_PLACE) && cell(k, T_PLACE, r, 1, vm) == row
+    vm.putIat(out, 0, if has { cell(k, T_PLACE, r, 0, vm).to_i32() } else { 0 })
+    has
+}
 /// Rows that belong to something: nested types, attributes, parameters, fields, properties, events, and the methods of a property or an event with what they are for.
 /// .NET: System.Reflection.MetadataImport._Enum(System.IntPtr,System.Int32,System.Int32,System.Reflection.MetadataEnumResult&)
 @overflow(wrap) pub fn importEnum(scope: i64, kind: i32, parent: i32, out: Loc, vm: VM, mut th: Th) needs { Os } fails { Ex } {

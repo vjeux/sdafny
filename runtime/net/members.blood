@@ -100,6 +100,7 @@ const T_PARAM: u32 = 8
 const T_MEMBER: u32 = 0xa
 const T_CONSTANT: u32 = 0xb
 const T_ATTRIBUTE: u32 = 0xc
+const T_PLACE: u32 = 0x10
 const T_EVENTS: u32 = 0x12
 const T_EVENT: u32 = 0x14
 const T_PROPERTIES: u32 = 0x15

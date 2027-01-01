@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 [AttributeUsage(AttributeTargets.All, AllowMultiple = true)]
@@ -52,7 +53,24 @@ class Derived : Base, IRequest<string>, IEquatable<Derived> {
 class Handler : IHandler<Derived, string> { public Task<string> Handle(Derived r) => Task.FromResult("handled " + r.Title); }
 class Box<T> { public T Value { get; set; } public Box() { } public Box(T v) { Value = v; } public override string ToString() => $"Box<{typeof(T).Name}>({Value})"; }
 
+class ManyAttribute : Attribute {
+  public ManyAttribute(bool a, char b, sbyte c, byte d, short e, ushort f, int g, uint h, long i, ulong j, float k, double l) { }
+  public ManyAttribute(object a, object b, Type c, string d, Color e, Shade f) { }
+  public ManyAttribute(int[] a, string[] b, Type[] c, object[] d, Color[] e) { }
+  public object Any; public Shade[] Shades { get; set; } public long Big { get; set; }
+}
+enum Shade : long { Dark = -1, Light = 1L << 40 }
+[Many(true, 'x', -3, 250, -30000, 60000, -2, 4000000000, -1L << 50, ulong.MaxValue, 1.1f, -0.1)]
+class Values {
+  [Many(5, "text", typeof(Dictionary<string, int[]>), null, Color.Green, Shade.Light, Any = Shade.Dark)] public int A;
+  [Many(new[] { 1, -2 }, new[] { "a", null, "" }, new[] { typeof(int), typeof(Box<>), null }, new object[] { 1.5f, 'c', null, Color.Red, typeof(Values), new[] { 3L } }, new[] { Color.Blue, Color.Red }, Shades = new[] { Shade.Dark, Shade.Light }, Any = new byte[] { 1, 200 }, Big = long.MinValue)] public int B;
+  [Many((int[])null, null, null, new object[0], null, Any = null)] public int C;
+}
+
+[StructLayout(LayoutKind.Explicit)] struct Placed { [FieldOffset(8)] public int A; [FieldOffset(4), Note("p")] public int B; public static int C; }
+
 static class Program {
+  static string Said(CustomAttributeTypedArgument v) => v.ArgumentType + " " + (v.Value is IEnumerable<CustomAttributeTypedArgument> l ? "[" + string.Join(", ", l.Select(Said)) + "]" : v.Value == null ? "null" : v.Value.GetType() + " " + v.Value);
   const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
   static void Main() {
     var t = typeof(Derived);
@@ -106,6 +124,15 @@ static class Program {
     Console.WriteLine("  " + typeof(Dictionary<,>).MakeGenericType(typeof(string), typeof(Derived)));
     try { Activator.CreateInstance(typeof(Base)); } catch (MissingMethodException e) { Console.WriteLine("  " + e.Message); }
     try { Activator.CreateInstance(typeof(NoteAttribute)); } catch (MissingMethodException e) { Console.WriteLine("  " + e.Message); }
+
+    Console.WriteLine("attributes as data");
+    foreach (var m in new MemberInfo[] { t, typeof(Base), typeof(Values) }.Concat(t.GetMembers(All)).Concat(typeof(Values).GetFields()).Concat(typeof(Color).GetFields()))
+      foreach (var a in m.GetCustomAttributesData().Where(a => a.AttributeType.Assembly == t.Assembly)) {
+        Console.WriteLine($"  {m.Name}: {a}");
+        Console.WriteLine("    " + string.Join("; ", a.ConstructorArguments.Concat(a.NamedArguments.Select(n => n.TypedValue)).Select(Said)) + " " + string.Join(",", a.NamedArguments.Select(n => n.MemberName + n.IsField)));
+      }
+
+    foreach (var f in typeof(Placed).GetFields()) Console.WriteLine($"  {f.Name}: {string.Join(" ", f.GetCustomAttributesData())} {f.GetCustomAttribute<FieldOffsetAttribute>()?.Value} {string.Join(" ", f.GetCustomAttributes().Select(a => a.GetType().Name))}");
 
     Console.WriteLine("assembly");
     foreach (var x in t.Assembly.GetTypes().Where(x => !x.Name.StartsWith("<")).OrderBy(x => x.FullName, StringComparer.Ordinal)) Console.WriteLine($"  {x} {x.IsNested} {x.IsInterface} {x.IsValueType} {x.IsEnum} {x.DeclaringType?.Name} {typeof(INamed).IsAssignableFrom(x)}");

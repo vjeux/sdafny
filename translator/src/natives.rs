@@ -64,6 +64,10 @@ pub fn unmet(has: &std::collections::HashSet<String>) -> Vec<String> {
 }
 /// The files that `read` has read, and whether each belongs to one program alone.
 static SOURCES: Mutex<Vec<(std::path::PathBuf, String, bool)>> = Mutex::new(vec![]);
+/// The texts of those files.
+pub fn sources() -> Vec<String> {
+    SOURCES.lock().unwrap().iter().map(|x| x.1.clone()).collect()
+}
 /// Names behind `/// .NET` in the parts of one program that no assembly has. Nobody would ever call the functions behind them, and nobody would notice.
 pub fn lost() -> Vec<String> {
     let all = loaded();

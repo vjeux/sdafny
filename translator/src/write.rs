@@ -133,14 +133,19 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     };
     gen("dispatch", dispatch(p));
     gen("delegates", delegates(p));
-    gen("starts", starts(p));
     gen("callbacks", callbacks(p));
     gen("reflection", reflection(p, starts_with));
     gen("members", members(p));
     gen("main", main(p, starts_with, one));
     gen("calls", calls(p) + &work());
-    gen("tables", tables(p));
     gen("types", types(p));
+    // Most classes stand in tables alone, and so do their initializers. Blood takes time for each name, even if nobody uses it.
+    let mut used: HashSet<String> = HashSet::new();
+    let mut names = |s: &str| used.extend(s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').filter(|w| w.starts_with("C_") || w.starts_with("on_")).map(String::from));
+    files.values().flatten().for_each(|x| names(&x.1));
+    natives::sources().iter().for_each(|t| names(t));
+    files.insert("gen/starts".into(), vec![(0, starts(p, &used))]);
+    files.insert("gen/tables".into(), vec![(0, tables(p, &used))]);
     for (name, mut v) in files {
         v.sort_by_key(|x| x.0);
         let mut s = String::from("namespace sdafny\n\n");
@@ -248,6 +253,28 @@ fn exact_row(p: &Program, m: Meth) -> Option<String> {
     p.rows.get(&row_for(m)?).map(|r| r.to_string())
 }
 
+/// Blood goes over functions that call each other again and again, until it knows what each of them changes. One with thousands of calls is looked at nearly every time, and all of them with it: that took most of the time of a build. So a `match` with more arms than this becomes several functions, and one that chooses between them.
+const ARMS: usize = 200;
+/// The arms of a `match` on `i`, which begin with the number `first` and have no gaps, and what happens to any other number. Returns the text, and the functions for the parts. `define` and `pass` are what those take besides `i`.
+fn match_on(name: &str, head: &str, tail: &str, define: &[String], pass: &[String], first: usize, arms: &[String], other: &str, pad: &str) -> (String, String) {
+    let list = |from: usize, l: &[String], pad: &str| {
+        let mut s = format!("{pad}match i {{\n");
+        l.iter().enumerate().for_each(|(k, e)| writeln!(s, "{pad}    {} => {e},", from + k).unwrap());
+        writeln!(s, "{pad}    _ => {other},\n{pad}}}").unwrap();
+        s
+    };
+    if arms.len() <= ARMS {
+        return (list(first, arms, pad), String::new());
+    }
+    let (mut s, mut parts) = (format!("{pad}match (i - {first}) / {ARMS} {{\n"), String::new());
+    for (k, l) in arms.chunks(ARMS).enumerate() {
+        writeln!(s, "{pad}    {k} => {name}_part{k}({}){tail},", pass.join(", ")).unwrap();
+        writeln!(parts, "@overflow(wrap) pub fn {name}_part{k}({}){head} {{\n{}}}", define.join(", "), list(first + k * ARMS, l, "    ")).unwrap();
+    }
+    writeln!(s, "{pad}    _ => {other},\n{pad}}}").unwrap();
+    (s, parts)
+}
+
 fn dispatch(p: &Program) -> String {
     let mut s = String::from("// Virtual calls: the class of the object says which method runs.\n\n");
     let mut all: Vec<(&Meth, &Slot)> = p.slots.iter().collect();
@@ -261,10 +288,22 @@ fn dispatch(p: &Program) -> String {
         if slot.select {
             define.push("sel: u32".into());
         }
+        // What the functions for the parts of it take, and what they get.
+        let mut part = define.clone();
+        let mut pass: Vec<String> = ["this".to_string()].into_iter().chain((0..takes.len() - 1).map(|i| format!("a{i}"))).collect();
+        if slot.select {
+            (part.pop(), part.push("row: u32".into()), pass.push("row".into()));
+        }
+        part.extend(["i: u32".into(), "k: u32".into()]);
+        pass.extend(["i".into(), "k".into()]);
+        part.extend(ends(slot.fx, true));
+        pass.extend(ends(slot.fx, false));
         define.extend(ends(slot.fx, true));
-        writeln!(s, "// {m}\n@overflow(wrap) pub fn {}({}){} {{", slot.name, define.join(", "), head(slot.fx, &p.names.ty(ret))).unwrap();
+        let fails = head(slot.fx, &p.names.ty(ret));
+        writeln!(s, "// {m}\n@overflow(wrap) pub fn {}({}){fails} {{", slot.name, define.join(", ")).unwrap();
         writeln!(s, "    let k = vm.cls(this.r)").unwrap();
-        let arms = |l: &[(Ty, Meth)], pad: &str, s: &mut String| {
+        let mut parts = String::new();
+        let arms = |l: &[(Ty, Meth)], pad: &str, s: &mut String, parts: &mut String| {
             // Classes with the same method stand together.
             let mut by: Vec<(String, Vec<u32>)> = vec![];
             let mut at: HashMap<String, usize> = HashMap::new();
@@ -294,11 +333,11 @@ fn dispatch(p: &Program) -> String {
                 let n = tables.borrow().len();
                 let ty = if by.len() < 256 { "u8" } else { "u16" };
                 tables.borrow_mut().push(table(&format!("DISPATCH_{n}"), ty, row.iter().map(|i| i.to_string())));
-                writeln!(s, "{pad}let to: [{ty}] = DISPATCH_{n}\n{pad}match if k - {min} <= {} {{ to[(k - {min}).to_u64()] }} else {{ 0 }} {{", max - min).unwrap();
-                for (i, (e, _)) in by.iter().enumerate() {
-                    writeln!(s, "{pad}    {} => {e},", i + 1).unwrap();
-                }
-                writeln!(s, "{pad}    _ => {{ if k == 0 {{ fail nullRef() }}; fail noMethod(k) }},\n{pad}}}").unwrap();
+                writeln!(s, "{pad}let to: [{ty}] = DISPATCH_{n}\n{pad}let i: u32 = if k - {min} <= {} {{ to[(k - {min}).to_u64()].to_u32() }} else {{ 0 }}", max - min).unwrap();
+                let l: Vec<String> = by.into_iter().map(|b| b.0).collect();
+                let (a, b) = match_on(&slot.name, &fails, q(slot.fx), &part, &pass, 1, &l, "{ if k == 0 { fail nullRef() }; fail noMethod(k) }", pad);
+                s.push_str(&a);
+                parts.push_str(&b);
                 return;
             }
             writeln!(s, "{pad}match k {{").unwrap();
@@ -312,7 +351,7 @@ fn dispatch(p: &Program) -> String {
             writeln!(s, "{pad}}}").unwrap();
         };
         if !slot.select {
-            arms(&slot.arms, "    ", &mut s);
+            arms(&slot.arms, "    ", &mut s, &mut parts);
         } else {
             // The exact method of the call, the class, which function runs, and its row. LINQ has thousands of such pairs.
             let mut code: Vec<String> = vec![];
@@ -350,14 +389,15 @@ fn dispatch(p: &Program) -> String {
                 tables.borrow_mut().push(numbers(&format!("DISPATCH_{n}"), &starts) + &numbers(&format!("DISPATCH_{n}_OF"), &of));
                 writeln!(s, "    if k == 0 {{ fail nullRef() }}\n    let i = sel - {min}\n    if i > {} {{ fail noMethod(k) }}\n    let from: [u32] = DISPATCH_{n}\n    let of: [u32] = DISPATCH_{n}_OF", max - min).unwrap();
                 writeln!(s, "    let a = from[i.to_u64()]\n    let z = from[i.to_u64() + 1]\n    while a < z {{ let m = (a + z) >> 1; if of[(m * 3).to_u64()] < k {{ a = m + 1 }} else {{ z = m }} }}").unwrap();
-                writeln!(s, "    let e = (a * 3).to_u64()\n    if a == from[i.to_u64() + 1] || of[e] != k {{ fail noMethod(k) }}\n    let row = of[e + 2]\n    match of[e + 1] {{").unwrap();
-                for (i, e) in code.iter().enumerate() {
-                    writeln!(s, "        {} => {e},", i + 1).unwrap();
-                }
-                writeln!(s, "        _ => fail noMethod(k),\n    }}").unwrap();
+                writeln!(s, "    let e = (a * 3).to_u64()\n    if a == from[i.to_u64() + 1] || of[e] != k {{ fail noMethod(k) }}\n    let row = of[e + 2]\n    i = of[e + 1]").unwrap();
+                let (a, b) = match_on(&slot.name, &fails, q(slot.fx), &part, &pass, 1, &code, "fail noMethod(k)", "    ");
+                s.push_str(&a);
+                parts.push_str(&b);
             }
         }
-        s.push_str("}\n\n");
+        s.push_str("}\n");
+        s.push_str(&parts);
+        s.push('\n');
     }
     s.push_str("// Which method runs for each class.\n");
     tables.take().iter().for_each(|t| s.push_str(t));
@@ -394,7 +434,8 @@ fn delegates(p: &Program) -> String {
         if row {
             writeln!(s, "    let cx = vm.getU(this.r, {ptr} + 4)").unwrap();
         }
-        writeln!(s, "    match vm.getU(this.r, {ptr}) {{").unwrap();
+        writeln!(s, "    let i = vm.getU(this.r, {ptr})").unwrap();
+        let mut code = vec![];
         for x in l {
             let e = if x.virt {
                 let slot = &p.slots[&x.m];
@@ -415,16 +456,27 @@ fn delegates(p: &Program) -> String {
                 }
                 target(p, x.m, "o", &a, Some("cx".into()), ret).0
             };
-            writeln!(s, "        {} => {e},", x.id).unwrap();
+            code.push(e);
         }
         // Several delegates in one: each gets the arguments, and the last one gives the result.
+        let given: Vec<String> = (0..args.len()).map(|i| format!("a{i}")).collect();
         if fx & TH != 0 {
             let mut v = vec!["this".to_string()];
-            v.extend((0..args.len()).map(|i| format!("a{i}")));
+            v.extend(given.iter().cloned());
             v.extend(ends(fx, false));
-            writeln!(s, "        0 => {name}.Invoke_all({})?,", v.join(", ")).unwrap();
+            writeln!(s, "    if i == 0 {{ return {name}.Invoke_all({})? }}", v.join(", ")).unwrap();
         }
-        writeln!(s, "        _ => fail noMethod(0),\n    }}\n}}").unwrap();
+        // Delegates of one type have numbers without gaps.
+        let first = l.first().map_or(1, |x| x.id) as usize;
+        assert!(l.iter().enumerate().all(|(i, x)| x.id as usize == first + i));
+        let (mut part, mut pass) = (vec!["o: u32".to_string()], vec!["o".to_string()]);
+        if row {
+            (part.push("cx: u32".into()), pass.push("cx".into()));
+        }
+        part.extend(define[1..].iter().cloned().chain(["i: u32".into()]).chain(ends(fx, true)));
+        pass.extend(given.into_iter().chain(["i".into()]).chain(ends(fx, false)));
+        let (a, b) = match_on(&format!("{name}.Invoke"), &head(fx, &p.names.ty(ret)), q(fx), &part, &pass, first, &code, "fail noMethod(0)", "    ");
+        write!(s, "{a}}}\n{b}").unwrap();
         if fx & TH != 0 {
             let roots: Vec<String> = inv.sig().params.iter().enumerate().flat_map(|(i, t)| layout::refs(*t).into_iter().map(move |r| (i, *t, r))).map(|(i, t, r)| reference(p, t, &format!("a{i}"), r)).collect();
             let n = roots.len() as u32 + 2;
@@ -448,29 +500,39 @@ fn delegates(p: &Program) -> String {
     s
 }
 
-/// Runs the initializer of each class when it is first used. Those whose static fields the program reads by their names are found by their number, too.
-fn starts(p: &Program) -> String {
+/// Runs the initializer of each class when it is first used. `used` has the names of the functions that somebody calls for a certain class. Code that classes share, and what finds a class by its number, have the place of its static fields instead.
+fn starts(p: &Program, used: &HashSet<String>) -> String {
     let mut s = String::from("// The initializers of classes. Each one runs when the class is first used, once.\n\n");
     let mut all: Vec<Ty> = p.r.started.iter().copied().collect();
     all.sort_by_key(|t| p.statics[t].at);
+    let (mut code, mut at, mut table): (Vec<String>, HashMap<String, usize>, Vec<u32>) = (vec![], HashMap::new(), vec![]);
     for t in &all {
         let m = Meth::new(t.tdef().unwrap().method(".cctor"), *t, &[]);
-        let at = p.statics[t].at;
-        let n = p.starter(*t);
-        let (e, fx) = target(p, m, "", &[], exact_row(p, m), Ty::prim(Prim::Void));
-        let run = if fx & FAILS == 0 { e } else { format!("try {{ {e} }} catch {{ e => {{ fail initFailed({at}, {}, e, vm, mut th) }} }}", p.id(*t)) };
-        writeln!(s, "@inline(always) pub fn {n}(vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{ if !vm.started({at}) {{ {n}_now(vm, mut th)? }} }}").unwrap();
-        writeln!(s, "@cold fn {n}_now(vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{").unwrap();
-        writeln!(s, "    if !initBegin({at}, {}, vm, mut th)? {{ return }}\n    {run}\n    initEnd({at}, vm)\n}}", p.id(*t)).unwrap();
+        let (place, n) = (p.statics[t].at, p.starter(*t));
+        let (e, _) = target(p, m, "", &[], (p.context(Fun::Code(m, 0)) == Context::Given).then(|| "row".into()), Ty::prim(Prim::Void));
+        let k = *at.entry(e.clone()).or_insert_with(|| {
+            code.push(e);
+            code.len()
+        });
+        let row = if p.context(Fun::Code(m, 0)) == Context::Given { exact_row(p, m).unwrap().parse().unwrap() } else { 0 };
+        table.extend([place, p.id(*t), k as u32, row]);
+        if used.contains(&n) {
+            writeln!(s, "@inline(always) pub fn {n}(vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{ if !vm.started({place}) {{ startNow({place}, vm, mut th)? }} }}").unwrap();
+        }
     }
-    s.push_str("\n/// The same for a class that the row of shared code names, by the place of its static fields.\npub fn startAt(at: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {\n    if vm.started(at) { return }\n    match at {\n");
-    for t in all.iter().filter(|t| !t.args().is_empty()) {
-        writeln!(s, "        {} => {}(vm, mut th)?,", p.statics[t].at, p.starter(*t)).unwrap();
-    }
-    s.push_str("        _ => {},\n    }\n}\n/// The same for a class whose static fields the program finds by their names.\npub fn startClass(c: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {\n    match c {\n");
+    s.push_str("/// The same for the class whose static fields begin there.\n@inline(always) pub fn startAt(at: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if !vm.started(at) { startNow(at, vm, mut th)? } }\n");
+    s.push_str("/// For each class: where its static fields begin, its number, which code, and the row for it.\n");
+    s.push_str(&numbers("STARTS", &table));
+    writeln!(s, "@cold @overflow(wrap) pub fn startNow(at: u32, vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{\n    let l: [u32] = STARTS\n    let a: u64 = 0\n    let z: u64 = {}\n    while a < z {{ let m = (a + z) >> 1; if l[m * 4] < at {{ a = m + 1 }} else {{ z = m }} }}\n    let c = l[a * 4 + 1]", all.len()).unwrap();
+    s.push_str("    assert l[a * 4] == at\n    if !initBegin(at, c, vm, mut th)? { return }\n    try { startCode(l[a * 4 + 2], l[a * 4 + 3], vm, mut th)? } catch { e => { fail initFailed(at, c, e, vm, mut th) } }\n    initEnd(at, vm)\n}\n");
+    let define = ["i: u32", "row: u32", "vm: VM", "mut th: Th"].map(String::from);
+    let pass = ["i", "row", "vm", "mut th"].map(String::from);
+    let (a, b) = match_on("startCode", " needs { Os } fails { Ex }", "?", &define, &pass, 1, &code, "fail noMethod(0)", "    ");
+    write!(s, "@overflow(wrap) fn startCode({}) needs {{ Os }} fails {{ Ex }} {{\n{a}}}\n{b}", define.join(", ")).unwrap();
+    s.push_str("/// The same for a class whose static fields the program finds by their names.\npub fn startClass(c: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {\n    match c {\n");
     let read: std::collections::HashSet<Ty> = crate::reflect::members().fields.iter().filter(|f| f.1.is_static()).map(|f| f.0).collect();
     for t in all.iter().filter(|t| read.contains(t)) {
-        writeln!(s, "        {} => {}(vm, mut th)?,", p.id(*t), p.starter(*t)).unwrap();
+        writeln!(s, "        {} => startAt({}, vm, mut th)?,", p.id(*t), p.statics[t].at).unwrap();
     }
     s.push_str("        _ => {},\n    }\n}\n");
     s
@@ -594,9 +656,9 @@ const ARRAY_OF_REFS: u32 = 2;
 const ARRAY_OF_STRUCTS: u32 = 3;
 const TEXT: u32 = 4;
 
-fn tables(p: &Program) -> String {
+fn tables(p: &Program, used: &HashSet<String>) -> String {
     let mut s = String::from("// Numbers of all classes, and what the runtime has to know of them.\n\n");
-    for (i, c) in p.consts.iter().enumerate().skip(1) {
+    for (i, c) in p.consts.iter().enumerate().skip(1).filter(|x| used.contains(x.1)) {
         writeln!(s, "pub const {c}: u32 = {i}").unwrap();
     }
     let n = p.classes.len();

@@ -10,6 +10,9 @@ namespace sdafny
 // reflects: members Color
 // reflects: members Derived+Point
 // reflects: members Handler
+// reflects: members Values
+// reflects: members Shade
+// reflects: members Placed
 // reflects: members Box`1[System.String]
 // reflects method: members Derived.Say
 // reflects method: members Derived.Many

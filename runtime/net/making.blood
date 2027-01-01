@@ -263,6 +263,13 @@ fn typeWithName(k: u32, name: Str, vm: VM) -> Type needs { Os } fails { Ex } {
     if c == 0 { Type.null } else { Type { r: typeOf(c).r } }
 }
 fn coreTables() -> u32 { let of: [u32] = MEMBERS_OF; let n = assemblyNamed("System.Private.CoreLib"); if n < of.len() { of[n] } else { NOWHERE_K } }
+/// The type that the value of an attribute names.
+/// .NET: System.Reflection.TypeNameParser.GetTypeReferencedByCustomAttribute(System.String,System.Reflection.RuntimeModule)
+pub fn typeInAttribute(name: Str, m: RuntimeModule, vm: VM) -> RuntimeType needs { Os } fails { Ex } {
+    let t = typeWithName((vm.getJ(m.r, MODULE_NUMBER) - 1).to_u32(), name, vm)?
+    if t.r == 0 { let b: Vec<u8> = Vec.new(); name.utf8(vm, mut b); put(mut b, ", a type in an attribute"); missing(b.view_of()) }
+    RuntimeType { r: t.r }
+}
 // Without an assembly, .NET looks into that of the caller first.
 /// .NET: System.Type.GetType(System.String)
 pub fn typeNamed(name: Str, vm: VM) -> Type needs { Os } fails { Ex } { let of: [u32] = MEMBERS_OF; let t = typeWithName(of[MAIN_ASSEMBLY.to_u64()], name, vm)?; if t.r == 0 { typeWithName(coreTables(), name, vm)? } else { t } }

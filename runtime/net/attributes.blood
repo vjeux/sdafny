@@ -145,6 +145,116 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
     vm.putQodd(at, BASE + s.at)?
     leave(callMember(h, 0, ptrTo(places, 16), true, vm, mut th)?, sf, mut th)
 }
+// The same without making the attribute: `CustomAttributeData` says what its values are, and .NET's own code turns them into objects.
+
+// names: System.Reflection.CustomAttributeEncodedArgument
+// makes: System.Reflection.CustomAttributeEncodedArgument[]
+// place: PARAMETER_TYPE System.Reflection.CustomAttributeCtorParameter.m_type
+// place: PARAMETER_VALUE System.Reflection.CustomAttributeCtorParameter.m_encodedArgument
+// place: NAMED_NAME System.Reflection.CustomAttributeNamedParameter.m_argumentName
+// place: NAMED_FIELD System.Reflection.CustomAttributeNamedParameter.m_fieldOrProperty
+// place: NAMED_TYPE System.Reflection.CustomAttributeNamedParameter.m_type
+// place: NAMED_VALUE System.Reflection.CustomAttributeNamedParameter.m_encodedArgument
+// place: ENCODED_NUMBER System.Reflection.CustomAttributeEncodedArgument.m_primitiveValue
+// place: ENCODED_LIST System.Reflection.CustomAttributeEncodedArgument.m_arrayValue
+// place: ENCODED_TEXT System.Reflection.CustomAttributeEncodedArgument.m_stringValue
+// place: ENCODED_TYPE System.Reflection.CustomAttributeEncodedArgument.m_type
+// place: VALUE_ENUM System.Reflection.CustomAttributeType.m_enumName
+// place: VALUE_KIND System.Reflection.CustomAttributeType.m_encodedType
+// place: VALUE_ENUM_KIND System.Reflection.CustomAttributeType.m_encodedEnumType
+// place: VALUE_LIST_KIND System.Reflection.CustomAttributeType.m_encodedArrayType
+// place: VALUE_PADDING System.Reflection.CustomAttributeType.m_padding
+
+/// What type a value has: its kind, that of its elements, that of the number which an enum is, and the word with the name of the enum.
+@derive(Copy) struct Coded { kind: u32, list: u32, number: u32 }
+/// The type of a value that can be anything, which stands in front of it. The name of an enum goes into the word `name`.
+@overflow(wrap) fn Cursor.coded(mut s: Cursor, name: u32, vm: VM, mut th: Th) -> Coded needs { Os } fails { Ex } {
+    let e = s.next(vm)
+    if e == 0x1d { let of = s.coded(name, vm, mut th)?; return Coded { kind: 0x1d, list: of.kind, number: of.number } }
+    if e != 0x55 { return Coded { kind: e, list: 0, number: 0 } }
+    let b: Vec<u8> = Vec.new()
+    let _ = s.text(vm, mut b)
+    let c = typeByText(s.k, b.view_of(), vm)
+    if c == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
+    let t = newText8(b.view_of(), vm, mut th)?.r
+    published()
+    vm.st(name, t)
+    Coded { kind: 0x55, list: 0, number: (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff }
+}
+/// Reads a value of such a type into the `CustomAttributeEncodedArgument` at `to`. `name` is the word with the name of the enum.
+@overflow(wrap) fn Cursor.encode(mut s: Cursor, given: Coded, name: u32, to: Loc, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, to.o)
+    vm.root(sf + 1, vm.ld(name))
+    let c = given
+    if c.kind == 0x51 { vm.root(sf + 1, 0); c = s.coded(sf + 1, vm, mut th)? }
+    let t = to.by(ENCODED_TYPE.to_i32())
+    vm.putLat(t, VALUE_ENUM, vm.ld(sf + 1))
+    vm.putUat(t, VALUE_KIND, c.kind)
+    vm.putUat(t, VALUE_LIST_KIND, c.list)
+    vm.putUat(t, VALUE_ENUM_KIND, c.number)
+    vm.putUat(t, VALUE_PADDING, c.kind)
+    if c.kind == 0xe || c.kind == 0x50 {
+        let b: Vec<u8> = Vec.new()
+        if s.text(vm, mut b) { let x = newText8(b.view_of(), vm, mut th)?.r; published(); vm.putLat(to, ENCODED_TEXT, x) }
+    } else if c.kind == 0x1d {
+        let n = s.bits(4, vm).to_u32()
+        if n != 0xffffffff {
+            let a = newArr(C_CustomAttributeEncodedArgument_s, n.to_i64(), fact(C_CustomAttributeEncodedArgument_s, F_SIZE), vm, mut th)?
+            vm.root(sf + 2, a)
+            vm.putLat(to, ENCODED_LIST, a)
+            let size = fact(C_CustomAttributeEncodedArgument_s, F_SIZE)
+            let one = Coded { kind: c.list, list: 0, number: c.number }
+            let i: u32 = 0
+            while i < n { s.encode(one, sf + 1, Loc { o: a, k: (16 + i * size).to_i32() }, vm, mut th)?; i += 1 }
+        }
+    } else {
+        let k = if c.kind == 0x55 { c.number } else { c.kind }
+        let size: u32 = if k == 2 || k == 4 || k == 5 { 1 } else if k == 3 || k == 6 || k == 7 { 2 } else if k == 8 || k == 9 || k == 0xc { 4 } else { 8 }
+        let v = s.bits(size, vm)
+        // A number with a sign keeps it in the 64 bits.
+        let wide = if k == 4 { v.to_u8().to_i8().to_i64().to_u64() } else if k == 6 { v.to_u16().to_i16().to_i64().to_u64() } else if k == 8 { v.to_u32().to_i32().to_i64().to_u64() } else { v }
+        vm.putQat(to, ENCODED_NUMBER, wide)
+    }
+    th.sp = sf
+}
+/// Reads all values of an attribute into the arrays, which have their types.
+/// .NET: System.Reflection.CustomAttributeEncodedArgument.ParseAttributeArguments(System.IntPtr,System.Int32,System.Reflection.CustomAttributeCtorParameter[]&,System.Reflection.CustomAttributeNamedParameter[]&,System.Reflection.RuntimeAssembly)
+@overflow(wrap) pub fn attributeValues(blob: i64, size: i32, arguments: Loc, named: Loc, a: RuntimeAssembly, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let of: [u32] = MEMBERS_OF
+    let s = Cursor { at: blob.to_u64() - BASE + 2, k: of[numberOf(a.r, vm).to_u64()] }
+    let sf = th.enter(4, vm)
+    let l = vm.getLat(arguments, 0)
+    let m = vm.getLat(named, 0)
+    vm.root(sf, l)
+    vm.root(sf + 1, m)
+    let word = fact(vm.cls(l), F_SIZE)
+    let i: u32 = 0
+    while i < vm.ld(l + 2) {
+        let p = Loc { o: l, k: (16 + i * word).to_i32() }
+        vm.root(sf + 2, vm.getLat(p.by(PARAMETER_TYPE.to_i32()), VALUE_ENUM))
+        s.encode(codedAt(p.by(PARAMETER_TYPE.to_i32()), vm), sf + 2, p.by(PARAMETER_VALUE.to_i32()), vm, mut th)?
+        i += 1
+    }
+    let n = s.bits(2, vm)
+    let size = fact(vm.cls(m), F_SIZE)
+    while n > 0 {
+        let field = s.next(vm)
+        vm.root(sf + 2, 0)
+        let c = s.coded(sf + 2, vm, mut th)?
+        let b: Vec<u8> = Vec.new()
+        let _ = s.text(vm, mut b)
+        let j: u32 = 0
+        while j < vm.ld(m + 2) && !(vm.getUat(Loc { o: m, k: (16 + j * size).to_i32() }, NAMED_FIELD) == field && sameText(vm.getLat(Loc { o: m, k: (16 + j * size).to_i32() }, NAMED_NAME), b.view_of(), vm)) { j += 1 }
+        if j == vm.ld(m + 2) { put(mut b, ", a property in an attribute"); missing(b.view_of()) }
+        s.encode(c, sf + 2, Loc { o: m, k: (16 + j * size + NAMED_VALUE).to_i32() }, vm, mut th)?
+        n -= 1
+    }
+    th.sp = sf
+}
+fn codedAt(t: Loc, vm: VM) -> Coded { Coded { kind: vm.getUat(t, VALUE_KIND), list: vm.getUat(t, VALUE_LIST_KIND), number: vm.getUat(t, VALUE_ENUM_KIND) } }
+fn sameText(t: u32, want: [u8], vm: VM) -> bool { let b: Vec<u8> = Vec.new(); (Str { r: t }).utf8(vm, mut b); std.bytes.eq(b.view_of(), want) }
+
 /// The next property or field behind the arguments: its name, its type, and the value.
 /// .NET: System.Reflection.CustomAttribute._GetPropertyOrFieldData(System.Reflection.RuntimeModule,System.Byte**,System.Byte*,System.String&,System.Boolean&,System.RuntimeType&,System.Object&)
 @overflow(wrap) pub fn attributeNext(m: RuntimeModule, at: u64, end: u64, name: Loc, property: Loc, t: Loc, value: Loc, vm: VM, mut th: Th) needs { Os } fails { Ex } {
