@@ -388,27 +388,50 @@ char * mpn_manager::to_string(mpn_digit const * a, unsigned lng, char * buf, uns
 #endif
     }
     else {
-        mpn_sbuffer temp(lng, 0), t_numer(lng+1, 0), t_denom(1, 0);
+        // Changed for the port: the original divides the whole number by ten for each digit of the text. This goes through the number once for 72 digits: it divides by 1000000000 eight times in a row,
+        // and a processor works on several of these steps at once. What is left each time are nine digits of the text, from its end on.
+        const uint64_t billion = 1000000000;
+        mpn_sbuffer temp(lng, 0), parts;
         for (unsigned i = 0; i < lng; i++)
             temp[i] = a[i];
-    
+        unsigned n = lng;
+        while (n > 0 && temp[n-1] == 0)
+            n--;
+        while (n > 0) {
+            uint64_t r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0;
+            for (unsigned i = n; i-- > 0; ) {
+                uint64_t t = (r0 << 32) | temp[i], q = t / billion;
+                r0 = t - q * billion; t = (r1 << 32) | q; q = t / billion;
+                r1 = t - q * billion; t = (r2 << 32) | q; q = t / billion;
+                r2 = t - q * billion; t = (r3 << 32) | q; q = t / billion;
+                r3 = t - q * billion; t = (r4 << 32) | q; q = t / billion;
+                r4 = t - q * billion; t = (r5 << 32) | q; q = t / billion;
+                r5 = t - q * billion; t = (r6 << 32) | q; q = t / billion;
+                r6 = t - q * billion; t = (r7 << 32) | q; q = t / billion;
+                r7 = t - q * billion;
+                temp[i] = (mpn_digit)q;
+            }
+            parts.push_back((mpn_digit)r0); parts.push_back((mpn_digit)r1); parts.push_back((mpn_digit)r2); parts.push_back((mpn_digit)r3);
+            parts.push_back((mpn_digit)r4); parts.push_back((mpn_digit)r5); parts.push_back((mpn_digit)r6); parts.push_back((mpn_digit)r7);
+            while (n > 0 && temp[n-1] == 0)
+                n--;
+        }
+        unsigned k = parts.size();
+        while (k > 0 && parts[k-1] == 0)
+            k--;
         unsigned j = 0;
-        mpn_digit rem;
-        mpn_digit ten = 10;        
-        while (!temp.empty() && (temp.size() > 1 || temp[0] != 0)) {
-            unsigned d = div_normalize(&temp[0], temp.size(), &ten, 1, t_numer, t_denom);
-            div_1(t_numer, t_denom[0], &temp[0]);
-            div_unnormalize(t_numer, t_denom, d, &rem);
-            buf[j++] = '0' + rem;
-            while (!temp.empty() && temp.back() == 0)
-                temp.pop_back();
+        if (k == 0)
+            buf[j++] = '0';
+        for (unsigned i = k; i-- > 0; ) {
+            // Only the first one has no zeros in front of it.
+            mpn_digit v = parts[i], unit = 100000000;
+            if (i == k-1)
+                while (v < unit)
+                    unit /= 10;
+            for (; unit > 0; unit /= 10)
+                buf[j++] = (char)('0' + v / unit % 10);
         }
         buf[j] = 0;
-
-        j--;
-        unsigned mid = (j/2) + ((j % 2) ? 1 : 0);        
-        for (unsigned i = 0; i < mid; i++)
-            std::swap(buf[i], buf[j-i]);
     }
 
     TRACE("mpn_to_string", tout << buf << std::endl; );

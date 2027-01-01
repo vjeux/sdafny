@@ -38,7 +38,7 @@ Each question goes to `small`. If something comes that Boogie does not send by i
 ## How fast it is
 
 - **On many programs:** on 2,922 programs from the internet, 9% less time by the clock than with the official Z3 beside sDafny, and 14% less processor time. In the middle it is 0.09 seconds instead of 0.11.
-- **On a single hard question** it is often behind. Four examples: 603 seconds instead of 557, 109 instead of 114, 47 instead of 44, and 45 instead of 35. In the last one, nearly all of the time goes into numbers with many digits. Since then, [such numbers](changed/util/mpn.cpp) are multiplied with two digits at a time, which takes a third to a half of the time. That and the early beginning of `wide` are not in these numbers yet.
+- **On a single hard question** it is often behind. Four examples: 603 seconds instead of 557, 109 instead of 114, 47 instead of 44, and 45 instead of 35. In the last one, nearly all of the time goes into numbers with many digits. Since then, [such numbers](changed/util/mpn.cpp) are multiplied with two digits at a time, which takes a third to a half of the time, and written as text about 50 times as fast. That and the early beginning of `wide` are not in these numbers yet.
 - **When `small` is full,** its work was for nothing, and `wide`, which is 15 to 20% slower, begins anew. That came up in 56 of 29,628 programs, and took a third of a percent of the time of all.
 
 Of the 30 programs that lost the most in the first run over the corpus, 13 take 1.1 to 1.7 times as long as with the official Z3. This part becomes the default when that is gone.
