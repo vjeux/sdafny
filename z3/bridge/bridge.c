@@ -53,6 +53,20 @@ static void checkWide(void) { if (z3wide_last_trap_code()) { const char *m = z3w
 static _Noreturn void stop(const char *why) { fails(); fflush(stdout); fprintf(stderr, "Z3: %s\n", why); fflush(stderr); _exit(134); }
 static void *need(void *p) { if (!p) stop("the system gives no memory"); return p; }
 
+/// Takes the memory of a part away, but not its addresses: who looks there again finds zeros.
+static void empty(uint8_t *p, size_t n) {
+  const size_t page = (size_t) sysconf(_SC_PAGESIZE);
+  uint8_t *from = (uint8_t *) (((size_t) p + page - 1) & -page), *to = (uint8_t *) (((size_t) p + n) & -page);
+  if (from >= to) { memset(p, 0, n); return; }
+  memset(p, 0, from - p), memset(to, 0, p + n - to);
+#if defined(__APPLE__)
+  // There `madvise` leaves the old words where they are. New memory in the same place has zeros.
+  if (mmap(from, to - from, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) stop("the system gives no memory");
+#else
+  madvise(from, to - from, MADV_DONTNEED);
+#endif
+}
+
 static int64_t nanos(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000ll + t.tv_nsec; }
 
 #ifdef SDZ_TEST
@@ -196,7 +210,7 @@ static void take(Solver *z, Copy *c) {
   // What a large question has used goes back to the system.
   uint64_t top, had = z->used ? word(z, TOP) : 0; memcpy(&top, c->low + TOP, 8);
   if (had && word(z, PEAK) > had) had = word(z, PEAK);
-  if (had > top + (64 << 20)) madvise(z->mem + ((top + 4095) & ~4095ull), had - top, MADV_DONTNEED);
+  if (had > top + (64 << 20)) empty(z->mem + top, had - top);
   z->used = true;
   uint64_t stack; memcpy(&stack, c->low + STACK, 8);
   memcpy(z->mem + LOW, c->low + LOW, c->nlow - LOW);
@@ -213,6 +227,14 @@ static void guard(uint8_t *mem, size_t size) {
 #ifdef MADV_DONTDUMP
   // When the program ends with a signal, the system can write its memory to a file, and looks at all of these addresses for that.
   madvise(mem, size, MADV_DONTDUMP);
+#endif
+}
+
+/// All that the first one knows goes.
+static void blank(Solver *z) {
+  empty(z->mem + LOW, z->size - LOW);
+#if defined(__APPLE__)
+  guard(z->mem, z->size); // these places are new, too
 #endif
 }
 
@@ -288,7 +310,7 @@ static void readAgain(Solver *z) {
 /// The second one takes over. What the first one has said until now does not come again.
 static void widen(Solver *z) {
   // The first one gives its memory back.
-  madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED), z->used = false;
+  blank(z), z->used = false;
   if (z->large) munmap(z->large, z->largeSize);
   z->large = 0, z->stale = false;
   z->skip[0] = z->told[0], z->skip[1] = z->told[1];
@@ -360,7 +382,7 @@ static void leave(Solver *z) {
 static bool takes(Solver *z) {
   Solver *s = z->ahead;
   if (!s) return false;
-  madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED), z->used = false;
+  blank(z), z->used = false;
   pthread_mutex_lock(&s->gate); while (!s->done) pthread_cond_wait(&s->idle, &s->gate); pthread_mutex_unlock(&s->gate);
   pthread_mutex_lock(&gate); z->ahead = 0; pthread_mutex_unlock(&gate);
   atomic_fetch_add(&ahead_, 1);
@@ -423,7 +445,7 @@ static void run(Solver *z, const char *s, size_t n) {
 static void fresh(Solver *z) {
   begins(z, 0);
   if (z->spoiled) { widen(z); return; }
-  if (z->used) madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED);
+  if (z->used) blank(z);
   z->used = true;
   if (setjmp(z->in)) stop("it ends before it has read anything");
   sdz_open(z->mem, z->size, ROOM);
@@ -623,8 +645,14 @@ static void *watch(void *none) {
       if (d <= t) atomic_store(&z->late, true); else if (d < wakes) wakes = d;
     }
     if (wakes == INT64_MAX) { pthread_cond_wait(&sooner, &gate); continue; }
+#if defined(__APPLE__)
+    // Its conditions only know the time of day, or how long to wait.
+    int64_t n = wakes - t; struct timespec s = {n / 1000000000, n % 1000000000};
+    pthread_cond_timedwait_relative_np(&sooner, &gate, &s);
+#else
     struct timespec s = {wakes / 1000000000, wakes % 1000000000};
     pthread_cond_timedwait(&sooner, &gate, &s);
+#endif
   }
   return none;
 }
@@ -635,7 +663,11 @@ static void watched(Solver *z) {
   if (d <= nanos()) { atomic_store(&z->late, true); return; }
   if (watches) { if (d < wakes) pthread_cond_signal(&sooner); return; }
   watches = true;
-  pthread_condattr_t c; pthread_condattr_init(&c); pthread_condattr_setclock(&c, CLOCK_MONOTONIC); pthread_cond_init(&sooner, &c);
+  pthread_condattr_t c; pthread_condattr_init(&c);
+#if !defined(__APPLE__)
+  pthread_condattr_setclock(&c, CLOCK_MONOTONIC);
+#endif
+  pthread_cond_init(&sooner, &c);
   pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 1 << 18);
   // No signal of the program shall come to it.
   sigset_t all, had; sigfillset(&all); pthread_sigmask(SIG_SETMASK, &all, &had);
@@ -694,7 +726,17 @@ int32_t sdz_say(int32_t z, const uint16_t *s, uint64_t n) { return bring(at(z), 
 /// Waits until it has read all that has come, or has ended.
 void sdz_wait(int32_t a) { Solver *z = at(a); pthread_mutex_lock(&z->gate); while (!atomic_load(&z->dead) && (z->busy || z->todo.n)) pthread_cond_wait(&z->idle, &z->gate); pthread_mutex_unlock(&z->gate); }
 /// The end of a pipe that nobody reads.
-int32_t sdz_broken(void) { int f[2]; if (pipe2(f, O_CLOEXEC)) return -1; close(f[0]); return f[1]; }
+int32_t sdz_broken(void) {
+  int f[2];
+#if defined(__APPLE__)
+  if (pipe(f)) return -1;
+  fcntl(f[1], F_SETFD, FD_CLOEXEC);
+#else
+  if (pipe2(f, O_CLOEXEC)) return -1;
+#endif
+  close(f[0]);
+  return f[1];
+}
 /// Nothing comes any more. It may still work for so many milliseconds, or as long as it needs if that is negative.
 void sdz_end(int32_t a, int64_t ms) {
   Solver *z = at(a);
@@ -787,6 +829,10 @@ int64_t sdz_write(int32_t fd, const uint8_t *s, size_t n) {
   return (int64_t) n;
 }
 int64_t sdz_read(int32_t fd, uint8_t *to, size_t n) { return read(fd, to, n); }
+/// Linux's numbers for clocks: the time of day is 0, the one that always goes on 1, and the processor time of the program 2. Its times are compared with those of `nanos`, so it has to be the same clock.
+int32_t sdz_clock(int32_t id, struct timespec *t) { return clock_gettime(id == 1 ? CLOCK_MONOTONIC : id == 2 ? CLOCK_PROCESS_CPUTIME_ID : CLOCK_REALTIME, t); }
+/// A file, with the numbers that Linux has for what shall happen with it.
+int32_t sdz_file(const char *path, int32_t f, uint32_t mode) { return open(path, (f & 3) | (f & 0x40 ? O_CREAT : 0) | (f & 0x80 ? O_EXCL : 0) | (f & 0x200 ? O_TRUNC : 0) | (f & 0x400 ? O_APPEND : 0), (mode_t) mode); }
 /// The first Z3 has noticed that it cannot answer: then nothing else that it does counts.
 static void lost(void) { if (!now->wide && isLost(now)) longjmp(now->in, 1); }
 /// Whether there is something to look at. LOST counts, too: there the first Z3 has noticed that it cannot answer, or that its memory is filling up.

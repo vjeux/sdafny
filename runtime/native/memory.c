@@ -1,7 +1,7 @@
 // The memory of the heap, and what Blood cannot say about it: large pieces at once, and parts of words. All numbers are
 // positions in the heap. The Blood side is in memory.blood.
 #define _GNU_SOURCE
-// What .NET's C sources get instead, see below: these names stand for others in all files.
+// What .NET's C sources get instead, see below: these names stand for others in all files. On a Mac dotnet/macos/names.h does that, without `strerror_r` and `aligned_alloc`: there .NET gives the first one a place for its answer and doesn't use the second one.
 #undef malloc
 #undef calloc
 #undef realloc
@@ -14,6 +14,7 @@
 #undef closedir
 #undef aligned_alloc
 #undef malloc_usable_size
+#undef malloc_size
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -322,6 +323,17 @@ int64_t sd_clock(int id) {
 void sd_yield(void) { sched_yield(); }
 /// Bytes of the machine's memory.
 uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+/// The version of macOS, such as 15.1 and 26.0: one of its numbers, 0 for the first one.
+int sd_version(int which) {
+  char v[64] = ""; size_t n = sizeof v - 1;
+  if (sysctlbyname("kern.osproductversion", v, &n, 0, 0)) return 0;
+  const char *p = v;
+  for (; which > 0; which--) { p = strchr(p, '.'); if (!p) return 0; p++; }
+  return atoi(p);
+}
+#endif
 #if defined(__linux__)
 /// A build that counts what runs how often (`--pgo generate`) has this. It is called when a program returns from `main`, which this one doesn't do.
 __attribute__((weak)) int __llvm_profile_write_file(void);

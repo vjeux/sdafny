@@ -1159,20 +1159,31 @@ pub fn package(dirs: &str, out: &Path) {
         }
     }
     let symbols: Vec<String> = symbols.iter().map(|s| format!("{s:?}")).collect();
-    let mut flags: Vec<String> = ["-D_GNU_SOURCE", "-DTARGET_LINUX=1", "-DTARGET_UNIX=1", "-DHOST_UNIX=1", "-DTARGET_64BIT=1", "-DHAS_CONSOLE_SIGNALS"].iter().map(|f| f.to_string()).collect();
-    // What these functions answer has to lie in the block that the program knows: see memory.c.
-    flags.extend(["malloc", "calloc", "realloc", "free", "strdup", "realpath", "strerror_r", "opendir", "readdir", "closedir", "aligned_alloc"].map(|f| format!("-D{f}=sd_{f}")));
-    flags.push("-Dmalloc_usable_size=sd_malloc_size".into());
+    // As .NET's own build sets them for each system.
+    let system: &[&str] = match natives::target() {
+        natives::System::Mac => &["-D_DARWIN_C_SOURCE", "-D__APPLE_USE_RFC_3542", "-DTARGET_OSX=1", "-DTARGET_APPLE=1"],
+        _ => &["-D_GNU_SOURCE", "-DTARGET_LINUX=1"],
+    };
+    let mut flags: Vec<String> = system.iter().chain(&["-DTARGET_UNIX=1", "-DHOST_UNIX=1", "-DTARGET_64BIT=1", "-DHAS_CONSOLE_SIGNALS"]).map(|f| f.to_string()).collect();
+    // What these functions answer has to lie in the block that the program knows: see memory.c. Apple's headers give some of them other names, so there a header does it, after them.
+    if natives::target() == natives::System::Mac {
+        flags.extend(["-include", "names.h"].map(String::from));
+    } else {
+        flags.extend(["malloc", "calloc", "realloc", "free", "strdup", "realpath", "strerror_r", "opendir", "readdir", "closedir", "aligned_alloc"].map(|f| format!("-D{f}=sd_{f}")));
+        flags.push("-Dmalloc_usable_size=sd_malloc_size".into());
+    }
     let flags: Vec<String> = flags.iter().map(|s| format!("{s:?}")).collect();
     // The functions of other C sources come with a package of their own, which lies beside this one: Z3.
-    let deps = if natives::system().is_empty() { "" } else { "    deps: [Dep { name: \"z3\", source: .Path { path: \"z3\" }, allow_ffi: true }]\n" };
+    let deps = if !natives::system().iter().any(|f| f.contains("\"sdz_")) { "" } else { "    deps: [Dep { name: \"z3\", source: .Path { path: \"z3\" }, allow_ffi: true }]\n" };
     if !deps.is_empty() {
         std::fs::write(out.join("workspace.blood"), "Workspace { members: [\".\", \"z3\"] }\n").unwrap();
     }
     let text = format!(
-        "Package {{\n    name: \"sdafny\"\n    entry: \"sdafny.main\"\n{deps}    ffi: Ffi {{\n        symbols: [{}]\n        linux: Link {{ c_sources: [{}], include_dirs: [\"runtime/native/dotnet\"], c_flags: [{}] }}\n    }}\n}}\n",
+        "Package {{\n    name: \"sdafny\"\n    entry: \"sdafny.main\"\n{deps}    ffi: Ffi {{\n        symbols: [{}]\n        {}: Link {{ c_sources: [{}], include_dirs: [\"runtime/native/dotnet\", \"runtime/native/dotnet/{}\"], c_flags: [{}] }}\n    }}\n}}\n",
         symbols.join(", "),
+        natives::system_name(),
         sources.join(", "),
+        natives::system_name(),
         flags.join(", ")
     );
     std::fs::write(out.join("package.blood"), text).unwrap();

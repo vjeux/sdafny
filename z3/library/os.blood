@@ -6,12 +6,12 @@ namespace NAMESPACE
 @repr(C) @derive(Copy) pub struct Limit { pub soft: u64, pub hard: u64 }
 
 pub shareable extern service Os {
-    fn open(@ptr path: [u8], flags: i32, mode: u32) -> i32 fails { std.os.Errno } = "open";
+    fn open(@ptr path: [u8], flags: i32, mode: u32) -> i32 fails { std.os.Errno } = "sdz_file";
     fn close(fd: i32) -> i32 fails { std.os.Errno } = "close";
     fn read(fd: i32, mut b: [u8]) -> i64 fails { std.os.Errno } = "sdz_read";
     fn write(fd: i32, b: [u8]) -> i64 fails { std.os.Errno } = "sdz_write";
     fn isatty(fd: i32) -> i32 = "isatty";
-    fn clock(id: i32, mut ts: TimeSpec) -> i32 = "clock_gettime";
+    fn clock(id: i32, mut ts: TimeSpec) -> i32 = "sdz_clock";
     fn exit(code: i32) = "sdz_exit";
     fn sysconf(name: i32) -> i64 = "sysconf";
     fn rusage(who: i32, @ptr mut out: [u64]) -> i32 = "getrusage";

@@ -464,8 +464,10 @@ pub fn gap(m: Meth) -> bool {
         named(&GAPS) && !named(&FILLED)
     })
 }
-/// The libraries of the system whose functions the program can call. Those of `System.Native` are part of it, see `runtime/native/dotnet`.
-const LIBRARIES: &[&str] = &["libSystem.Native"];
+/// Whether the program can call a function of a library directly. Those of `System.Native` are part of it, see `runtime/native/dotnet`, and on a Mac the library of the system itself has the others. Two of these take a struct, which only works for numbers here.
+fn callable(lib: &str, name: &str) -> bool {
+    lib == "libSystem.Native" || target() == System::Mac && ["libc", "libSystem.dylib", "/usr/lib/libproc.dylib"].contains(&lib) && !["setattrlist", "fsetattrlist"].contains(&name)
+}
 
 /// A function in the system's language that a method stands for.
 pub struct Extern {
@@ -616,9 +618,43 @@ pub fn read(dirs: &str) {
 }
 /// All files below a directory, in the order of their names.
 pub fn files(dir: &Path) -> Vec<std::path::PathBuf> {
-    let mut l: Vec<_> = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).map(|f| f.unwrap().path()).collect();
+    let mut l: Vec<_> = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).map(|f| f.unwrap().path()).filter(|f| here(f)).collect();
     l.sort();
     l.into_iter().flat_map(|p| if p.is_dir() { files(&p) } else { vec![p] }).collect()
+}
+/// Whether a file or directory of the runtime is for the system that the program runs on. Some are only for one: `hashes.linux.blood`, or a directory `macos`.
+fn here(f: &Path) -> bool {
+    let n = f.file_name().unwrap().to_str().unwrap();
+    let of: Vec<&str> = if f.is_dir() { vec![n] } else { n.split('.').rev().skip(1).take(1).collect() };
+    ["linux", "macos", "windows"].iter().all(|s| !of.contains(s) || *s == system_name())
+}
+/// The system that the program runs on. .NET's libraries are others for each one, and this is what the core that the translator reads was made for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum System {
+    Linux,
+    Mac,
+    Windows,
+}
+pub fn target() -> System {
+    static IS: OnceLock<System> = OnceLock::new();
+    *IS.get_or_init(|| {
+        let has = |n: &str| core().types().iter().any(|t| t.full() == n);
+        // `Interop+Kernel32` is in all of them.
+        if has("Interop+User32") {
+            System::Windows
+        } else if has("Interop+libobjc") {
+            System::Mac
+        } else {
+            System::Linux
+        }
+    })
+}
+pub fn system_name() -> &'static str {
+    match target() {
+        System::Linux => "linux",
+        System::Mac => "macos",
+        System::Windows => "windows",
+    }
 }
 fn header(l: &str) -> Native {
     let open = l.find('(').unwrap();
@@ -659,7 +695,7 @@ pub fn of(m: Meth) -> Option<&'static Native> {
     }
     let (lib, name) = d.import()?;
     all.get(&key(d)).or_else(|| all.get(&format!("{lib}!{name}"))).or_else(|| {
-        LIBRARIES.contains(&lib).then(|| {
+        callable(lib, name).then(|| {
             let s = d.sig();
             let ty = |t: &Ty| if matches!(t.0.k, Kind::ByRef(_)) { "Loc" } else { t.number().unwrap_or_else(|| panic!("{} takes {t}", d.full())).blood() }.to_string();
             let (params, ret): (Vec<String>, String) = (s.params.iter().map(ty).collect(), ty(&s.ret));
@@ -721,8 +757,13 @@ pub fn constant(m: Meth) -> Option<Opd> {
         ("System.Diagnostics.Tracing", "EventSource", "IsEnabled" | "get_IsSupported") => no,
         ("System", "Environment", "get_ProcessorCount") => return None,
         ("System.Runtime.InteropServices", "Marshal", "get_SystemDefaultCharSize") => int(1),
-        ("System", "OperatingSystem", "IsWindows" | "IsMacOS" | "IsBrowser" | "IsAndroid" | "IsIOS" | "IsTvOS" | "IsMacCatalyst" | "IsWasi" | "IsFreeBSD" | "IsWatchOS") if m.0.def.sig().params.is_empty() => no,
-        ("System", "OperatingSystem", "IsLinux") => yes,
+        // A setting for programs that call Apple's own libraries.
+        ("System.Threading", "AutoreleasePool", "get_EnableAutoreleasePool") => no,
+        ("System", "OperatingSystem", "IsBrowser" | "IsAndroid" | "IsIOS" | "IsTvOS" | "IsMacCatalyst" | "IsWasi" | "IsFreeBSD" | "IsWatchOS") if m.0.def.sig().params.is_empty() => no,
+        ("System", "OperatingSystem", "IsWindows") if target() != System::Windows => no,
+        ("System", "OperatingSystem", "IsMacOS") if target() != System::Mac => no,
+        ("System", "OperatingSystem", "IsLinux") if target() != System::Linux => no,
+        ("System", "OperatingSystem", "IsWindows" | "IsMacOS" | "IsLinux") => yes,
         _ => return None,
     })
 }

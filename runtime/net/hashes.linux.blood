@@ -1,0 +1,8 @@
+namespace sdafny
+
+// The object that .NET keeps a hash in, see hashes.blood. The array with the bytes stands in the place of the handle of OpenSSL's object in the struct `LiteHash`.
+
+// called: HashKeeper System.Security.Cryptography System.Security.Cryptography.HashProviderDispenser+EvpHashProvider
+// makes: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider
+// place: HASH_BYTES System.Security.Cryptography.HashProviderDispenser+EvpHashProvider _liteHash._ctx
+// place: HASH_SIZE System.Security.Cryptography.HashProviderDispenser+EvpHashProvider _liteHash._hashSizeInBytes

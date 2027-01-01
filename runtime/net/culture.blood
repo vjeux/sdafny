@@ -44,16 +44,7 @@ fn VM.variable(vm: VM, name: str) -> Option<Vec<u8>> {
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_LoadICU
 pub fn icuLoad() -> i32 { 1 }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_GetDefaultLocaleName
-pub fn icuDefault(p: u64, n: i32, vm: VM) -> i32 fails { Ex } {
-    // As ICU: the first of these variables that is set.
-    let v: Vec<u8> = Vec.new()
-    for k in ["LC_ALL", "LC_MESSAGES", "LANG"] { v = vm.variable(k) ?? { Vec.new() }; if v.len() > 0 { break } }
-    let b: [u8] = v
-    let end: u64 = 0
-    while end < b.len() && b[end] != '.' && b[end] != '@' { end += 1 }
-    let plain = end == 0 || std.bytes.eq(b[0..end], "C") || std.bytes.eq(b[0..end], "POSIX")
-    if vm.putWide(p, n, if plain { "" } else { "en-US" })? { 1 } else { 0 }
-}
+pub fn icuDefault(p: u64, n: i32, vm: VM) -> i32 fails { Ex } { if vm.putWide(p, n, if speaksPlainly(vm) { "" } else { "en-US" })? { 1 } else { 0 } }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLocaleName
 pub fn icuName(name: u64, p: u64, n: i32, vm: VM) -> i32 fails { Ex } { let l = languageOf(vm.wide_text(name)?); if l == L_NONE { return 0 }; if vm.putWide(p, n, nameOfLanguage(l))? { 1 } else { 0 } }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_IsPredefinedLocale

@@ -1,0 +1,13 @@
+namespace sdafny
+
+// What is only so on a Mac.
+
+/// Whether the system asks for no language in particular. A Mac always has one in its settings, and .NET doesn't look at the environment there.
+pub fn speaksPlainly(vm: VM) -> bool { false }
+
+// system: fn version(which: i32) -> i32 = "sd_version";
+// called: Version System.Private.CoreLib System.Version
+// uses: System.Version..ctor(System.Int32,System.Int32,System.Int32)
+/// .NET asks an object of Apple's library.
+/// .NET: Interop+libobjc.GetOperatingSystemVersion()
+pub fn systemVersion(vm: VM, mut th: Th) -> Version needs { Os } fails { Ex } { Version.new_Int32_Int32_Int32(Os.version(0), Os.version(1), Os.version(2), vm, mut th)? }

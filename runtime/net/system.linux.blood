@@ -1,0 +1,13 @@
+namespace sdafny
+
+// What is only so on Linux.
+
+/// Whether the system asks for no language in particular. As ICU: the first of these variables that is set.
+pub fn speaksPlainly(vm: VM) -> bool {
+    let v: Vec<u8> = Vec.new()
+    for k in ["LC_ALL", "LC_MESSAGES", "LANG"] { v = vm.variable(k) ?? { Vec.new() }; if v.len() > 0 { break } }
+    let b: [u8] = v
+    let end: u64 = 0
+    while end < b.len() && b[end] != '.' && b[end] != '@' { end += 1 }
+    end == 0 || std.bytes.eq(b[0..end], "C") || std.bytes.eq(b[0..end], "POSIX")
+}

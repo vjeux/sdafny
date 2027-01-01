@@ -1,0 +1,8 @@
+namespace sdafny
+
+// The object that .NET keeps a hash in, see hashes.blood. The array with the bytes stands in the place of the handle of the object of Apple's library in the struct `LiteHash`.
+
+// called: HashKeeper System.Security.Cryptography System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider
+// makes: System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider
+// place: HASH_BYTES System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider _liteHash._ctx
+// place: HASH_SIZE System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider _liteHash._hashSizeInBytes
