@@ -186,19 +186,19 @@ fn linker() -> ! {
 fn word(o: &[u8], at: usize) -> usize {
     u32::from_le_bytes(o[at..at + 4].try_into().unwrap()) as usize
 }
-/// Where the command with these places is in an object file.
-fn symbols(o: &[u8]) -> usize {
+/// Where the command with these places is in an object file. A file where nothing is left has none.
+fn symbols(o: &[u8]) -> Option<usize> {
     if o.len() < 32 || word(o, 0) != 0xfeedfacf || word(o, 12) != 1 {
         die("this is no object file for a Mac");
     }
     let mut at = 32;
     for _ in 0..word(o, 16) {
         if word(o, at) == 2 {
-            return at;
+            return Some(at);
         }
         at += word(o, at + 4);
     }
-    die("an object file has no names")
+    None
 }
 fn name(o: &[u8], strings: usize, entry: usize) -> String {
     let n = &o[strings + word(o, entry)..];
@@ -206,13 +206,13 @@ fn name(o: &[u8], strings: usize, entry: usize) -> String {
 }
 /// The names that an object file shares with others, and whether it has what they stand for.
 fn names(o: &[u8]) -> Vec<(String, bool)> {
-    let c = symbols(o);
+    let Some(c) = symbols(o) else { return vec![] };
     let (table, n, strings) = (word(o, c + 8), word(o, c + 12), word(o, c + 16));
     // The next byte says what it is: 1 for a shared one, and 0xe without the others for one that stands somewhere in this file.
     (0..n).map(|i| table + 16 * i).filter(|e| o[e + 4] & 0xe1 == 1).map(|e| (name(o, strings, e), o[e + 4] & 0xe != 0)).collect()
 }
 fn renamed(o: &[u8], own: &HashSet<String>, kind: &str) -> Vec<u8> {
-    let c = symbols(o);
+    let Some(c) = symbols(o) else { return o.to_vec() };
     let (table, n, strings, size) = (word(o, c + 8), word(o, c + 12), word(o, c + 16), word(o, c + 20));
     if strings + size != o.len() {
         die("something stands behind the names of an object file");

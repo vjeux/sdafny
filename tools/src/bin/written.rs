@@ -267,4 +267,8 @@ fn main() {
         s2 += c[5].parse::<f64>().unwrap();
     }
     println!("{} commands: {}; {s1:.0} s and {s2:.0} s", rows.len(), count.iter().map(|(k, v)| format!("{v} {k}")).collect::<Vec<_>>().join(", "));
+    for r in rows.values().filter(|r| !["same", "twice"].contains(&r.split('\t').nth(1).unwrap())).take(40) {
+        println!("  {}", r.split('\t').take(4).collect::<Vec<_>>().join(" "));
+    }
+    std::process::exit(count.keys().any(|k| k != "same" && k != "twice") as i32);
 }

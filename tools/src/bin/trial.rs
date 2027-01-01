@@ -3,7 +3,9 @@
 //!     trial pack JOBS BASE RESULTS IDS TO WORD...    puts the command lines together. JOBS is a list for `dafbench`, BASE where its directories lie, and RESULTS what `dafbench run` has written for
 //!                                                    Dafny. Only the jobs in the file IDS come along, and the WORDs stand in front of their arguments. `PROGRAM` stands for the program, see below.
 //!     trial run TRIAL PROGRAM OUT [PAR] [SECONDS]    runs them, and writes to OUT what was different
-//!     trial all DIR OUT                              runs all trials that DIR has. The file `program` in each one says which program it is for, beginning in DIR
+//!     trial all DIR OUT                              runs all trials that DIR has. The file `program` in each one says which program it is for, beginning in DIR.
+//!                                                    A trial can also have a list `commands` instead, one in each line with tabs between the words. They run in its directory, and all have to end with exit code 0.
+//!                                                    `OUT` in a word stands for the directory of this trial in OUT, and `HERE` for that in DIR.
 //!
 //! TO or TRIAL is a directory: `files` with the directories of the jobs, `jobs.tsv`, and `expected` with one text for each. Where the files lie is `@` in the texts.
 //! It needs nothing but this file, so a machine that only has Rust can build it: `rustc -O trial.rs`.
@@ -89,10 +91,15 @@ fn one(program: &Path, words: &[&str], dir: &Path, out: &Path, limit: f64) -> (i
 
 fn all(a: &[String]) {
     let (dir, out) = (Path::new(&a[0]), Path::new(&a[1]));
-    let mut l: Vec<PathBuf> = fs::read_dir(dir).unwrap_or_else(|e| die(&format!("{}: {e}", dir.display()))).map(|e| e.unwrap().path()).filter(|p| p.join("jobs.tsv").exists()).collect();
+    let mut l: Vec<PathBuf> = fs::read_dir(dir).unwrap_or_else(|e| die(&format!("{}: {e}", dir.display()))).map(|e| e.unwrap().path()).filter(|p| p.join("jobs.tsv").exists() || p.join("commands").exists()).collect();
     l.sort();
     let mut good = true;
     for p in l {
+        if p.join("commands").exists() {
+            println!("== {}", p.display());
+            good &= commands(&p, &out.join(p.file_name().unwrap()));
+            continue;
+        }
         let program = dir.join(read(&p.join("program")).trim());
         println!("== {} with {}", p.display(), program.display());
         good &= run(&[p.clone(), program, out.join(p.file_name().unwrap())].map(|p| p.display().to_string()));
@@ -100,6 +107,29 @@ fn all(a: &[String]) {
     if !good {
         exit(1)
     }
+}
+/// Whether all of them ended well. Each one runs, also behind one that did not.
+fn commands(dir: &Path, out: &Path) -> bool {
+    fs::create_dir_all(out).unwrap();
+    let (out, here) = (fs::canonicalize(out).unwrap(), fs::canonicalize(dir).unwrap());
+    let mut good = true;
+    for l in read(&dir.join("commands")).lines().filter(|l| !l.is_empty()) {
+        let words: Vec<String> = l.split('\t').map(|w| w.replace("OUT", out.to_str().unwrap()).replace("HERE", here.to_str().unwrap())).collect();
+        println!("-- {}", words.join(" "));
+        let begin = Instant::now();
+        match Command::new(&words[0]).args(&words[1..]).current_dir(dir).stdin(Stdio::null()).status() {
+            Ok(s) if s.success() => println!("-- {:.1} s", begin.elapsed().as_secs_f64()),
+            Ok(s) => {
+                println!("-- {s} after {:.1} s", begin.elapsed().as_secs_f64());
+                good = false;
+            }
+            Err(e) => {
+                println!("-- {e}");
+                good = false;
+            }
+        }
+    }
+    good
 }
 /// Whether all was the same.
 fn run(a: &[String]) -> bool {

@@ -45,9 +45,6 @@ jobs:
       - name: What macOS says about a crash
         if: failure() && runner.os == 'macOS'
         run: sleep 20; ls -la ~/Library/Logs/DiagnosticReports | head -20; for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips | head -2); do head -c 30000 "$f"; echo; done
-      - name: What else the archive wants to try
-        if: always()
-        run: if [ -f sdafny-test/more.sh ]; then cd sdafny-test && bash more.sh; fi
       # What was different.
       - if: always()
         uses: actions/upload-artifact@v7
