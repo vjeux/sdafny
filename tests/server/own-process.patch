@@ -1,0 +1,142 @@
+--- a/Source/DafnyLanguageServer.Test/DafnyLanguageServerTestBase.cs
++++ b/Source/DafnyLanguageServer.Test/DafnyLanguageServerTestBase.cs
+@@ -71,25 +71,85 @@
+           builder.AddFilter("OmniSharp.Extensions.JsonRpc", LogLevel.None);
+           builder.AddFilter("OmniSharp", LogLevel.Warning);
+           builder.AddFilter("Microsoft.Dafny", dafnyLogLevel);
+-          builder.AddConsole();
++          // The console is for the results.
+         });
+     }
+ 
+     protected virtual void ServerOptionsAction(LanguageServerOptions serverOptions) {
+     }
+ 
+-    protected Task<(ILanguageClient client, ILanguageServer server)> Initialize(Action<LanguageClientOptions> clientOptionsAction, Action<DafnyOptions> serverOptionsAction) {
+-      /*
+-       * I would rather use LanguageServerOptions.RegisterForDisposal, but it doesn't seem to work
+-       * Alternatively one can do Disposable.Add((IDisposable)Server.Services), but we've seen many
+-       * ObjectDisposedExceptions in tests that might relate to this, so let's be more specific and only dispose
+-       * IProjectDatabase
+-       */
++    // The server is a program of its own: the one that SERVER names.
++    protected Task<(ILanguageClient client, ILanguageServer server)> Initialize(Action<LanguageClientOptions> clientOptionsAction, Action<DafnyOptions> serverOptionsAction) => Start(clientOptionsAction, serverOptionsAction);
++
++    private async Task<(ILanguageClient client, ILanguageServer server)> Start(Action<LanguageClientOptions> clientOptionsAction, Action<DafnyOptions> modifyOptions) {
++      var info = new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("SERVER")) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
++      info.ArgumentList.Add("server");
++      foreach (var argument in Arguments(modifyOptions)) {
++        info.ArgumentList.Add(argument);
++      }
++      var process = System.Diagnostics.Process.Start(info);
++      process.ErrorDataReceived += (_, e) => {
++        if (e.Data != null) {
++          output.WriteLine("server: " + e.Data);
++        }
++      };
++      process.BeginErrorReadLine();
+       Disposable.Add(new AnonymousDisposable(() => {
+-        var database = Server.Services.GetRequiredService<IProjectDatabase>();
+-        database.Dispose();
++        try {
++          if (!process.WaitForExit(200)) {
++            process.Kill(true);
++          }
++        } catch (InvalidOperationException) {
++        }
+       }));
+-      return base.Initialize(clientOptionsAction, GetServerOptionsAction(serverOptionsAction));
++      var c = LanguageClient.PreInit(options => {
++        options.WithLoggerFactory(TestOptions.ClientLoggerFactory).WithAssemblies(TestOptions.Assemblies)
++          .ConfigureLogging(x => x.SetMinimumLevel(LogLevel.Trace))
++          .WithAssemblies(typeof(LanguageProtocolTestBase).Assembly, GetType().Assembly)
++          .WithInput(process.StandardOutput.BaseStream).WithOutput(process.StandardInput.BaseStream);
++        clientOptionsAction(options);
++      });
++      Disposable.Add(c);
++      await c.Initialize(CancellationToken);
++      return (c, null);
++    }
++
++    // What a test sets in the options of the server, as its command line.
++    private List<string> Arguments(Action<DafnyOptions> modifyOptions) {
++      var result = new List<string>();
++      var options = DafnyOptions.CreateUsingOldParser(output);
++      options.Set(ProjectManager.UpdateThrottling, 0);
++      options.Set(CachingProjectFileOpener.ProjectFileCacheExpiry, 0);
++      var encoding = options.TypeEncodingMethod;
++      modifyOptions?.Invoke(options);
++      var testCommand = new System.CommandLine.Command("test");
++      foreach (var option in LanguageServer.Options) {
++        testCommand.AddOption(option);
++      }
++      var defaults = testCommand.Parse("test");
++      foreach (var option in LanguageServer.Options) {
++        if (!options.Options.OptionArguments.TryGetValue(option, out var value) || value == null || Equals(value, defaults.GetValueForOption(option))) {
++          continue;
++        }
++        if (value is System.Collections.IEnumerable list and not string) {
++          foreach (var x in list) {
++            result.Add(option.Aliases.First());
++            result.Add(x.ToString());
++          }
++          continue;
++        }
++        var text = value switch {
++          bool b => b ? "true" : "false",
++          QuantifierSyntaxOptions q => q == QuantifierSyntaxOptions.Version3 ? "3" : "4",
++          _ => value.ToString()
++        };
++        result.Add(option.Aliases.First(a => a.StartsWith("--")) + "=" + text);
++      }
++      if (options.TypeEncodingMethod != encoding) {
++        result.Add("--boogie");
++        result.Add("/typeEncoding:" + (options.TypeEncodingMethod == Microsoft.Boogie.CoreOptions.TypeEncoding.Predicates ? "p" : "a"));
++      }
++      return result;
+     }
+ 
+     private sealed class AnonymousDisposable : IDisposable {
+@@ -102,42 +162,6 @@
+       public void Dispose() => Interlocked.Exchange(ref action, null)?.Invoke();
+     }
+ 
+-    private Action<LanguageServerOptions> GetServerOptionsAction(Action<DafnyOptions> modifyOptions) {
+-      var dafnyOptions = DafnyOptions.CreateUsingOldParser(output);
+-      dafnyOptions.Set(ProjectManager.UpdateThrottling, 0);
+-      dafnyOptions.Set(CachingProjectFileOpener.ProjectFileCacheExpiry, 0);
+-      modifyOptions?.Invoke(dafnyOptions);
+-      dafnyOptions.UsingNewCli = true;
+-      LanguageServer.ConfigureDafnyOptionsForServer(dafnyOptions);
+-      ApplyDefaultOptionValues(dafnyOptions);
+-      return options => {
+-        options.WithDafnyLanguageServer(dafnyOptions, () => { });
+-        options.Services.AddSingleton(dafnyOptions);
+-        options.Services.AddSingleton<IProgramVerifier>(serviceProvider => new SlowVerifier(
+-          serviceProvider.GetRequiredService<ILogger<DafnyProgramVerifier>>()
+-        ));
+-        ServerOptionsAction(options);
+-      };
+-    }
+-
+-    private static void ApplyDefaultOptionValues(DafnyOptions dafnyOptions) {
+-      var testCommand = new System.CommandLine.Command("test");
+-      foreach (var serverOption in LanguageServer.Options) {
+-        testCommand.AddOption(serverOption);
+-      }
+-
+-      var result = testCommand.Parse("test");
+-      foreach (var option in LanguageServer.Options) {
+-        if (!dafnyOptions.Options.OptionArguments.ContainsKey(option)) {
+-          var value = result.GetValueForOption(option);
+-
+-          dafnyOptions.SetUntyped(option, value);
+-        }
+-
+-        dafnyOptions.ApplyBinding(option);
+-      }
+-    }
+-
+     protected static string GetFreshTempPath() {
+       return Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+     }

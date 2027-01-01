@@ -1,28 +1,22 @@
 # Plan
 
-sDafny is the [Dafny](https://dafny.org) verifier as one native program, without .NET. First, everything of Dafny and Boogie that `dafny verify` needs was ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
+sDafny is [Dafny](https://dafny.org) as one native program, without .NET. First, all of Dafny and Boogie was ported line by line to [Blood](https://blood-lang.org/), in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus): a translator reads the program as its own compiler understands it and writes the port, so nothing is retyped by hand. Then the parts where the time goes are written anew in Blood, and each of them is held against the port.
 
 Two goals, in this order:
 
 1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
 2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
 
-**Where it stands:** `verify` and `resolve` run without .NET. Step 1 of [the steps](#steps) is done, and so are steps 3 to 5 except for what is named there. The first parts of lever 1 are in, and levers 7 to 9 work. The program in the middle of 30,846 from the internet takes 0.10 seconds instead of 1.36, with its proofs. Step 6, trying to break it, is under way and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+**Where it stands:** every command of Dafny and its language server run without .NET. Step 1 of [the steps](#steps) is done, and so are steps 3 to 6 except for what is named there. The first parts of lever 1 are in, and levers 7 to 9 work. The program in the middle of 30,846 from the internet takes 0.10 seconds instead of 1.36, with its proofs. Step 7, trying to break it, is under way and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
 
 ## What is in the first version
 
-- **`dafny verify` and `dafny resolve`** of Dafny 4.11.0, the current release (commit `fcb2042d`), with the same command line. The command line of Dafny 3 (`dafny /compile:0 FILE.dfy`) works, too, as long as it doesn't compile.
-- **786 C# files with 222,000 lines:** 134,000 lines from Dafny and 88,000 from Boogie 3.5.5, the layer between Dafny and Z3.
-- **What these files use of .NET.** On 2,714 programs, Dafny came to 2,887 methods in 566 classes of .NET's library, and to about 440 methods of other libraries.
-- **Z3 4.12.1**, the official program that comes with Dafny 4.11.0. At first it runs beside sDafny, as it does today.
+- **All commands** of Dafny 4.11.0, the current release (commit `fcb2042d`), with the same command line: `verify`, `resolve`, `build`, `run`, `translate` to eight languages, `test`, `format`, `doc`, `audit`, `generate-tests` and the rest. The command line of Dafny 3 (`dafny FILE.dfy`) works, too.
+- **The language server** (`dafny server`), which editors talk to. In it, a large part of .NET's reflection runs: its libraries look for classes, methods and properties by their names.
+- **Z3 4.12.1**, the version that comes with Dafny 4.11.0, [as a part of the program](z3/README.md). The official program can be used, too.
+- **How much that is:** 147,000 functions from Dafny, Boogie, .NET's library and 40 other libraries. At first only `verify` and `resolve` were planned, which are 786 C# files with 222,000 lines: 134,000 from Dafny and 88,000 from Boogie 3.5.5, the layer between Dafny and Z3.
 
-What is not in it:
-
-- **Compiling** (`build`, `run`, `translate`, `test`), 67,000 lines. This comes later, with a plan of its own. The cut is clean: without these files, the C# compiler misses a name in only 33 places.
-- **The language server,** except for the ten files of it that `verify` uses, and the other commands: `format`, `doc`, `audit`, `measure-complexity`, `generate-tests`, `find-dead-code`.
-- **`--plugin` and `--solver-plugin`**, because they load .NET programs.
-
-Whatever is left out ends with a message that says so. It never answers something else.
+What is not in it: **`--plugin` and `--solver-plugin`**, because they load .NET programs. They end with a message that says so.
 
 ## What "correct" means
 
@@ -64,9 +58,10 @@ Each step has a test that says when it is done. The third and the fourth can be 
 1. **The reference: done.** Dafny 4.11.0 ran on its own test programs, its standard library and nine public projects, with the stand-in for Z3: 3,294 runs with 55,557 questions. For each, [tests/reference](tests/reference/README.md) has the exit code and the hashes of the printed text and of the questions. Each ran twice, once with eight solvers and once with one, and everything was the same.
 2. **C# programs run: under way.** The translator, the runtime, and the library. 6,603 of 8,093 of [.NET's own tests](tests/dotnet/README.md) do the same as with .NET. For the garbage collector, [a program](tools/README.md) goes through all of the translated code and finds no place that uses an object which could have been freed. Still to come: the list of the other tests with the reasons, and random C# programs. *Done when* [.NET's own tests](tests/dotnet/README.md) do the same as with .NET or are listed with the reason why Dafny doesn't need them, random C# programs do the same, too, and the garbage collector passes with a collection at every few allocations.
 3. **Boogie: done** (88,000 lines). Of its own 688 tests, 679 give the same as with .NET in each run: the exit code, the text without times, and the questions. In the other nine, the result depends on timing, with .NET as well. Seven of them print from several threads at once. In one, the text of a question depends on which thread is first: it has an implication `(=> true …)` or not. sDafny mostly asks the one that .NET asks when solvers begin a bit later. The last one has a solver that ends at once: whether Boogie prints a message or waits until the time limit depends on how fast it ends. With one that ends after 0.15 seconds, both wait each time. *Done when* it asks the same questions as the original for each Boogie program that Dafny writes for the reference, and for Boogie's own tests.
-4. **Dafny's own part: done** (134,000 lines): parser, resolver, translation to Boogie. What the three options print is the same for [the whole reference and 3,015 programs from the internet](tests/prints/README.md), and so is every error message in the lists of step 6. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
+4. **Dafny's own part: done** (134,000 lines): parser, resolver, translation to Boogie. What the three options print is the same for [the whole reference and 3,015 programs from the internet](tests/prints/README.md), and so is every error message in the lists of step 7. *Done when* what `--print`, `--rprint` and `--bprint` write is the same for the whole reference, and all error messages are.
 5. **`sdafny verify` as a whole: nearly done.** 3,292 of the 3,294 runs are the same. In the other two, Dafny itself crashes, and .NET's call stack is missing in what sDafny prints. With the real Z3, sDafny's own one, it is the same but for proofs that are close to their time limit. That is also so for [all programs from the internet](tests/corpus/README.md#with-the-real-z3). *Done when* the whole reference is the same: exit codes, text and questions, with one processor and with many. Then once more with the real Z3.
-6. **Try to break it: under way.** DafnyBench and Dafny's own tests only reach 69% of the code in Dafny's core, so this step is as large as the others. So far there are 30,846 command lines with [programs from the internet](tests/corpus/README.md), Dafny's tests [with their own options](tests/own-run/README.md), [what Dafny prints of a program](tests/prints/README.md), and 19,991 programs [with small mistakes](tests/mutants/README.md). The same programs also run with [the new type system](tests/new-types/README.md), 32,760 command lines, all with the same result. *Done when*:
+6. **The other commands and the language server: done.** [The command lines](tests/commands/README.md) for compiling, running, formatting, audits and documentation write the same files and print the same. [The language server](tests/server/README.md) does the same in all of Dafny's own tests of it, and gives the same answers at places all over Dafny's test programs. *Done when* that is so.
+7. **Try to break it: under way.** DafnyBench and Dafny's own tests only reach 69% of the code in Dafny's core, so this step is as large as the others. So far there are 30,846 command lines with [programs from the internet](tests/corpus/README.md), Dafny's tests [with their own options](tests/own-run/README.md), [what Dafny prints of a program](tests/prints/README.md), and 19,991 programs [with small mistakes](tests/mutants/README.md). The same programs also run with [the new type system](tests/new-types/README.md), 32,760 command lines, all with the same result. *Done when*:
    - every call, name and exception in the C# compiler's trees is counted and found in the Blood code, and losses that are put in on purpose are found;
    - each of the 1,138 places that report an error has a test that reaches it on both sides, or is listed as not reached: **done**, [937 are reached](tests/messages/README.md), and for the others the list says why not;
    - Dafny's own tests are the same with the options that each of them asks for;
@@ -74,9 +69,9 @@ Each step has a test that says when it is done. The third and the fourth can be 
    - somebody who did not write a part has read it against the original.
 
    **The first release comes after this step,** as correct as we can show and not yet tuned.
-7. **The parts where the time goes, written anew** (levers 1 to 6), one at a time. *Each is done when* the whole reference is still the same, the new part and the translated one give the same on random programs, and the time is measured. Then the translated one leaves the program and stays as a test.
-8. **Z3** (levers 7 to 10): levers 7 to 9 work, see [z3](z3/README.md). All recorded questions have the same answers. It becomes the default when no proof takes longer with it than with the official Z3.
-9. **Macs, Linux on ARM, and Windows,** with the same reference.
+8. **The parts where the time goes, written anew** (levers 1 to 6), one at a time. *Each is done when* the whole reference is still the same, the new part and the translated one give the same on random programs, and the time is measured. Then the translated one leaves the program and stays as a test.
+9. **Z3** (levers 7 to 10): levers 7 to 9 work, see [z3](z3/README.md). All recorded questions have the same answers. It becomes the default when no proof takes longer with it than with the official Z3.
+10. **Macs, Linux on ARM, and Windows,** with the same reference. Macs and Windows are for the first release, too.
 
 ## The levers
 

@@ -1,0 +1,42 @@
+# The language server
+
+`sdafny server` is what an editor talks to. It is Dafny's own server, translated like the rest, with the libraries below it: OmniSharp's server, its container DryIoc, MediatR, and Newtonsoft for JSON. Much of that finds its classes, methods and properties while it runs, so this is also the test for [reflection](../../server/server.blood).
+
+There are three tests, from small to large.
+
+## A small server
+
+[small.cs](small.cs) is a server with OmniSharp's libraries, without Dafny: two handlers, for texts and for what is shown under the mouse. It answers letter for letter as with .NET.
+
+## Dafny's own tests of its server
+
+Dafny has 631 of them (`DafnyLanguageServer.Test`). There the server is a part of the test program. With [the change here](own-process.patch) the tests start the program that the variable `SERVER` names, and talk to it as an editor does. So both servers can be asked the same.
+
+- **574 pass with `dafny server`, and the same 574 with `sdafny server`.** With .NET, five of them sometimes fail, because they expect to see a state on the way that may be over too soon.
+- 46 fail with both: 41 of them look into the server from inside or give it a part that only the test has, which needs the server in the same program. Five are about the time that something takes.
+- 11 are skipped by Dafny.
+- The tests of plugins are left out. They load .NET programs into the server, which sDafny doesn't do.
+
+[expected.tsv](expected.tsv) has what comes out of each.
+
+```
+cd DAFNY-SOURCES && git apply SDAFNY/tests/server/own-process.patch
+(cd Source/DafnyLanguageServer.Test && rm -r Plugins _plugins && dotnet build -c Release)
+PATH=DAFNY-RELEASE/z3/bin:$PATH    # Z3 has to be there as `z3`
+tools/target/release/servertests .../DafnyLanguageServer.Test.dll .../xunit.console.dll expected.tsv OUT SERVER
+```
+
+## What an editor asks, all over a file
+
+`editor` in [tools](../../tools/README.md) opens a file in two servers, asks each of them everything that Dafny's server knows at places all over the file, changes the file, and asks again: what is shown under the mouse, definitions, uses, names to complete, signatures, renaming, symbols, what can be done about a message, formatting, counterexamples. All answers have to be the same, letter for letter, and so has what the servers say about the file whenever they have come to rest.
+
+A third of Dafny's integration tests, 643 files, gave 69,969 answers.
+
+- 631 files: everything the same.
+- 6: not the same twice with Dafny either. In five of them, an iterator has two sets of proofs that write to one place, and the last one counts.
+- 5: neither server comes to rest, because proofs reach no end or a question gets no answer.
+- 1: on `git-issue-2134.dfy`, Dafny goes around in a circle forever. sDafny runs out of stack.
+
+```
+editor --files LIST --out OUT --par 40 --again -- dafny server OPTIONS -- sdafny server OPTIONS
+```
