@@ -737,6 +737,15 @@ impl Mod {
             })
             .collect()
     }
+    /// The same for everything in the assembly that has attributes.
+    pub fn all_attribute_values(&'static self) -> Vec<(Meth, &'static [u8])> {
+        (1..=self.m.rows(CUSTOM_ATTRIBUTE))
+            .filter_map(|r| {
+                let (t, c) = Kinds::CustomAttributeType.read(self.m.get(CUSTOM_ATTRIBUTE, r, 1));
+                Some((self.method_known((t as u32) << 24 | c)?, self.m.blob(CUSTOM_ATTRIBUTE, r, 2)))
+            })
+            .collect()
+    }
     /// The method that a token means, if the files have it.
     pub fn method_known(&'static self, token: u32) -> Option<Meth> {
         let row = token & 0xff_ffff;

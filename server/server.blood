@@ -117,6 +117,10 @@ namespace sdafny
 // reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyTextDocumentHandler
 // reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyWorkspaceSymbolHandler
 
+// Everything that the editor and the server send each other: what goes to a handler, what comes back from it, and what the server sends by itself.
+// reflects all: OmniSharp.Extensions.LanguageProtocol MediatR MediatR.IBaseRequest
+// reflects all: DafnyLanguageServer MediatR MediatR.IBaseRequest
+
 // What it makes for the arguments of an interface: each request goes through this chain.
 // reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.JsonRpcServerServiceCollectionExtensions+RequestHandler`2 for MediatR MediatR.IRequestHandler`2
 // reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.JsonRpcServerServiceCollectionExtensions+RequestHandlerDecorator`2 for MediatR MediatR.IRequestHandler`2
@@ -195,3 +199,6 @@ namespace sdafny
 // Classes of the container whose members it puts into its own expressions.
 // reflects: OmniSharp.Extensions.JsonRpc DryIoc.HiddenDisposable
 // reflects: OmniSharp.Extensions.JsonRpc DryIoc.ResolutionScopeName
+
+// What a library of .NET reads by its name: the attribute that stands for none of its kind.
+// reflects: System.ObjectModel System.ComponentModel.TypeConverterAttribute

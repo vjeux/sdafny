@@ -1,0 +1,23 @@
+namespace sdafny
+
+// Newtonsoft, which writes and reads objects as JSON. It turns access to a property into code while it runs. Nothing makes code here, so it takes its other way, which calls members by their names.
+
+// uses: Newtonsoft.Json Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory.get_Instance()
+// names: Newtonsoft.Json Newtonsoft.Json.Utilities.ReflectionDelegateFactory
+/// .NET: Newtonsoft.Json.Utilities.ExpressionReflectionDelegateFactory.get_Instance()
+pub fn jsonMembers(vm: VM, mut th: Th) -> ReflectionDelegateFactory needs { Os } fails { Ex } { LateBoundReflectionDelegateFactory.get_Instance(vm, mut th)? }
+
+// An exception in a property goes to the caller as it is, and not in a `TargetInvocationException`, as with code that is made for the property.
+// uses virtual: System.Reflection.PropertyInfo.GetValue(System.Object,System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo)
+// uses virtual: System.Reflection.PropertyInfo.SetValue(System.Object,System.Object,System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo)
+// uses virtual: System.Reflection.ConstructorInfo.Invoke(System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo)
+// uses virtual: System.Reflection.MethodBase.Invoke(System.Object,System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo)
+const BARE: i32 = 0x2000000
+/// .NET in Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory+<>c__DisplayClass6_0`1.<CreateGet>b__0: System.Reflection.PropertyInfo.GetValue(System.Object,System.Object[])
+pub fn jsonGet(p: PropertyInfo, o: Object, index: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { PropertyInfo.GetValue_v27327(p, o, BARE, Binder.null, index, CultureInfo.null, vm, mut th)? }
+/// .NET in Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory+<>c__DisplayClass9_0`1.<CreateSet>b__0: System.Reflection.PropertyInfo.SetValue(System.Object,System.Object,System.Object[])
+pub fn jsonSet(p: PropertyInfo, o: Object, v: Object, index: Arr, vm: VM, mut th: Th) needs { Os } fails { Ex } { PropertyInfo.SetValue_v27332(p, o, v, BARE, Binder.null, index, CultureInfo.null, vm, mut th)? }
+/// .NET in Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory+<>c__DisplayClass3_0.<CreateParameterizedConstructor>b__0: System.Reflection.ConstructorInfo.Invoke(System.Object[])
+pub fn jsonNew(c: ConstructorInfo, args: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { ConstructorInfo.Invoke_v(c, BARE, Binder.null, args, CultureInfo.null, vm, mut th)? }
+/// .NET in Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory+<>c__DisplayClass5_0`1.<CreateDefaultConstructor>b__1: System.Reflection.ConstructorInfo.Invoke(System.Object[])
+pub fn jsonNewBare(c: ConstructorInfo, args: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { ConstructorInfo.Invoke_v(c, BARE, Binder.null, args, CultureInfo.null, vm, mut th)? }
