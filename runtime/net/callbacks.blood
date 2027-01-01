@@ -10,7 +10,7 @@ const CALL_SIGNAL: u32 = 3
 
 @overflow(wrap) fn listen(kind: u32, f: u64, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     vm.stv(G_CALLS + kind, f.to_u32())
-    if vm.cas(G_CALLS + 4, 0, 1) { if vm.newThread(0, true, 0, mut th) == 0 { fail Ex { v: EX_MEMORY } } }
+    if vm.cas(G_CALLS + CALLS, 0, 1) { if vm.newThread(0, true, 0, mut th) == 0 { fail Ex { v: EX_MEMORY } } }
     Os.listen(kind.to_i32())
 }
 /// .NET: libSystem.Native!SystemNative_RegisterForSigChld

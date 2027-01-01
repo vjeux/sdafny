@@ -83,11 +83,12 @@ pub const G_EVENT_END: u32 = CONTROL + 15 * 16 + 4
 pub const G_THREAD_NUMBER: u32 = CONTROL + 15 * 16 + 5
 /// The environment as a text, once the program has changed it.
 pub const G_ENV: u32 = CONTROL + 15 * 16 + 7
-/// What the system can call: see `net/callbacks.blood`.
+/// What the system can call: so many methods, and a word behind them. See `net/callbacks.blood`.
 pub const G_CALLS: u32 = CONTROL + 15 * 16 + 8
+pub const CALLS: u32 = 4
 /// A lock for the types that the running program makes, and how many there are: see net/members.blood.
-pub const G_MORE_LOCK: u32 = CONTROL + 15 * 16 + 9
-pub const G_MORE: u32 = CONTROL + 15 * 16 + 10
+pub const G_MORE_LOCK: u32 = G_CALLS + CALLS + 1
+pub const G_MORE: u32 = G_MORE_LOCK + 1
 /// The thread that ends the program.
 pub const G_LEAVES: u32 = CONTROL + 15 * 16 + 6
 pub const G_HANDLE_LOCK: u32 = CONTROL + 16 * 16

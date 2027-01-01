@@ -1,0 +1,10 @@
+namespace sdafny
+
+// MediatR, through which each request goes to its handler. When that throws, it looks for somebody who handles the exception, by the type of the exception, which can be any. Nobody does so in Dafny's server or in OmniSharp, so there is nobody to find.
+
+// by name: System.Private.CoreLib System.Collections.Generic.List`1[System.Object]
+// names: System.Collections.Generic.IList`1
+/// .NET: MediatR.Pipeline.RequestExceptionProcessorBehavior`2.GetExceptionHandlers(!0,System.Type,System.Reflection.MethodInfo&)
+pub fn noHandlers(this: Object, request: Object, t: Type, method: Loc, vm: VM, mut th: Th) -> IList_1 needs { Os } fails { Ex } { vm.putLat(method, 0, 0); IList_1 { r: makeByClass(C_List_Object, vm, mut th)?.r } }
+/// .NET: MediatR.Pipeline.RequestExceptionActionProcessorBehavior`2.GetActionsForException(System.Type,!0,System.Reflection.MethodInfo&)
+pub fn noActions(this: Object, t: Type, request: Object, method: Loc, vm: VM, mut th: Th) -> IList_1 needs { Os } fails { Ex } { vm.putLat(method, 0, 0); IList_1 { r: makeByClass(C_List_Object, vm, mut th)?.r } }
