@@ -1,0 +1,18 @@
+namespace sdafny
+
+// The extension of VS Code for Dafny calls `dotnet --list-runtimes` before anything else, and does nothing if there is no .NET, even if its settings name another program for Dafny. Here sDafny gives that answer. So it can stand for .NET, too: then the setting `dafny.dotnetExecutablePath` names it as well.
+// Dafny has no such option and ends with "unknown switch".
+
+// uses: DafnyDriver Microsoft.Dafny.DafnyBackwardsCompatibleCli.Main(System.String[])
+
+/// .NET in Dafny.Dafny.Main: Microsoft.Dafny.DafnyBackwardsCompatibleCli.Main(System.String[])
+pub fn mainOrRuntimes(args: Arr, vm: VM, mut th: Th) -> Task_1_Int32 needs { Os } fails { Ex } {
+    if vm.args.len() == 1 && std.bytes.eq(vm.args[0].view_of(), "--list-runtimes") {
+        write(1, "Microsoft.NETCore.App 8.0.19 [inside of sDafny]\n")
+        Os.exit(0)
+    }
+    let sf = th.enter(2, vm)
+    vm.root(sf, args.r)
+    on_DafnyBackwardsCompatibleCli(vm, mut th)?
+    leave(DafnyBackwardsCompatibleCli.Main(args, vm, mut th)?, sf, mut th)
+}

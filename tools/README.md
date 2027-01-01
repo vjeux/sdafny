@@ -1,10 +1,11 @@
 # Tools
 
-Programs that measure Dafny and compare two verifiers. They are written in Rust, need no other packages, and run on Linux: `cargo build --release`. `trial`, `written` and `editor` run on Macs and Windows, too.
+Programs that measure Dafny and compare two verifiers. They are written in Rust, need no other packages, and run on Linux: `cargo build --release`. `trial`, `written`, `editor` and `vscode` run on Macs and Windows, too.
 
 - **`dafbench`** runs a list of command lines and writes down what each one cost and answered. It keeps the time of the verifier apart from the time of Z3. `dafbench check` holds a run against [the reference](../tests/reference/README.md) and the other lists beside it, and `dafbench same` compares two runs byte by byte.
 - **`written`** runs commands that write files (`translate`, `build`, `format`, `doc`) with two programs and compares the files, the exit codes and what is printed: see [tests/commands](../tests/commands/README.md).
 - **`editor`** opens files in two language servers, asks both everything that an editor can ask, and compares the answers. **`servertests`** runs Dafny's own tests of its server with another one: see [tests/server](../tests/server/README.md).
+- **`vscode`** starts VS Code with its extension for Dafny, once with sDafny and once with Dafny, and compares what it shows: see [tests/vscode](../tests/vscode/README.md).
 - **`fakez3`** stands in for Z3. It says `unsat` to every question at once, and can write down each question (`FAKEZ3_DIR`) or its hash (`FAKEZ3_HASHES`). So it shows what Dafny itself costs, and what it asks.
 - **`askz3`** gives recorded questions to one or more solvers and compares their answers, their searches and their times. With `--shuffle K` it asks each question again with its axioms in K other orders.
 - **`resets`** checks whether an answer depends on what the solver did before.

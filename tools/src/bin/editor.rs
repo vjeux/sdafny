@@ -11,6 +11,10 @@
 //! is ghost, the marks at the lines) whenever it has come to rest. What it says on the way there depends on the time. Random names
 //! are left out, and so are .NET's call stacks.
 //!
+//! editor --messages LIST --files LIST --out DIR [--par N] [--timeout SECS] -- FIRST ARGS... -- SECOND ARGS...
+//!   Sends each message of a list to both servers, with the first file open, and compares what comes back. LIST has a line of JSON for
+//!   each: `method`, `asks` if it wants an answer, and `params` if there are any. `URI` in it is the file, and `ROOT` its directory.
+//!
 //! OUT/results.tsv: file, what differs (`same`, `answers`, `refused`, `ended`, `late`, `twice`), how many answers, and for both servers
 //! the milliseconds until the first answer, until the file is resolved, until it is verified, and for all questions together.
 //! OUT/N.txt: how they differ.
@@ -242,6 +246,11 @@ impl Server {
     fn next(&mut self, t: Duration) -> R<bool> {
         match self.from.recv_timeout(t) {
             Ok(m) => {
+                // What the server asks: VS Code has no settings for it, and says yes to everything else.
+                if let (J::Num(id), J::Str(method)) = (m.j.get("id"), m.j.get("method")) {
+                    let none = vec!["null"; m.j.get("params").get("items").list().len()].join(",");
+                    self.send(format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{}}}", if method == "workspace/configuration" { format!("[{none}]") } else { "null".into() }));
+                }
                 self.all.push(m);
                 Ok(true)
             }
@@ -251,9 +260,13 @@ impl Server {
     }
     /// Asks, and waits for the answer: its place in `all`.
     fn ask(&mut self, method: &str, params: &str) -> R<usize> {
+        self.ask_as(method, &format!(",\"params\":{params}"))
+    }
+    /// The same with the whole rest of the message, which can have no `params`.
+    fn ask_as(&mut self, method: &str, rest: &str) -> R<usize> {
         self.asked += 1;
         let id = self.asked;
-        self.send(format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":{},\"params\":{params}}}", quoted(method)));
+        self.send(format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":{}{rest}}}", quoted(method)));
         let (end, mut k) = (Instant::now() + self.wait, self.all.len());
         loop {
             while k < self.all.len() {
@@ -404,8 +417,8 @@ fn in_order(m: &J) -> String {
 }
 
 const LAST: [&str; 5] = ["textDocument/publishDiagnostics", "dafny/textDocument/symbolStatus", "dafny/compilation/status", "dafny/ghost/diagnostics", "dafny/verification/status/gutter"];
-/// What an editor says that it can do: as much as VS Code.
-const CAN: &str = r#"{"workspace":{"applyEdit":true,"workspaceEdit":{"documentChanges":true},"didChangeConfiguration":{"dynamicRegistration":true},"didChangeWatchedFiles":{"dynamicRegistration":true},"symbol":{"dynamicRegistration":true},"configuration":false,"workspaceFolders":true},"textDocument":{"publishDiagnostics":{"relatedInformation":true,"versionSupport":false,"tagSupport":{"valueSet":[1,2]}},"synchronization":{"dynamicRegistration":true,"willSave":true,"willSaveWaitUntil":true,"didSave":true},"completion":{"dynamicRegistration":true,"contextSupport":true,"completionItem":{"snippetSupport":true,"documentationFormat":["markdown","plaintext"]}},"hover":{"dynamicRegistration":true,"contentFormat":["markdown","plaintext"]},"signatureHelp":{"dynamicRegistration":true},"definition":{"dynamicRegistration":true,"linkSupport":true},"references":{"dynamicRegistration":true},"documentSymbol":{"dynamicRegistration":true,"hierarchicalDocumentSymbolSupport":true},"codeAction":{"dynamicRegistration":true,"codeActionLiteralSupport":{"codeActionKind":{"valueSet":["","quickfix","refactor"]}},"resolveSupport":{"properties":["edit"]}},"formatting":{"dynamicRegistration":true},"rename":{"dynamicRegistration":true,"prepareSupport":true}},"window":{"workDoneProgress":false}}"#;
+/// What an editor says that it can do: word for word what VS Code 1.151 says with the extension for Dafny.
+const CAN: &str = r#"{"workspace":{"applyEdit":true,"workspaceEdit":{"documentChanges":true,"resourceOperations":["create","rename","delete"],"failureHandling":"textOnlyTransactional","normalizesLineEndings":true,"changeAnnotationSupport":{"groupsOnLabel":true}},"configuration":true,"didChangeWatchedFiles":{"dynamicRegistration":true,"relativePatternSupport":true},"symbol":{"dynamicRegistration":true,"symbolKind":{"valueSet":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26]},"tagSupport":{"valueSet":[1]},"resolveSupport":{"properties":["location.range"]}},"codeLens":{"refreshSupport":true},"executeCommand":{"dynamicRegistration":true},"didChangeConfiguration":{"dynamicRegistration":true},"workspaceFolders":true,"foldingRange":{"refreshSupport":true},"semanticTokens":{"refreshSupport":true},"fileOperations":{"dynamicRegistration":true,"didCreate":true,"didRename":true,"didDelete":true,"willCreate":true,"willRename":true,"willDelete":true},"inlineValue":{"refreshSupport":true},"inlayHint":{"refreshSupport":true},"diagnostics":{"refreshSupport":true}},"textDocument":{"publishDiagnostics":{"relatedInformation":true,"versionSupport":false,"tagSupport":{"valueSet":[1,2]},"codeDescriptionSupport":true,"dataSupport":true},"synchronization":{"dynamicRegistration":true,"willSave":true,"willSaveWaitUntil":true,"didSave":true},"completion":{"dynamicRegistration":true,"contextSupport":true,"completionItem":{"snippetSupport":true,"commitCharactersSupport":true,"documentationFormat":["markdown","plaintext"],"deprecatedSupport":true,"preselectSupport":true,"tagSupport":{"valueSet":[1]},"insertReplaceSupport":true,"resolveSupport":{"properties":["documentation","detail","additionalTextEdits"]},"insertTextModeSupport":{"valueSet":[1,2]},"labelDetailsSupport":true},"insertTextMode":2,"completionItemKind":{"valueSet":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]},"completionList":{"itemDefaults":["commitCharacters","editRange","insertTextFormat","insertTextMode","data"]}},"hover":{"dynamicRegistration":true,"contentFormat":["markdown","plaintext"]},"signatureHelp":{"dynamicRegistration":true,"signatureInformation":{"documentationFormat":["markdown","plaintext"],"parameterInformation":{"labelOffsetSupport":true},"activeParameterSupport":true},"contextSupport":true},"definition":{"dynamicRegistration":true,"linkSupport":true},"references":{"dynamicRegistration":true},"documentHighlight":{"dynamicRegistration":true},"documentSymbol":{"dynamicRegistration":true,"symbolKind":{"valueSet":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26]},"hierarchicalDocumentSymbolSupport":true,"tagSupport":{"valueSet":[1]},"labelSupport":true},"codeAction":{"dynamicRegistration":true,"isPreferredSupport":true,"disabledSupport":true,"dataSupport":true,"resolveSupport":{"properties":["edit"]},"codeActionLiteralSupport":{"codeActionKind":{"valueSet":["","quickfix","refactor","refactor.extract","refactor.inline","refactor.rewrite","source","source.organizeImports"]}},"honorsChangeAnnotations":true},"codeLens":{"dynamicRegistration":true},"formatting":{"dynamicRegistration":true},"rangeFormatting":{"dynamicRegistration":true,"rangesSupport":true},"onTypeFormatting":{"dynamicRegistration":true},"rename":{"dynamicRegistration":true,"prepareSupport":true,"prepareSupportDefaultBehavior":1,"honorsChangeAnnotations":true},"documentLink":{"dynamicRegistration":true,"tooltipSupport":true},"typeDefinition":{"dynamicRegistration":true,"linkSupport":true},"implementation":{"dynamicRegistration":true,"linkSupport":true},"colorProvider":{"dynamicRegistration":true},"foldingRange":{"dynamicRegistration":true,"rangeLimit":5000,"lineFoldingOnly":true,"foldingRangeKind":{"valueSet":["comment","imports","region"]},"foldingRange":{"collapsedText":false}},"declaration":{"dynamicRegistration":true,"linkSupport":true},"selectionRange":{"dynamicRegistration":true},"callHierarchy":{"dynamicRegistration":true},"semanticTokens":{"dynamicRegistration":true,"tokenTypes":["namespace","type","class","enum","interface","struct","typeParameter","parameter","variable","property","enumMember","event","function","method","macro","keyword","modifier","comment","string","number","regexp","operator","decorator"],"tokenModifiers":["declaration","definition","readonly","static","deprecated","abstract","async","modification","documentation","defaultLibrary"],"formats":["relative"],"requests":{"range":true,"full":{"delta":true}},"multilineTokenSupport":false,"overlappingTokenSupport":false,"serverCancelSupport":true,"augmentsSyntaxTokens":true},"linkedEditingRange":{"dynamicRegistration":true},"typeHierarchy":{"dynamicRegistration":true},"inlineValue":{"dynamicRegistration":true},"inlayHint":{"dynamicRegistration":true,"resolveSupport":{"properties":["tooltip","textEdits","label.tooltip","label.location","label.command"]}},"diagnostic":{"dynamicRegistration":true,"relatedDocumentSupport":false}},"window":{"showMessage":{"messageActionItem":{"additionalPropertiesSupport":true}},"showDocument":{"support":true},"workDoneProgress":true},"general":{"staleRequestSupport":{"cancel":true,"retryOnContentModified":["textDocument/semanticTokens/full","textDocument/semanticTokens/range","textDocument/semanticTokens/full/delta"]},"regularExpressions":{"engine":"ECMAScript","version":"ES2020"},"markdown":{"parser":"marked","version":"1.1.0"},"positionEncodings":["utf-16"]},"notebookDocument":{"synchronization":{"dynamicRegistration":true,"executionSummarySupport":true}}}"#;
 
 struct Session<'a> {
     s: Server,
@@ -506,12 +519,17 @@ fn uri(p: &Path) -> String {
     format!("file://{}", s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>())
 }
 
+/// What an editor says first.
+fn begin(dir: &Path) -> String {
+    let root = quoted(&uri(dir));
+    format!("{{\"processId\":{},\"clientInfo\":{{\"name\":\"Visual Studio Code\",\"version\":\"1.151.1\"}},\"locale\":\"en\",\"rootPath\":{},\"rootUri\":{root},\"capabilities\":{CAN},\"trace\":\"off\",\"workspaceFolders\":[{{\"uri\":{root},\"name\":\"w\"}}]}}", std::process::id(), quoted(&dir.display().to_string()))
+}
 fn session(cmd: &[String], file: &Path, text: &str, project: bool, asks: usize, wait: Duration, h: &mut Heard) -> R<()> {
     let dir = file.parent().unwrap();
     let t = Instant::now();
-    let (name, root) = (uri(file), quoted(&uri(dir)));
+    let name = uri(file);
     let mut s = Server::start(cmd, dir, wait);
-    let k = s.ask("initialize", &format!("{{\"processId\":{},\"clientInfo\":{{\"name\":\"editor\",\"version\":\"1\"}},\"locale\":\"en\",\"rootPath\":{},\"rootUri\":{root},\"capabilities\":{CAN},\"trace\":\"off\",\"workspaceFolders\":[{{\"uri\":{root},\"name\":\"w\"}}]}}", std::process::id(), quoted(&dir.display().to_string())));
+    let k = s.ask("initialize", &begin(dir));
     let err = s.err.clone();
     let mut s = Session { s, h, doc: format!("{{\"uri\":{}}}", quoted(&name)), uri: name, project, step: "start" };
     let r = k.and_then(|k| {
@@ -606,6 +624,93 @@ fn hear(cmd: &[String], file: &Path, text: &str, project: bool, asks: usize, wai
     h
 }
 
+// ---------------------------------------------------------------- single messages
+
+/// What one server does with each of these messages. It is started again when it has ended, and after a message that can change what it knows.
+fn told(cmd: &[String], file: &Path, text: &str, list: &[(usize, &str)], wait: Duration) -> Vec<(usize, String)> {
+    let dir = file.parent().unwrap();
+    let (name, root) = (uri(file), uri(dir));
+    let start = || {
+        let mut s = Server::start(cmd, dir, wait);
+        let _ = s.ask("initialize", &begin(dir));
+        s.tell("initialized", "{}");
+        s.tell("textDocument/didOpen", &format!("{{\"textDocument\":{{\"uri\":{},\"languageId\":\"dafny\",\"version\":1,\"text\":{}}}}}", quoted(&name), quoted(text)));
+        let _ = s.rest(&name, 1);
+        s
+    };
+    let (mut s, mut r) = (start(), vec![]);
+    for &(k, l) in list {
+        let m = Parse(l.as_bytes(), 0).value().unwrap();
+        let method = m.get("method").str();
+        let params = m.get("params").text().replace("\"URI\"", &quoted(&name)).replace("\"ROOT/", &format!("\"{root}/"));
+        // Without `params` at all is something else than `null`.
+        let params = if l.contains("\"params\"") { format!(",\"params\":{params}") } else { String::new() };
+        let mut said = String::new();
+        let mut ended = false;
+        // Then an easy question, to see whether it still answers.
+        for (method, params, asks) in [(method, params, m.get("asks") == &J::Bool(true)), ("textDocument/hover", format!(",\"params\":{{\"textDocument\":{{\"uri\":{}}},\"position\":{}}}", quoted(&name), place(4, 6)), true)] {
+            if !asks {
+                s.send(format!("{{\"jsonrpc\":\"2.0\",\"method\":{}{params}}}", quoted(method)));
+                continue;
+            }
+            match s.ask_as(method, &params) {
+                Ok(k) => said.push_str(&format!("{}\n", without_number(&plain(&s.all[k].raw)))),
+                Err(Stop::Late(_)) => said.push_str("no answer\n"),
+                Err(Stop::Ended) => {
+                    std::thread::sleep(Duration::from_millis(100));
+                    said.push_str(&format!("it ended: {}\n", String::from_utf8_lossy(&s.err.lock().unwrap())));
+                    ended = true;
+                    break;
+                }
+            }
+        }
+        r.push((k, said));
+        if ended || ["textDocument/did", "notebook", "workspace/did", "workspace/will"].iter().any(|p| method.starts_with(p)) {
+            s = start();
+        }
+    }
+    r
+}
+/// An answer without the number of its question.
+fn without_number(m: &str) -> String {
+    let Some(J::Obj(mut l)) = Parse(m.as_bytes(), 0).value() else { return m.into() };
+    l.retain(|p| p.0 != "id");
+    // Counterexamples come in the order in which the proofs have ended.
+    for (_, v) in &mut l {
+        if let J::List(v) = v {
+            if v.iter().all(|x| x.get("assumption") != &J::Null) {
+                v.sort_by_key(J::text);
+            }
+        }
+    }
+    J::Obj(l).text()
+}
+/// Sends all messages to both, and writes down how they differ. How many do?
+fn messages(cmds: &[Vec<String>; 2], list: &str, file: &Path, out: &Path, par: usize, wait: Duration) -> usize {
+    let text = fs::read_to_string(file).unwrap();
+    let all: Vec<(usize, &str)> = list.lines().enumerate().collect();
+    let both: Vec<BTreeMap<usize, String>> = cmds
+        .iter()
+        .map(|cmd| {
+            std::thread::scope(|s| {
+                let l: Vec<_> = (0..par).map(|k| all.iter().copied().skip(k).step_by(par).collect::<Vec<_>>()).map(|l| (l, &text)).map(|(l, text)| s.spawn(move || told(cmd, file, text, &l, wait))).collect();
+                l.into_iter().flat_map(|t| t.join().unwrap()).collect()
+            })
+        })
+        .collect();
+    let mut o = String::new();
+    let mut n = 0;
+    for (k, l) in &all {
+        if both[0][k] != both[1][k] {
+            n += 1;
+            o.push_str(&format!("## {l}\n- {}+ {}\n", both[0][k], both[1][k]));
+        }
+    }
+    fs::write(out.join("messages.txt"), &o).unwrap();
+    println!("{} messages, {} the same", all.len(), all.len() - n);
+    n
+}
+
 // ---------------------------------------------------------------- all files
 
 /// What one has said and not the other.
@@ -629,11 +734,12 @@ fn differ(a: &Heard, b: &Heard) -> String {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let (mut files, mut out, mut par, mut asks, mut wait, mut project, mut again) = (String::new(), PathBuf::new(), 8, 12, 120, false, false);
+    let (mut files, mut list_of, mut out, mut par, mut asks, mut wait, mut project, mut again) = (String::new(), String::new(), PathBuf::new(), 8, 12, 120, false, false);
     let mut next = || args.next();
     while let Some(a) = next() {
         match a.as_str() {
             "--files" => files = next().unwrap(),
+            "--messages" => list_of = next().unwrap(),
             "--out" => out = next().unwrap().into(),
             "--par" => par = next().unwrap().parse().unwrap(),
             "--asks" => asks = next().unwrap().parse().unwrap(),
@@ -657,6 +763,10 @@ fn main() {
     let list: Vec<PathBuf> = fs::read_to_string(&files).unwrap().lines().filter(|l| !l.is_empty()).map(|l| whole(Path::new(l))).collect();
     let (at, results) = (AtomicUsize::new(0), Mutex::new(vec![]));
     let wait = Duration::from_secs(wait);
+    if !list_of.is_empty() {
+        let n = messages(&cmds, &fs::read_to_string(&list_of).unwrap(), &list[0], &out, par, wait);
+        std::process::exit((n > 0) as i32);
+    }
     std::thread::scope(|s| {
         for _ in 0..par {
             s.spawn(|| loop {

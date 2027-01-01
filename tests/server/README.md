@@ -2,7 +2,7 @@
 
 `sdafny server` is what an editor talks to. It is Dafny's own server, translated like the rest, with the libraries below it: OmniSharp's server, its container DryIoc, MediatR, and Newtonsoft for JSON. Much of that finds its classes, methods and properties while it runs, so this is also the test for [reflection](../../server/server.blood).
 
-There are three tests, from small to large.
+There are five tests, from small to large.
 
 ## A small server
 
@@ -26,9 +26,24 @@ PATH=DAFNY-RELEASE/z3/bin:$PATH    # Z3 has to be there as `z3`
 tools/target/release/servertests .../DafnyLanguageServer.Test.dll .../xunit.console.dll expected.tsv OUT SERVER
 ```
 
+## Every message of the protocol
+
+[messages.jsonl](messages.jsonl) has 639 messages to a server: each one that version 3.17 of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) has and the four of Dafny's own, with everything in them that can be there, with only what has to be there, with `null` where that is allowed, and with something else than what belongs there. Dafny's server knows only some of them, and some make it fail. All 639 get the same answer from both, and after each of them both still answer an easy question.
+
+```
+echo tests/server/try.dfy > one.list
+editor --messages tests/server/messages.jsonl --files one.list --out OUT -- dafny server --update-throttling 0 -- sdafny server --update-throttling 0
+```
+
+## VS Code
+
+[tests/vscode](../vscode/README.md) runs VS Code itself with its extension for Dafny.
+
 ## What an editor asks, all over a file
 
 `editor` in [tools](../../tools/README.md) opens a file in two servers, asks each of them everything that Dafny's server knows at places all over the file, changes the file, and asks again: what is shown under the mouse, definitions, uses, names to complete, signatures, renaming, symbols, what can be done about a message, formatting, counterexamples. All answers have to be the same, letter for letter, and so has what the servers say about the file whenever they have come to rest.
+
+`editor` introduces itself with the words of VS Code 1.151, and answers what the server asks as VS Code does. That matters: the server tells an editor only what it says it can do.
 
 A third of Dafny's integration tests, 643 files, gave 69,969 answers.
 

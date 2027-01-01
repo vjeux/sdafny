@@ -179,6 +179,7 @@ namespace sdafny
 // reflects with: System.Private.CoreLib System.Collections.Generic.ICollection`1 for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
 // reflects with: Newtonsoft.Json Newtonsoft.Json.Utilities.CollectionWrapper`1 for System.Private.CoreLib System.Collections.Generic.ICollection`1
 // reflects with: System.Private.CoreLib System.Collections.Generic.KeyValuePair`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
+// reflects with: System.Private.CoreLib System.Collections.Generic.Dictionary`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
 // reflects with: Newtonsoft.Json Newtonsoft.Json.Utilities.DictionaryWrapper`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
 // reflects with: Newtonsoft.Json Newtonsoft.Json.Serialization.DefaultContractResolver+EnumerableDictionaryWrapper`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
 
@@ -188,6 +189,12 @@ namespace sdafny
 // reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.LanguageServer.Protocol.Document.TextDocumentIdentifiers,OmniSharp.Extensions.LanguageServer.Protocol.Document.TextDocumentIdentifiers>
 // reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.LanguageServer.Protocol.Server.ILanguageServerConfiguration,OmniSharp.Extensions.LanguageServer.Protocol.Server.ILanguageServerConfiguration>
 // reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.LanguageServer.Shared.SharedHandlerCollection,OmniSharp.Extensions.LanguageServer.Shared.SharedHandlerCollection>
+
+// An editor can say that it knows things which came after OmniSharp's library, and some send much more than others. What no property stands for goes into a dictionary of the object. Newtonsoft makes it, and fills it by calling the property for its elements by its name.
+// reflects method: System.Private.CoreLib System.Collections.Generic.IDictionary`2[System.String,Newtonsoft.Json Newtonsoft.Json.Linq.JToken].set_Item
+// reflects method: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,Newtonsoft.Json Newtonsoft.Json.Linq.JToken]..ctor
+// reflects method: System.Private.CoreLib System.Collections.Generic.IDictionary`2[System.String,System.Object].set_Item
+// reflects method: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]..ctor
 
 // Loggers that Dafny asks the container for.
 // reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.CachingParser]
