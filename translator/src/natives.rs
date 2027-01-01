@@ -466,7 +466,21 @@ pub fn gap(m: Meth) -> bool {
 }
 /// Whether the program can call a function of a library directly. Those of `System.Native` are part of it, see `runtime/native/dotnet`, and on a Mac the library of the system itself has the others. Two of these take a struct, which only works for numbers here.
 fn callable(lib: &str, name: &str) -> bool {
-    lib == "libSystem.Native" || target() == System::Mac && ["libc", "libSystem.dylib", "/usr/lib/libproc.dylib"].contains(&lib) && !["setattrlist", "fsetattrlist"].contains(&name)
+    match target() {
+        System::Linux => lib == "libSystem.Native",
+        System::Mac => lib == "libSystem.Native" || ["libc", "libSystem.dylib", "/usr/lib/libproc.dylib"].contains(&lib) && !["setattrlist", "fsetattrlist"].contains(&name),
+        // .NET calls the system itself there. Some functions answer with memory of the system, which the program cannot read.
+        System::Windows => lib.to_lowercase().strip_suffix(".dll").is_some_and(|l| DLLS.contains(&l)) && !["LsaLookupNames2", "LsaLookupSids", "LsaGetLogonSessionData"].contains(&name),
+    }
+}
+/// The libraries of Windows that .NET calls.
+pub const DLLS: &[&str] = &["kernel32", "advapi32", "ntdll", "user32", "shell32", "sspicli", "crypt32", "bcrypt", "ole32", "normaliz", "ucrtbase"];
+/// Functions of Windows that the program calls by the same name with `sd_` in front: see runtime/native/windows/system.c.
+const OWN_IN_C: &[&str] = &["LocalAlloc", "LocalFree", "CoTaskMemAlloc", "CoTaskMemFree", "malloc", "free", "GetEnvironmentStringsW", "FreeEnvironmentStringsW", "FormatMessageW", "GetUserPreferredUILanguages"];
+impl Extern {
+    pub fn symbol(&self) -> String {
+        if target() == System::Windows && OWN_IN_C.contains(&self.name) { format!("sd_{}", self.name) } else { self.name.to_string() }
+    }
 }
 
 /// A function in the system's language that a method stands for.
@@ -622,11 +636,16 @@ pub fn files(dir: &Path) -> Vec<std::path::PathBuf> {
     l.sort();
     l.into_iter().flat_map(|p| if p.is_dir() { files(&p) } else { vec![p] }).collect()
 }
-/// Whether a file or directory of the runtime is for the system that the program runs on. Some are only for one: `hashes.linux.blood`, or a directory `macos`.
+/// Whether a file or directory of the runtime is for the system that the program runs on. Some are only for one: `hashes.linux.blood`, or a directory `macos`. `unix` is for all but Windows, and so are .NET's C sources in `dotnet`.
 fn here(f: &Path) -> bool {
     let n = f.file_name().unwrap().to_str().unwrap();
-    let of: Vec<&str> = if f.is_dir() { vec![n] } else { n.split('.').rev().skip(1).take(1).collect() };
-    ["linux", "macos", "windows"].iter().all(|s| !of.contains(s) || *s == system_name())
+    let of = if f.is_dir() { n } else { n.split('.').rev().nth(1).unwrap_or("") };
+    match of {
+        "linux" | "macos" | "windows" => of == system_name(),
+        "unix" => target() != System::Windows,
+        "dotnet" => !f.is_dir() || target() != System::Windows,
+        _ => true,
+    }
 }
 /// The system that the program runs on. .NET's libraries are others for each one, and this is what the core that the translator reads was made for.
 #[derive(Clone, Copy, PartialEq)]
@@ -694,6 +713,12 @@ pub fn of(m: Meth) -> Option<&'static Native> {
         return all.get(&key(d));
     }
     let (lib, name) = d.import()?;
+    // Parts of .NET itself have another name on Windows.
+    let lib = match lib {
+        "System.Globalization.Native" => "libSystem.Globalization.Native",
+        "System.IO.Compression.Native" => "libSystem.IO.Compression.Native",
+        _ => lib,
+    };
     all.get(&key(d)).or_else(|| all.get(&format!("{lib}!{name}"))).or_else(|| {
         callable(lib, name).then(|| {
             let s = d.sig();
@@ -705,7 +730,19 @@ pub fn of(m: Meth) -> Option<&'static Native> {
             &all.entry((name, shape.clone()))
                 .or_insert_with(|| {
                     let same = d.owner().methods.iter().filter(|m| m.row < d.row && m.import().is_some_and(|i| i.1 == name)).count();
-                    let call = if same == 0 { name.to_string() } else { format!("{name}_{}", same + 1) };
+                    let call = match target() {
+                        // There several libraries have a function of the system, and not all with the same types. So its types are a part of the name.
+                        System::Windows => {
+                            let short = |t: &str| match t {
+                                "Loc" => "r".to_string(),
+                                "()" => "v".to_string(),
+                                _ => t.replace("i32", "i").replace("u32", "u").replace("i64", "l").replace("u64", "p"),
+                            };
+                            format!("{name}_{}_{}", params.iter().map(|t| short(t)).collect::<Vec<_>>().join(""), short(&ret))
+                        }
+                        _ if same == 0 => name.to_string(),
+                        _ => format!("{name}_{}", same + 1),
+                    };
                     Box::leak(Box::new(Extern { name, m: d, native: Native { boxes: false, name: format!("Sys.{}", call.trim_start_matches("SystemNative_")), params, ret, lent: 0, fx: VM | TH | OS | GC }, call }))
                 })
                 .native
@@ -762,6 +799,7 @@ pub fn constant(m: Meth) -> Option<Opd> {
         // Settings on Windows: whether its own pool of threads does the work, and its own library for languages compares texts. Both are off.
         ("System.Threading", "ThreadPool", "get_UseWindowsThreadPool") => no,
         ("System.Globalization", "GlobalizationMode", "get_UseNls") => no,
+        ("System.Globalization", "CultureData", "get_ShouldUseUserOverrideNlsData") => no,
         ("System", "OperatingSystem", "IsBrowser" | "IsAndroid" | "IsIOS" | "IsTvOS" | "IsMacCatalyst" | "IsWasi" | "IsFreeBSD" | "IsWatchOS") if m.0.def.sig().params.is_empty() => no,
         ("System", "OperatingSystem", "IsWindows") if target() != System::Windows => no,
         ("System", "OperatingSystem", "IsMacOS") if target() != System::Mac => no,

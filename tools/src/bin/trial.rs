@@ -24,6 +24,12 @@ fn die(why: &str) -> ! {
 fn read(p: &Path) -> String {
     String::from_utf8_lossy(&fs::read(p).unwrap_or_else(|e| die(&format!("{}: {e}", p.display())))).into_owned()
 }
+/// The whole path. Windows puts `\\?\` in front of it, which programs would show in their texts.
+fn whole(p: impl AsRef<Path>) -> PathBuf {
+    let p = p.as_ref();
+    let r = fs::canonicalize(p).unwrap_or_else(|e| die(&format!("{}: {e}", p.display())));
+    r.to_str().and_then(|s| s.strip_prefix(r"\\?\")).map_or(r.clone(), PathBuf::from)
+}
 fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for e in fs::read_dir(from).unwrap_or_else(|e| die(&format!("{}: {e}", from.display()))) {
@@ -38,7 +44,7 @@ fn copy(from: &Path, to: &Path) {
 }
 
 fn pack(a: &[String]) {
-    let (base, results, to) = (fs::canonicalize(&a[1]).unwrap(), Path::new(&a[2]), Path::new(&a[4]));
+    let (base, results, to) = (whole(&a[1]), Path::new(&a[2]), Path::new(&a[4]));
     let ids: HashSet<String> = read(Path::new(&a[3])).lines().map(|l| l.to_string()).collect();
     let codes: HashMap<String, String> = read(&results.join("rows.tsv")).lines().skip(1).filter_map(|l| Some((l.split('\t').next()?.to_string(), l.split('\t').nth(1)?.to_string()))).collect();
     fs::create_dir_all(to.join("expected")).unwrap();
@@ -111,7 +117,7 @@ fn all(a: &[String]) {
 /// Whether all of them ended well. Each one runs, also behind one that did not.
 fn commands(dir: &Path, out: &Path) -> bool {
     fs::create_dir_all(out).unwrap();
-    let (out, here) = (fs::canonicalize(out).unwrap(), fs::canonicalize(dir).unwrap());
+    let (out, here) = (whole(out), whole(dir));
     let mut good = true;
     for l in read(&dir.join("commands")).lines().filter(|l| !l.is_empty()) {
         let words: Vec<String> = l.split('\t').map(|w| w.replace("OUT", out.to_str().unwrap()).replace("HERE", here.to_str().unwrap())).collect();
@@ -133,11 +139,11 @@ fn commands(dir: &Path, out: &Path) -> bool {
 }
 /// Whether all was the same.
 fn run(a: &[String]) -> bool {
-    let (trial, program, out) = (fs::canonicalize(&a[0]).unwrap(), fs::canonicalize(&a[1]).unwrap(), PathBuf::from(&a[2]));
+    let (trial, program, out) = (whole(&a[0]), whole(&a[1]), PathBuf::from(&a[2]));
     let par = a.get(3).map_or(thread::available_parallelism().map_or(2, |n| n.get()), |n| n.parse().unwrap());
     let limit: f64 = a.get(4).map_or(120.0, |n| n.parse().unwrap());
     fs::create_dir_all(&out).unwrap();
-    let out = fs::canonicalize(out).unwrap();
+    let out = whole(out);
     let text = read(&trial.join("jobs.tsv"));
     let jobs: Vec<Vec<&str>> = text.lines().map(|l| l.split('\t').collect()).collect();
     let files = trial.join("files");

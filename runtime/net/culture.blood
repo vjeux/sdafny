@@ -153,7 +153,7 @@ fn calendarList(l: u32, kind: i32) -> Vec<str> {
     if l.len() == 0 { return false }
     let sf = th.enter(2, vm)
     vm.root(sf, context.o)
-    for s in l { let x = newText8(s, vm, mut th)?; vm.root(sf + 1, x.r); CalendarData.EnumCalendarInfoCallback(ptrTo(x.r, 12), context.ptr().to_i64(), vm, mut th)? }
+    for s in l { let x = newText8(s, vm, mut th)?; vm.root(sf + 1, x.r); calendarBack(ptrTo(x.r, 12), context.ptr().to_i64(), vm, mut th)? }
     leave(true, sf, mut th)
 }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_GetLatestJapaneseEra

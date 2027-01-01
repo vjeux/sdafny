@@ -1,0 +1,34 @@
+namespace sdafny
+
+// Waiting for events, threads of the system, other programs, and the like. On Windows they are objects of the system, and .NET's library makes them by itself. So this is only the waiting.
+
+/// None of them needs a place here.
+pub const EVENT_MOST: u32 = 0
+// system: fn waitFor(list: u64, n: u32, all: u32, ms: i32) -> i32 = "sd_wait";
+// system: fn signalFor(h: i64, other: i64, ms: i32) -> i32 = "sd_signal";
+
+/// .NET throws an exception then. It only happens with a handle that is none.
+fn waited(r: i32) -> i32 needs { Os } { if r == -1 { missing("waiting for something that the system does not know") }; r }
+/// .NET: System.Threading.WaitHandle.WaitOneCore(System.IntPtr,System.Int32)
+@overflow(wrap) pub fn waitOne(h: i64, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.box(sf, FRAME_PLAIN + 2)
+    vm.putJ(sf + 2, 0, h)
+    leave(waitSome(ptrTo(sf + 2, 0), 1, false, ms, vm, mut th)?, sf, mut th)
+}
+/// .NET: QCall!WaitHandle_CorWaitOnePrioritizedNative
+pub fn waitOneFirst(h: i64, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } { waitOne(h, ms, vm, mut th)? }
+/// .NET: System.Threading.WaitHandle.WaitMultipleIgnoringSyncContext(System.IntPtr*,System.Int32,System.Boolean,System.Int32)
+pub fn waitSome(list: u64, n: i32, all: bool, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    th.outside(vm)
+    let r = Os.waitFor(list, n.to_u32(), if all { 1 } else { 0 }, ms)
+    th.inside(vm)
+    waited(r)
+}
+/// .NET: System.Threading.WaitHandle.SignalAndWaitNative(System.IntPtr,System.IntPtr,System.Int32)
+pub fn signalAndWait(h: i64, other: i64, ms: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    th.outside(vm)
+    let r = Os.signalFor(h, other, ms)
+    th.inside(vm)
+    waited(r)
+}

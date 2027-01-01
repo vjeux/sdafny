@@ -108,6 +108,9 @@ int pthread_attr_setstacksize(pthread_attr_t *a, size_t n) {
 }
 void sd_stacks(size_t bytes) { stacks = bytes; }
 
+/// The system itself can write to memory that nobody has touched yet.
+void sd_come(size_t at, size_t bytes) { (void) at, (void) bytes; }
+
 /// How many addresses the program may use; 0 if there is no limit.
 size_t sd_limit(void) { struct rlimit l; return getrlimit(RLIMIT_AS, &l) || l.rlim_cur == RLIM_INFINITY ? 0 : l.rlim_cur; }
 
@@ -272,19 +275,20 @@ int sd_shield(void) { return mprotect(heap, 16384, PROT_READ); }
 #include <windows.h>
 
 // Windows counts memory as soon as somebody may use it, and gives no more than there is, together with its page file. So nothing has memory at the start. A thread that touches a place without it gets here (`touched`), and goes on when it has some:
-// that is what Linux and macOS do by themselves. Places that nobody may use, because `sd_commit` and `sd_extend` have not named them, stay an error, as there. The system itself does not come here when it writes to such a place, see `sd_ready`.
+// that is what Linux and macOS do by themselves. Places that nobody may use, because `sd_commit` and `sd_extend` have not named them, stay an error, as there. The system itself does not come here when it writes to such a place, see `sd_come`.
 enum { PIECE = 1 << 20, UNIT = 1 << 15 }; // how much comes at once, and the unit of `named`: a block of the collector
 static size_t rounded(size_t n, size_t to) { return (n + to - 1) & -to; }
 static unsigned char *named; // a bit for each unit of the heap
 static int may(size_t at) { return __atomic_load_n(&named[at / UNIT / 8], __ATOMIC_ACQUIRE) >> (at / UNIT % 8) & 1; }
 static void say(const char *m) { DWORD w; WriteFile(GetStdHandle(STD_ERROR_HANDLE), m, (DWORD) strlen(m), &w, 0); }
+static void lost(void) { say("Out of memory.\n"); TerminateProcess(GetCurrentProcess(), 0xE0434352); }
 /// Gives the piece around a place memory. False if nobody may use that place.
 static int come(size_t at) {
   if (at >= whole || !may(at)) return 0;
   size_t from, n;
   for (from = at & -(size_t) UNIT; from % PIECE != 0 && may(from - UNIT); from -= UNIT);
   for (n = UNIT; (from + n) % PIECE != 0 && from + n < whole && may(from + n); n += UNIT);
-  if (!VirtualAlloc(heap + from, n, MEM_COMMIT, PAGE_READWRITE)) { say("Out of memory.\n"); TerminateProcess(GetCurrentProcess(), 134); }
+  if (!VirtualAlloc(heap + from, n, MEM_COMMIT, PAGE_READWRITE)) lost();
   return 1;
 }
 static LONG CALLBACK touched(EXCEPTION_POINTERS *e) {
@@ -292,12 +296,8 @@ static LONG CALLBACK touched(EXCEPTION_POINTERS *e) {
   if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2 || r->ExceptionInformation[0] > 1) return EXCEPTION_CONTINUE_SEARCH;
   return come(r->ExceptionInformation[1] - (size_t) heap) ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
 }
-/// Before the system writes to the heap: these bytes need memory now. Only reads, so that nobody else's writes are lost.
-void sd_ready(const volatile char *p, size_t n) {
-  if (!n || p < heap || p >= heap + whole) return;
-  for (const volatile char *q = p; q < p + n; q += 4096) (void) *q;
-  (void) p[n - 1];
-}
+/// Gives a part of the heap memory now. Small objects lie in a block of `UNIT` bytes, which gets all of its memory with their first word. A large one only gets it here.
+void sd_come(size_t at, size_t bytes) { if (bytes && !VirtualAlloc(heap + at, bytes, MEM_COMMIT, PAGE_READWRITE)) lost(); }
 
 int sd_reserve(size_t most, size_t bytes) {
   // In the place where it is on all systems. Without that the numbers of pointers would be others.
@@ -329,7 +329,22 @@ HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, v
 /// Here this is the last error of the system, which .NET's library asks for.
 int sd_errno(void) { return (int) GetLastError(); }
 void sd_errno_set(int e) { SetLastError((DWORD) e); }
-int sd_processors(void) { DWORD_PTR own, all; DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS); if (GetActiveProcessorGroupCount() == 1 && GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) n = (DWORD) __builtin_popcountll(own); return n > 0 ? (int) n : 1; }
+
+/// Blood lets as many of its tasks run at once as there are processors, and only on other systems it sees when one of them waits in a function that it does not know. Here the tasks behind such a one would never begin. Each of our threads is a task,
+/// and it is the system that shares the processors among them. So Blood gets a large number: these two stand in front of the functions of the system that it asks.
+BOOL groups(HANDLE p, USHORT *n, USHORT *to) __asm__("GetProcessGroupAffinity");
+BOOL groups(HANDLE p, USHORT *n, USHORT *to) { (void) p, (void) n, (void) to; return FALSE; }
+DWORD tasks(WORD group) __asm__("GetActiveProcessorCount");
+DWORD tasks(WORD group) { (void) group; return 4096; }
+/// How many there are.
+int sd_processors(void) {
+  typedef DWORD (WINAPI *Ask)(WORD);
+  DWORD_PTR own, all;
+  if (GetActiveProcessorGroupCount() == 1 && GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) return __builtin_popcountll(own) > 0 ? __builtin_popcountll(own) : 1;
+  Ask ask = (Ask) (void *) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetActiveProcessorCount");
+  DWORD n = ask ? ask(ALL_PROCESSOR_GROUPS) : 1;
+  return n > 0 ? (int) n : 1;
+}
 
 /// Memory that the collector does not know, in the heap's block: see the version for the other systems. Sizes are powers of two, and what is freed is kept for the next one.
 enum { SIZES = 30, HEAD = 16, NATIVE = 1 << 29 };
@@ -346,12 +361,10 @@ void *sd_malloc(size_t n) {
   AcquireSRWLockExclusive(&native);
   char *p = (char *) given[k];
   if (p) given[k] = given[k]->next;
-  else if (used + bytes <= NATIVE && !sd_extend(NATIVE_AT + used, bytes)) p = heap + NATIVE_AT + used, used += bytes;
+  else if (used + bytes <= NATIVE && !sd_extend(NATIVE_AT + used, bytes)) sd_come(NATIVE_AT + used, bytes), p = heap + NATIVE_AT + used, used += bytes;
   ReleaseSRWLockExclusive(&native);
   if (!p) return 0;
   *(size_t *) p = (size_t) k;
-  // Whoever gets it may give it to the system.
-  sd_ready(p, bytes < 1 << 16 ? bytes : 1 << 16);
   return p + HEAD;
 }
 void sd_free(void *p) {

@@ -1,0 +1,6 @@
+namespace sdafny
+
+// What is the same on Linux and Macs, but not on Windows.
+
+/// .NET's own method for a text of a calendar.
+pub fn calendarBack(text: u64, context: i64, vm: VM, mut th: Th) needs { Os } fails { Ex } { CalendarData.EnumCalendarInfoCallback(text, context, vm, mut th)? }

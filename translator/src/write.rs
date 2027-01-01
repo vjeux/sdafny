@@ -1142,9 +1142,9 @@ pub fn package(dirs: &str, out: &Path) {
             for e in natives::externs() {
                 let sig = e.m.sig();
                 let ps: Vec<String> = sig.params.iter().enumerate().map(|(i, _)| format!("a{i}: {}", if e.native.params[i] == "Loc" { "u64" } else { &e.native.params[i] })).collect();
-                writeln!(more, "    fn {}({}) -> {} = \"{}\";", e.call, ps.join(", "), e.native.ret, e.name).unwrap();
-                if !symbols.iter().any(|s| s == e.name) {
-                    symbols.push(e.name.to_string());
+                writeln!(more, "    fn {}({}) -> {} = \"{}\";", e.call, ps.join(", "), e.native.ret, e.symbol()).unwrap();
+                if !symbols.contains(&e.symbol()) {
+                    symbols.push(e.symbol());
                 }
             }
             for f in natives::system() {
@@ -1165,12 +1165,15 @@ pub fn package(dirs: &str, out: &Path) {
     let symbols: Vec<String> = symbols.iter().map(|s| format!("{s:?}")).collect();
     // As .NET's own build sets them for each system.
     let system: &[&str] = match natives::target() {
+        natives::System::Windows => &["-DUNICODE", "-D_UNICODE"],
         natives::System::Mac => &["-D_DARWIN_C_SOURCE", "-D__APPLE_USE_RFC_3542", "-DTARGET_OSX=1", "-DTARGET_APPLE=1"],
         _ => &["-D_GNU_SOURCE", "-DTARGET_LINUX=1"],
     };
-    let mut flags: Vec<String> = system.iter().chain(&["-DTARGET_UNIX=1", "-DHOST_UNIX=1", "-DTARGET_64BIT=1", "-DHAS_CONSOLE_SIGNALS"]).map(|f| f.to_string()).collect();
+    let windows = natives::target() == natives::System::Windows;
+    let unix: &[&str] = if windows { &[] } else { &["-DTARGET_UNIX=1", "-DHOST_UNIX=1", "-DTARGET_64BIT=1", "-DHAS_CONSOLE_SIGNALS"] };
+    let mut flags: Vec<String> = system.iter().chain(unix).map(|f| f.to_string()).collect();
     // What these functions answer has to lie in the block that the program knows: see memory.c. Apple's headers give some of them other names, so there names.h does it, after them.
-    if natives::target() != natives::System::Mac {
+    if natives::target() == natives::System::Linux {
         flags.extend(["malloc", "calloc", "realloc", "free", "strdup", "realpath", "strerror_r", "opendir", "readdir", "closedir", "aligned_alloc"].map(|f| format!("-D{f}=sd_{f}")));
         flags.push("-Dmalloc_usable_size=sd_malloc_size".into());
     }
@@ -1181,11 +1184,11 @@ pub fn package(dirs: &str, out: &Path) {
         std::fs::write(out.join("workspace.blood"), "Workspace { members: [\".\", \"z3\"] }\n").unwrap();
     }
     let text = format!(
-        "Package {{\n    name: \"sdafny\"\n    entry: \"sdafny.main\"\n{deps}    ffi: Ffi {{\n        symbols: [{}]\n        {}: Link {{ c_sources: [{}], include_dirs: [\"runtime/native/dotnet\", \"runtime/native/dotnet/{}\"], c_flags: [{}] }}\n    }}\n}}\n",
+        "Package {{\n    name: \"sdafny\"\n    entry: \"sdafny.main\"\n{deps}    ffi: Ffi {{\n        symbols: [{}]\n        {}: Link {{ c_sources: [{}], {}c_flags: [{}] }}\n    }}\n}}\n",
         symbols.join(", "),
         natives::system_name(),
         sources.join(", "),
-        natives::system_name(),
+        if windows { format!("libs: [{}], ", natives::DLLS.iter().filter(|l| **l != "ucrtbase").map(|l| format!("{l:?}")).collect::<Vec<_>>().join(", ")) } else { format!("include_dirs: [\"runtime/native/dotnet\", \"runtime/native/dotnet/{}\"], ", natives::system_name()) },
         flags.join(", ")
     );
     std::fs::write(out.join("package.blood"), text).unwrap();

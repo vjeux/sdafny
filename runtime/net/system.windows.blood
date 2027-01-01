@@ -1,6 +1,39 @@
 namespace sdafny
 
-// What is only so on Windows.
+// What is only so on Windows. .NET calls most functions of the system there by itself: see `callable` in the translator.
 
 /// Whether the system asks for no language in particular.
 pub fn speaksPlainly(vm: VM) -> bool { false }
+/// The user's language counts as American English, whatever it is.
+/// .NET: System.Globalization.CultureInfo.GetUserDefaultLocaleName()
+pub fn languageName(vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { newText8("en-US", vm, mut th)? }
+
+/// .NET's own method for a text of a calendar. Its library for Windows has two with this name.
+pub fn calendarBack(text: u64, context: i64, vm: VM, mut th: Th) needs { Os } fails { Ex } { CalendarData.EnumCalendarInfoCallback_ptr_Char_IntPtr(text, context, vm, mut th)? }
+
+// The next three are calls through pointers in .NET: it asks the system whether it has a newer function, and keeps its address.
+// names: System.DateTime
+/// The time, as the number of 100 nanoseconds since the year 1, and the bit for UTC.
+/// .NET: System.DateTime.get_UtcNow()
+@overflow(wrap) pub fn utcNow(vm: VM) -> DateTime needs { Os } { DateTime { v_dateData: (Os.clock(0) / 100 + 621355968000000000).to_u64() | 0x4000000000000000 } }
+// system: fn tempPath(n: i32, to: u64) -> u32 = "sd_temp";
+/// .NET: System.IO.Path.<GetTempPath>g__GetTempPathW|60_0(System.Int32,System.Char&)
+pub fn tempPath(n: i32, to: Loc, vm: VM) -> u32 needs { Os } { Os.tempPath(n, to.ptr()) }
+// system: fn processorKind() -> i32 = "sd_processor";
+/// .NET: System.Runtime.InteropServices.RuntimeInformation.get_OSArchitecture()
+pub fn processorKind(vm: VM) -> i32 needs { Os } { Os.processorKind() }
+
+// system: fn control(add: i32) -> i32 = "sd_control";
+/// Ctrl+C and the like: the system calls a function in C for them, and a thread of the program answers. See callbacks.blood.
+/// .NET: kernel32.dll!SetConsoleCtrlHandler
+pub fn callForControl(f: u64, add: i32, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
+    if add != 0 { listen(CALL_SIGNAL, f, vm, mut th)? }
+    vm.setT(th.id, T_ERRNO, 0)
+    Os.control(add)
+}
+
+// No object of the program is one of COM, the way in which programs for Windows give each other objects.
+/// .NET: QCall!MarshalNative_IsBuiltInComSupported
+pub fn comThere() -> i32 { 0 }
+/// .NET: QCall!ComWrappers_TryGetComInstance
+pub fn comOf(o: ObjectHandleOnStack, to: u64) -> i32 { 0 }

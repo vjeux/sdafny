@@ -4,8 +4,10 @@ namespace sdafny
 
 /// The error of the last function of the system.
 /// .NET: libSystem.Native!SystemNative_GetErrNo
+/// .NET: kernel32.dll!GetLastError
 pub fn errno(vm: VM, mut th: Th) -> i32 { vm.t(th.id, T_ERRNO).to_i32() }
 /// .NET: libSystem.Native!SystemNative_SetErrNo
+/// .NET: kernel32.dll!SetLastError
 pub fn errnoSet(e: i32, vm: VM, mut th: Th) { vm.setT(th.id, T_ERRNO, e.to_u32()) }
 /// .NET: System.Runtime.InteropServices.Marshal.GetLastPInvokeError()
 pub fn lastError(vm: VM, mut th: Th) -> i32 { vm.t(th.id, T_ERROR).to_i32() }

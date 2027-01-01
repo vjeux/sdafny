@@ -21,6 +21,8 @@ pub shareable extern service Os {
     fn giveBack(at: u64, bytes: u64) -> () = "sd_give_back";
     /// How many addresses the program may use, 0 if there is no limit.
     fn limit() -> u64 = "sd_limit";
+    /// The system itself may write to this part of the heap from now on. Only Windows wants to know that.
+    fn come(at: u64, bytes: u64) -> () = "sd_come";
     /// The native stack of threads that start from now on.
     fn stacks(bytes: u64) -> () = "sd_stacks";
     fn clear(at: u64, n: u64) -> () = "sd_clear";

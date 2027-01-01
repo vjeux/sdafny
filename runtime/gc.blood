@@ -355,6 +355,7 @@ fn Th.stressGap(mut th: Th, vm: VM) -> bool needs { Os } {
     if from != 0 { vm.clear(from * BLOCK, from * BLOCK + n) } else {
         from = fresh(k, vm)
         if from == 0 { return 0 }
+        Os.come((from * BLOCK).to_u64() * 4, n.to_u64() * 4)
         setAt(vm.gc.blocks, from, kind)
     }
     let i: u32 = 1
