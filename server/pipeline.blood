@@ -8,3 +8,8 @@ namespace sdafny
 pub fn noHandlers(this: Object, request: Object, t: Type, method: Loc, vm: VM, mut th: Th) -> IList_1 needs { Os } fails { Ex } { vm.putLat(method, 0, 0); IList_1 { r: makeByClass(C_List_Object, vm, mut th)?.r } }
 /// .NET: MediatR.Pipeline.RequestExceptionActionProcessorBehavior`2.GetActionsForException(System.Type,!0,System.Reflection.MethodInfo&)
 pub fn noActions(this: Object, t: Type, request: Object, method: Loc, vm: VM, mut th: Th) -> IList_1 needs { Os } fails { Ex } { vm.putLat(method, 0, 0); IList_1 { r: makeByClass(C_List_Object, vm, mut th)?.r } }
+
+// Whoever sends a message to the editor puts it into a queue. OmniSharp lets the thread that does so write out all that is in the queue, if nobody else is at it. In that time other threads put in more, and only then does the first one go on to its next message: a status that is out of date by then, and the last one that the editor gets. Dafny is slow enough at the start for that not to happen. Here it did, in a quarter of the runs of one of Dafny's tests. So the queue is written out by a thread of its own, and no thread waits for the messages of another one. Each order that this gives can come with Dafny, too.
+// names: System.Threading.Channels System.Threading.Channels.ChannelOptions
+/// .NET in OmniSharp.Extensions.JsonRpc.OutputHandler..ctor: System.Threading.Channels.ChannelOptions.set_AllowSynchronousContinuations(System.Boolean)
+pub fn outputApart(o: ChannelOptions, v: bool) {}

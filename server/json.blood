@@ -21,3 +21,9 @@ pub fn jsonSet(p: PropertyInfo, o: Object, v: Object, index: Arr, vm: VM, mut th
 pub fn jsonNew(c: ConstructorInfo, args: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { ConstructorInfo.Invoke_v(c, BARE, Binder.null, args, CultureInfo.null, vm, mut th)? }
 /// .NET in Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory+<>c__DisplayClass5_0`1.<CreateDefaultConstructor>b__1: System.Reflection.ConstructorInfo.Invoke(System.Object[])
 pub fn jsonNewBare(c: ConstructorInfo, args: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { ConstructorInfo.Invoke_v(c, BARE, Binder.null, args, CultureInfo.null, vm, mut th)? }
+
+// Newtonsoft looks whether a class, or one above it, has a certain name without arguments in it. The name of a class of LINQ would have some that are not there: see "types that do not matter" in the translator. Without arguments it is right.
+// uses virtual: System.Type.get_FullName()
+/// .NET in Newtonsoft.Json.Utilities.TypeExtensions.AssignableToTypeName: System.Type.get_FullName()
+/// .NET in Newtonsoft.Json.Converters.BinaryConverter.CanConvert: System.Type.get_FullName()
+pub fn jsonClassName(t: Type, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { Type.get_FullName_v(if t.r != 0 && nameIsBlurred(classIn(t.r)) { Type { r: typeOf(wholeOf(classIn(t.r), vm)).r } } else { t }, vm, mut th)? }
