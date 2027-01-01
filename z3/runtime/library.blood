@@ -21,7 +21,8 @@ namespace NAMESPACE
 
 /// Whether the program around this one has set a mark.
 @inline(always) pub fn c.sdz_late(mem: [u8]) -> bool needs { Os } { Os.late() }
-/// Ends this Z3 if the program around it wants that.
-pub fn c.sdz_look(mem: [u8]) needs { Os } { Os.look() }
+/// Ends this Z3, or only what it does now, if the program around it wants that. Blood gives such a call back to whoever has made it, and then nobody uses what lies in this memory any more.
+pub fn c.sdz_look(mem: [u8]) needs { Os } { if Os.look() { assert false } }
+pub fn c.sdz_stop(steps: u64, mem: [u8]) needs { Os } { if Os.stop(steps) { assert false } }
 /// When the mark shall be set.
 pub fn c.sdz_alarm(at: i64, mem: [u8]) needs { Os } { Os.alarm(at) }

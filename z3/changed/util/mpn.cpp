@@ -107,6 +107,9 @@ static inline uint64_t high_part(uint64_t x, uint64_t y) {
     uint64_t u = xl * yh + (t & 0xffffffff);
     return xh * yh + (t >> 32) + (u >> 32);
 }
+// A step with long numbers can take minutes, and in the original nobody looks at the time before it has ended. Here it looks itself, see scoped_timer.cpp beside this file: when the time for the whole question is over, the question ends.
+void look_at_time();
+static const unsigned LONG = 256;
 static inline uint64_t two_digits(mpn_digit const * p) { return (uint64_t)p[0] | ((uint64_t)p[1] << 32); }
 static inline void put_two(mpn_digit * p, uint64_t v) { p[0] = (mpn_digit)v; p[1] = (mpn_digit)(v >> 32); }
 
@@ -117,11 +120,19 @@ bool mpn_manager::mul(mpn_digit const * a, unsigned lnga,
         mpn_digit const * p = a; a = b; b = p;
         unsigned n = lnga; lnga = lngb; lngb = n;
     }
+    if (lnga >= LONG)
+        look_at_time();
     for (unsigned i = 0; i < lnga; i++)
         c[i] = 0;
     unsigned pairs = lnga & ~1u;
     unsigned j = 0;
+    uint64_t done = 0;
     for (; j + 1 < lngb; j += 2) {
+        done += lnga;
+        if (done >= 1000000) {
+            look_at_time();
+            done = 0;
+        }
         uint64_t v = two_digits(b + j);
         uint64_t k = 0;
         mpn_digit * to = c + j;

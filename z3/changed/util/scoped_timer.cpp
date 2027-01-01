@@ -30,8 +30,13 @@ struct scoped_timer_state {
 extern "C" void sdz_look();
 // The mark shall be set at this time, in nanoseconds of the steady clock. 0: no timer runs.
 extern "C" void sdz_alarm(long long at);
-// The timers that run, the youngest one first.
+// The timers that run, the youngest one first. The last one belongs to the whole command.
 static scoped_timer_state * g_running = nullptr;
+// Its time is over.
+static bool g_over = false;
+// How many steps this Z3 has taken, see library.cpp. And the command ends, if the program around this one agrees: then this does not come back.
+extern "C" unsigned long long sdz_steps();
+extern "C" void sdz_stop(unsigned long long steps);
 
 static void set_alarm() {
     scoped_timer_state * first = nullptr;
@@ -49,8 +54,18 @@ void look_at_timers() {
             s->over = true;
             s->eh->operator()(TIMEOUT_EH_CALLER);
         }
+        if (s->over && !s->next)
+            g_over = true;
     }
     set_alarm();
+}
+
+// For steps that take long and never ask whether they may go on: those with long numbers, see mpn.cpp. In the original the handler is called at this time, too, but the step goes on to its end.
+void look_at_time() {
+    if (sdz_late())
+        look_at_timers();
+    if (g_over)
+        sdz_stop(sdz_steps());
 }
 
 scoped_timer::scoped_timer(unsigned ms, event_handler * eh) {
@@ -68,6 +83,8 @@ scoped_timer::~scoped_timer() {
         p = &(*p)->next;
     *p = s->next;
     delete s;
+    if (!g_running)
+        g_over = false;
     set_alarm();
 }
 

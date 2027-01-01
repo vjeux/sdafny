@@ -70,6 +70,9 @@ int sdz_run(char const * at, size_t n, int line) {
     return smt2::is_over(g_parser) ? g_result ? 1 : 2 : 0;
 }
 
+/// What `(get-info :rlimit)` says.
+unsigned long long sdz_steps() { return g_context->m().limit().count(); }
+
 /// What the program does when nothing comes any more: the parser and the context go. That writes the last lines of files that an option has opened, such as `trace`.
 void sdz_finish() {
     if (g_parser) smt2::free_parser(g_parser);

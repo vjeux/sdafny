@@ -3,12 +3,14 @@
 //!     sessions break DIR OUT N SEED                 N of them with mistakes put in: wrong commands and options, brackets too many or too few, commands in the wrong place
 //!     sessions check LIBRARY-TEST Z3 DIR OUT        gives each session to both, and compares what they say on each of their two outputs
 //!              [--par N] [--lose N] [--jump N] [--room MB] [--ahead MB] [--limit SECONDS]
+//!     sessions halt LIBRARY-TEST DIR OUT N PAR     lets questions end in the middle, and looks at all that comes behind them
 //!
 //! To record sessions, Dafny gets this program as its solver, under the name `record`: SESSIONS_Z3 is the official Z3 and SESSIONS_DIR the directory for the files.
 //!
 //!     ln -s sessions record && SESSIONS_Z3=.../z3-4.12.1 SESSIONS_DIR=DIR dafny verify --solver-path ./record FILE.dfy
 //!
 //! LIBRARY-TEST is z3/tests/library.c with both libraries. With `--lose 3` each third piece of text goes to the second build on purpose, with `--jump 3` out of the middle of one, and with `--room 24` the first one has only 24 MB. With `--ahead 4` the second one begins as soon as the first one has 4 MB, and if that one gets full, its answer counts.
+//! `halt` looks at questions that end when their time is over, in the middle of something: each third one does after N looks at the time, and all that comes behind has to stay the same.
 //! `--limit` ends a session that takes longer. Where the official program does, there is nothing to compare.
 //! `break` also puts text between two commands that begins no command. The library refuses that, with exit code 70: Boogie never writes it.
 //! A question that ends at its time limit can end elsewhere with each run. So a session that differs is asked again, both ways, and `check` says whether the official program is the same twice.
@@ -232,6 +234,51 @@ fn check(a: &[String]) {
     }
 }
 
+/// A question can end in the middle when its time is over, see `sdz_stop` in z3/bridge/bridge.c. Here each third one ends after Z3 has looked at the time `n` times. Everything behind it has to be what it is when no question ends.
+fn halt(test: &str, dir: &Path, out: &Path, n: &str, par: usize) {
+    let all = list(dir);
+    let (next, sum, bad) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+    let ways: [&[(&str, &str)]; 3] = [&[], &[("LOSE", "1")], &[("AHEAD", "1"), ("ROOM", "24")]];
+    let name = |l: &str| l == "(:name \"Z3\")";
+    thread::scope(|s| {
+        for _ in 0..par {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(f) = all.get(i / ways.len()) else { break };
+                let how: Vec<(String, String)> = ways[i % ways.len()].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+                let run = |how: &[(String, String)], d: &str| {
+                    let r = ours(test, f, &out.join(format!("{d}{}", i % ways.len())), how, u64::MAX);
+                    (String::from_utf8_lossy(&r.0).lines().filter(|l| !l.starts_with("WARNING")).map(|l| l.to_string()).collect::<Vec<_>>(), r.2)
+                };
+                let plain = run(&how, "plain");
+                let halted = run(&[how, vec![("HALT".into(), n.into())]].concat(), "halted");
+                let (a, b) = (&plain.0, &halted.0);
+                let (mut i, mut j, mut wrong) = (0, 0, plain.1 != 0 || halted.1 != 0);
+                while !wrong && i < a.len() && j < b.len() {
+                    if a[i] == b[j] || (a[i].starts_with("(:rlimit") && b[j].starts_with("(:rlimit")) {
+                        (i, j) = (i + 1, j + 1);
+                    } else if b[j] == "unknown" && ["sat", "unsat", "unknown"].contains(&a[i].as_str()) {
+                        // This one has ended. What Boogie asks next is the name.
+                        i += a[i..].iter().position(|l| name(l)).unwrap_or(a.len() - i);
+                        j += b[j..].iter().position(|l| name(l)).unwrap_or(b.len() - j);
+                        sum.fetch_add(1, Ordering::Relaxed);
+                    } else {
+                        wrong = true;
+                    }
+                }
+                if wrong || (i < a.len()) != (j < b.len()) {
+                    bad.fetch_add(1, Ordering::Relaxed);
+                    println!("DIFFERENT {} in line {j}", f.display());
+                }
+            });
+        }
+    });
+    println!("{} sessions in {} ways: {} questions have ended in the middle, {} sessions are different behind one", all.len(), ways.len(), sum.into_inner(), bad.load(Ordering::Relaxed));
+    if bad.into_inner() > 0 {
+        exit(1)
+    }
+}
+
 fn main() {
     if Path::new(&env::args().next().unwrap()).file_name().is_some_and(|n| n == "record") {
         record()
@@ -240,6 +287,7 @@ fn main() {
     match a.first().map(|s| s.as_str()) {
         Some("break") if a.len() == 5 => broken(Path::new(&a[1]), Path::new(&a[2]), a[3].parse().unwrap(), a[4].parse().unwrap()),
         Some("check") if a.len() >= 5 => check(&a[1..]),
-        _ => die("sessions break DIR OUT N SEED | check LIBRARY-TEST Z3 DIR OUT [--par N] [--lose N] [--jump N] [--room MB] [--ahead MB] [--limit SECONDS]"),
+        Some("halt") if a.len() == 6 => halt(&a[1], Path::new(&a[2]), Path::new(&a[3]), &a[4], a[5].parse().unwrap()),
+        _ => die("sessions break DIR OUT N SEED | check LIBRARY-TEST Z3 DIR OUT [--par N] [--lose N] [--jump N] [--room MB] [--ahead MB] [--limit SECONDS] | halt LIBRARY-TEST DIR OUT N PAR"),
     }
 }

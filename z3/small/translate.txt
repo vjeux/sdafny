@@ -33,7 +33,8 @@ runtime ../runtime/libc.blood
 runtime ../runtime/stdio.blood
 runtime ../runtime/start32.blood
 runtime ../runtime/library.blood
-system fn look() -> () = "sdz_asked";
+system fn look() -> bool = "sdz_asked";
+system fn stop(steps: u64) -> bool = "sdz_stop";
 system fn late() -> bool = "sdz_late";
 system fn alarm(at: i64) -> () = "sdz_alarm";
 runtime ../runtime/z3/assertions.blood
