@@ -483,7 +483,10 @@ impl Session<'_> {
 
 /// The name that a file has for the server. It writes some letters as numbers, and its messages have to be found by this name.
 fn uri(p: &Path) -> String {
-    format!("file://{}", p.display().to_string().bytes().map(|b| if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>())
+    // On Windows a path begins with a letter, and VS Code writes `file:///c%3A/Users`.
+    let s = p.display().to_string();
+    let s = if cfg!(windows) { format!("/{}{}", s[..1].to_lowercase(), s[1..].replace('\\', "/")) } else { s };
+    format!("file://{}", s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>())
 }
 
 fn session(cmd: &[String], file: &Path, text: &str, project: bool, asks: usize, wait: Duration, h: &mut Heard) -> R<()> {
@@ -628,8 +631,13 @@ fn main() {
     let cut = rest.iter().position(|a| a == "--").expect("-- FIRST ARGS... -- SECOND ARGS...");
     let cmds = [rest[..cut].to_vec(), rest[cut + 1..].to_vec()];
     fs::create_dir_all(&out).unwrap();
-    let out = fs::canonicalize(out).unwrap();
-    let list: Vec<PathBuf> = fs::read_to_string(&files).unwrap().lines().filter(|l| !l.is_empty()).map(|l| fs::canonicalize(l).unwrap_or_else(|e| panic!("{l}: {e}"))).collect();
+    // Windows puts `\\?\` in front of a whole path, and no editor does that.
+    let whole = |p: &Path| {
+        let r = fs::canonicalize(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        r.to_str().and_then(|s| s.strip_prefix(r"\\?\")).map_or(r.clone(), PathBuf::from)
+    };
+    let out = whole(&out);
+    let list: Vec<PathBuf> = fs::read_to_string(&files).unwrap().lines().filter(|l| !l.is_empty()).map(|l| whole(Path::new(l))).collect();
     let (at, results) = (AtomicUsize::new(0), Mutex::new(vec![]));
     let wait = Duration::from_secs(wait);
     std::thread::scope(|s| {
