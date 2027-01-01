@@ -85,6 +85,9 @@ pub const G_THREAD_NUMBER: u32 = CONTROL + 15 * 16 + 5
 pub const G_ENV: u32 = CONTROL + 15 * 16 + 7
 /// What the system can call: see `net/callbacks.blood`.
 pub const G_CALLS: u32 = CONTROL + 15 * 16 + 8
+/// A lock for the types that the running program makes, and how many there are: see net/members.blood.
+pub const G_MORE_LOCK: u32 = CONTROL + 15 * 16 + 9
+pub const G_MORE: u32 = CONTROL + 15 * 16 + 10
 /// The thread that ends the program.
 pub const G_LEAVES: u32 = CONTROL + 15 * 16 + 6
 pub const G_HANDLE_LOCK: u32 = CONTROL + 16 * 16
@@ -459,7 +462,7 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     reach(vm.ld(G_ENV), color, vm, mut work)
     // What the library knows about a type.
     let c: u32 = 1
-    while c < CLASS_COUNT { reach(vm.ld(TYPES_AT + c * TYPE_WORDS + 2), color, vm, mut work); c += 1 }
+    while c < CLASS_COUNT + vm.ld(G_MORE) { reach(vm.ld(TYPES_AT + c * TYPE_WORDS + 2), color, vm, mut work); c += 1 }
     let id: u32 = 1
     while id < THREADS {
         if vm.t(id, T_STATE) != FREE {

@@ -546,6 +546,9 @@ fn programs(at: &[&str]) {
     let mut bad = 0;
     for f in all {
         let name = f.file_stem().unwrap().to_str().unwrap().to_string();
+        // What the program finds by names while it runs stands in a directory beside it, as for Dafny.
+        let beside = f.with_extension("");
+        let runtime = if beside.is_dir() { format!("{runtime},{}", beside.display()) } else { runtime.to_string() };
         let dir = out.join(&name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -553,7 +556,7 @@ fn programs(at: &[&str]) {
         let r = t.compile(&Project { name: name.clone(), sources: vec![f], refs: vec![], il: false, xml: String::new() }, true, &[], &to).and_then(|_| {
             fs::write(dir.join(format!("{name}.runtimeconfig.json")), "{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"8.0.0\"}}}").unwrap();
             let want = run(Command::new(dotnet).arg("exec").arg(&to).current_dir(&out), Duration::from_secs(60));
-            let d = run(Command::new(translator).arg("write").arg(runtime).arg(dir.join("src")).arg(&to).arg(libs), Duration::from_secs(300));
+            let d = run(Command::new(translator).arg("write").arg(&runtime).arg(dir.join("src")).arg(&to).arg(libs), Duration::from_secs(300));
             if d.code != 0 {
                 return Err(format!("the translator stops: {}", String::from_utf8_lossy(&d.err)));
             }

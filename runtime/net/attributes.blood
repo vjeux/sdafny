@@ -1,0 +1,198 @@
+namespace sdafny
+
+// Attributes as objects: their values lie in the tables as bytes. And types by their names.
+
+// ---------------------------------------------------------------- types by their names
+
+/// The row of a type in an assembly by the name of its namespace and its own, and the row of the type around it, or 0.
+@overflow(wrap) fn rowNamed(k: u32, space: [u8], name: [u8], outer: u32, vm: VM) -> u32 needs { Os } {
+    let r: u32 = 1
+    while r <= rowsIn(k, T_DEF) {
+        if nameIs(k, cell(k, T_DEF, r, 1, vm), name, vm) && (outer != 0 || nameIs(k, cell(k, T_DEF, r, 2, vm), space, vm)) {
+            let n = firstRow(k, T_NESTED, 0, r, 0, vm)
+            let o = if n <= rowsIn(k, T_NESTED) && cell(k, T_NESTED, n, 0, vm) == r { cell(k, T_NESTED, n, 1, vm) } else { 0u32 }
+            if o == outer { return r }
+        }
+        r += 1
+    }
+    0
+}
+@overflow(wrap) fn nameIs(k: u32, n: u32, want: [u8], vm: VM) -> bool needs { Os } { let a = nameAt(k, n, vm); for b in want { if vm.byteIn(a) != b.to_u32() { return false }; a += 1 }; vm.byteIn(a) == 0 }
+/// Where the first of these letters stands that is in no bracket, or the end.
+fn outside(t: [u8], want: u8) -> u64 { let deep: u32 = 0; let i: u64 = 0; while i < t.len() { let c = t[i]; if c == '[' { deep += 1 } else if c == ']' { deep -= 1 } else if c == want && deep == 0 { return i }; i += 1 }; i }
+fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' { a += 1 }; t[a..t.len()] }
+/// The type with a name as attributes and `Type.GetType` have it, with its assembly behind a comma. Without one it is in `k`, or in the core. 0 if there is none.
+@overflow(wrap) fn typeByText(k: u32, text: [u8], vm: VM) -> u32 needs { Os } {
+    let of: [u32] = MEMBERS_OF
+    let comma = outside(text, ',')
+    let t = text[0..comma]
+    let at = k
+    if comma < text.len() {
+        let a = trimmed(text[comma + 1..text.len()])
+        let n = assemblyNamed(a[0..outside(a, ',')])
+        at = if n < of.len() { of[n] } else { NOWHERE_K }
+        if at == NOWHERE_K { return 0 }
+    }
+    if t.len() > 2 && t[t.len() - 1] == ']' && t[t.len() - 2] == '[' { let e = typeByText(at, t[0..t.len() - 2], vm); return if e == 0 { 0 } else { arrayOfType(e, vm) } }
+    let open: u64 = 0
+    while open < t.len() && t[open] != '[' { open += 1 }
+    let core = of[assemblyNamed("System.Private.CoreLib")]
+    let d = definitionNamed(at, t[0..open], vm)
+    if d == 0 && comma == text.len() && core != NOWHERE_K { d = definitionNamed(core, t[0..open], vm) }
+    if d == 0 || open == t.len() { return d }
+    let l = t[open + 1..t.len() - 1]
+    let args: Vec<u32> = Vec.new()
+    while l.len() > 0 {
+        let n = outside(l, ',')
+        let x = trimmed(l[0..n])
+        let a = typeByText(at, if x.len() > 1 && x[0] == '[' { x[1..x.len() - 1] } else { x }, vm)
+        if a == 0 { return 0 }
+        args.push(a)
+        l = if n < l.len() { l[n + 1..l.len()] } else { l[l.len()..l.len()] }
+    }
+    genericWith(d, args.view_of(), vm)
+}
+@overflow(wrap) fn definitionNamed(k: u32, t: [u8], vm: VM) -> u32 needs { Os } {
+    if k == NOWHERE_K { return 0 }
+    let end = outside(t, '+')
+    let dot = end
+    while dot > 0 && t[dot - 1] != '.' { dot -= 1 }
+    let row = rowNamed(k, t[0..if dot == 0 { 0 } else { dot - 1 }], t[dot..end], 0, vm)
+    while row != 0 && end < t.len() { let from = end + 1; let n = outside(t[from..t.len()], '+'); end = from + n; row = rowNamed(k, [], t[from..end], row, vm) }
+    if row == 0 { 0 } else { typeInRow(k, row, vm) }
+}
+
+// ---------------------------------------------------------------- the values of attributes
+
+// makes: System.Int64[]
+
+/// A text in front of which stands how long it is, or false for null.
+@overflow(wrap) fn Cursor.text(mut s: Cursor, vm: VM, mut out: Vec<u8>) -> bool { if vm.byteIn(s.at) == 0xff { s.at += 1; return false }; let n = s.packed(vm); while n > 0 { out.push(s.next(vm).to_u8()); n -= 1 }; true }
+@overflow(wrap) fn Cursor.bits(mut s: Cursor, n: u32, vm: VM) -> u64 { let v: u64 = 0; let i: u32 = 0; while i < n { v |= s.next(vm).to_u64() << (i * 8); i += 1 }; v }
+/// The type behind a kind in the names of properties, and in values that can be anything. 0x50 is a type, 0x51 anything, 0x55 an enum with its name.
+@overflow(wrap) fn Cursor.kind(mut s: Cursor, k: u32, vm: VM) -> u32 needs { Os } {
+    let e = vm.byteIn(s.at)
+    if e == 0x50 { s.at += 1; return C_Type }
+    if e == 0x51 { s.at += 1; return C_Object }
+    if e == 0x1d { s.at += 1; return arrayOfType(s.kind(k, vm), vm) }
+    if e != 0x55 { return readType(k, mut s, [], [], vm) }
+    s.at += 1
+    let b: Vec<u8> = Vec.new()
+    let _ = s.text(vm, mut b)
+    let c = typeByText(k, b.view_of(), vm)
+    if c == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
+    c
+}
+/// A value of a type as an object: a text, a type, an array, or a box.
+@overflow(wrap) fn Cursor.value(mut s: Cursor, of: Kind, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let c = of.c
+    if c == C_Str { let b: Vec<u8> = Vec.new(); return if s.text(vm, mut b) { newText8(b.view_of(), vm, mut th)?.r } else { 0 } }
+    if c == C_Type {
+        let b: Vec<u8> = Vec.new()
+        if !s.text(vm, mut b) { return 0 }
+        let t = typeByText(s.k, b.view_of(), vm)
+        if t == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
+        return typeOf(t).r
+    }
+    if c == C_Object { let t = Kind { c: s.kind(s.k, vm) }; return s.value(t, vm, mut th)? }
+    let e = elementOf(c, vm)
+    if e != 0 {
+        let n = s.bits(4, vm).to_u32()
+        if n == 0xffffffff { return 0 }
+        if isMade(c) { missingClass("an array in an attribute of ", if isMade(e) { 0 } else { e }) }
+        let sf = th.enter(2, vm)
+        let a = newArr(c, n.to_i64(), fact(c, F_SIZE), vm, mut th)?
+        vm.root(sf, a)
+        let size = fact(of.c, F_SIZE)
+        let one = Kind { c: fact(of.c, F_ELEM) }
+        let i: u32 = 0
+        while i < n {
+            if (fact(one.c, F_KIND) & K_VALUE) != 0 { let v = s.bits(size, vm); let j: u32 = 0; while j < size { vm.putY(a, 16 + i * size + j, (v >> (j * 8)).to_u8()); j += 1 } } else { let x = s.value(one, vm, mut th)?; published(); vm.st(a + 4 + i, x) }
+            i += 1
+        }
+        return leave(a, sf, mut th)
+    }
+    if isMade(c) { missing("a value in an attribute of a type that only the running program knows") }
+    boxBits(c, s.bits(more(c, M_BYTES), vm), vm, mut th)?
+}
+/// Makes an attribute, and answers how many properties and fields come behind the arguments of its constructor.
+/// .NET: System.Reflection.CustomAttribute._CreateCaObject(System.Reflection.RuntimeModule,System.RuntimeType,System.IRuntimeMethodInfo,System.Byte**,System.Byte*,System.Int32*)
+@overflow(wrap) pub fn attributeMake(m: RuntimeModule, t: RuntimeType, ctor: IRuntimeMethodInfo, at: u64, end: u64, named: u64, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let k = (vm.getJ(m.r, MODULE_NUMBER) - 1).to_u32()
+    let h = valueOf(ctor, vm)?
+    let (home, _) = homeWith(classFrom(h), vm)
+    let (sig, _) = blobAt(home, methodCell(h, 4, vm), vm)
+    let p = Cursor { at: sig + 1, k: home }
+    let n = p.packed(vm)
+    let args = argumentsOf(classFrom(h), vm)
+    let _ = readType(home, mut p, args.view_of(), [], vm)
+    let s = Cursor { at: vm.getQodd(at)? - BASE + 2, k: k }
+    let sf = th.enter(4, vm)
+    let l = newArr(C_Object_s, n.to_i64(), 4, vm, mut th)?
+    vm.root(sf, l)
+    let places = newArr(C_Int64_s, n.to_i64(), 8, vm, mut th)?
+    vm.root(sf + 1, places)
+    let i: u32 = 0
+    while i < n {
+        let c = Kind { c: readType(p.k, mut p, args.view_of(), [], vm) }
+        let v = s.value(c, vm, mut th)?
+        published()
+        vm.st(l + 4 + i, v)
+        vm.putA(places, 16 + i * 8, if (kindOfType(c.c, vm) & K_VALUE) != 0 { Loc { o: v, k: 8 } } else { Loc { o: l, k: (16 + i * 4).to_i32() } })
+        i += 1
+    }
+    vm.putIodd(named, s.bits(2, vm).to_i32())?
+    vm.putQodd(at, BASE + s.at)?
+    leave(callMember(h, 0, ptrTo(places, 16), true, vm, mut th)?, sf, mut th)
+}
+/// The next property or field behind the arguments: its name, its type, and the value.
+/// .NET: System.Reflection.CustomAttribute._GetPropertyOrFieldData(System.Reflection.RuntimeModule,System.Byte**,System.Byte*,System.String&,System.Boolean&,System.RuntimeType&,System.Object&)
+@overflow(wrap) pub fn attributeNext(m: RuntimeModule, at: u64, end: u64, name: Loc, property: Loc, t: Loc, value: Loc, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let k = (vm.getJ(m.r, MODULE_NUMBER) - 1).to_u32()
+    let s = Cursor { at: vm.getQodd(at)? - BASE, k: k }
+    vm.putZat(property, 0, s.next(vm) == 0x54)
+    let c = Kind { c: s.kind(k, vm) }
+    let b: Vec<u8> = Vec.new()
+    let _ = s.text(vm, mut b)
+    vm.putLat(name, 0, newText8(b.view_of(), vm, mut th)?.r)
+    let v = s.value(c, vm, mut th)?
+    published()
+    vm.putLat(value, 0, v)
+    vm.putLat(t, 0, typeOf(c.c).r)
+    vm.putQodd(at, BASE + s.at)?
+}
+/// What `[AttributeUsage]` says.
+/// .NET: System.Reflection.CustomAttribute._ParseAttributeUsageAttribute(System.IntPtr,System.Int32,System.Int32&,System.Boolean&,System.Boolean&)
+@overflow(wrap) pub fn attributeUsage(blob: i64, n: i32, targets: Loc, inherited: Loc, multiple: Loc, vm: VM) {
+    let s = Cursor { at: blob.to_u64() - BASE + 2, k: 0 }
+    vm.putIat(targets, 0, s.bits(4, vm).to_i32())
+    vm.putZat(inherited, 0, true)
+    vm.putZat(multiple, 0, false)
+    let count = s.bits(2, vm)
+    while count > 0 {
+        s.at += 2
+        let b: Vec<u8> = Vec.new()
+        let _ = s.text(vm, mut b)
+        let v = s.next(vm) != 0
+        if std.bytes.eq(b.view_of(), "Inherited") { vm.putZat(inherited, 0, v) } else if std.bytes.eq(b.view_of(), "AllowMultiple") { vm.putZat(multiple, 0, v) }
+        count -= 1
+    }
+}
+/// Every attribute that a compiler let somebody write is visible where it stands.
+/// .NET: QCall!RuntimeMethodHandle_IsCAVisibleFromDecoratedType
+pub fn attributeVisible(a: QCallTypeHandle, m: RuntimeMethodHandleInternal, t: QCallTypeHandle, from: QCallModule) -> i32 { 1 }
+/// Whether a type has an attribute, by the tables.
+@overflow(wrap) fn attributeIn(c: u32, want: u32, vm: VM) -> bool needs { Os } {
+    let (k, row) = homeWith(c, vm)
+    if row == 0 { return false }
+    let r = firstRow(k, T_ATTRIBUTE, 0, row, 5, vm)
+    while r <= rowsIn(k, T_ATTRIBUTE) && cell(k, T_ATTRIBUTE, r, 0, vm) >> 5 == row {
+        if cell(k, T_ATTRIBUTE, r, 0, vm) & 31 == 3 {
+            let v = cell(k, T_ATTRIBUTE, r, 1, vm)
+            let a = if v & 7 == 2 { typeInRow(k, ownerIn(k, T_DEF, 5, v >> 3, vm), vm) } else { namedType(memberRef((startAtOf(k, 2) + (v >> 3) * 2).to_u64()), vm) }
+            if a != 0 && typeCasts(a, want, 0, vm) { return true }
+        }
+        r += 1
+    }
+    false
+}

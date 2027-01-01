@@ -2,6 +2,7 @@ namespace sdafny
 
 // Dafny's command line. Dafny finds methods by their names there, and calls them for types that only the running program knows: `ParseResult.GetValueForOption<T>` for the type of each option. Here a table made by the translator says which one is called.
 
+// called: ParseResult System.CommandLine System.CommandLine.Parsing.ParseResult
 // called: Option_0 System.CommandLine System.CommandLine.Option
 // called: Options DafnyCore Microsoft.Dafny.Options
 // uses: System.CommandLine.Option.get_ValueType()

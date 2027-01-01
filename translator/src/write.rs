@@ -136,6 +136,7 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     gen("starts", starts(p));
     gen("callbacks", callbacks(p));
     gen("reflection", reflection(p, starts_with));
+    gen("members", members(p));
     gen("main", main(p, starts_with, one));
     gen("calls", calls(p) + &work());
     gen("tables", tables(p));
@@ -765,7 +766,7 @@ fn tables(p: &Program) -> String {
         assert!(named.insert(n.clone(), *i).is_none(), "two texts with the name {n}");
     }
     let mut image: Vec<u32> = vec![];
-    let from = p.types_at + p.type_words * n as u32;
+    let from = p.image_at;
     let mut data: Vec<_> = p.data.iter().collect();
     data.sort_by_key(|x| x.1);
     for (f, at) in data {
@@ -876,18 +877,9 @@ fn reflection(p: &Program, starts_with: &[Vec<Meth>]) -> String {
         writeln!(s, "        {} => {{ {start}Object {{ r: {}({}){}.r }} }},", p.id(t), p.names.fun(p.code(f)), v.join(", "), q(fx)).unwrap();
     }
     s.push_str("        _ => { missingClass(\"to make an object by the name of its class: \", c); Object.null },\n    }\n}\n");
+    let all: Vec<String> = natives::by_name().iter().map(|t| format!("c == {}", p.id(*t))).collect();
+    writeln!(s, "/// Whether that function has the class.\npub fn canMake(c: u32) -> bool {{ {} }}", if all.is_empty() { "false".into() } else { all.join(" || ") }).unwrap();
     s.push_str(&by_type(p));
-    s.push_str(&properties(p));
-    let mut l: Vec<u32> = vec![];
-    for t in natives::interfaces() {
-        // The first row says that the type is there: it can have none.
-        l.extend([p.id(t), 0]);
-        for i in crate::program::interfaces_of(t) {
-            l.extend([p.id(t), p.id(i)]);
-        }
-    }
-    s.push_str("\n/// The interfaces of types whose interfaces the program asks for, in .NET's order: the class of the type, and that of the interface.\n");
-    s.push_str(&numbers("INTERFACES", &l));
     s
 }
 /// A box around what a method gives, or the object that it gives.
@@ -929,35 +921,77 @@ fn by_type(p: &Program) -> String {
 fn emit_name(n: &str) -> String {
     crate::names::clean(n)
 }
-/// Properties by their names, of the classes that the runtime says.
-fn properties(p: &Program) -> String {
-    let (mut table, mut text) = (vec![], Vec::<u8>::new());
-    let (mut get, mut set) = (String::new(), String::new());
-    for (t, l) in natives::properties() {
-        for (n, g, w) in l {
-            let k = table.len() / 5;
-            table.extend([p.id(t), text.len() as u32, n.len() as u32, p.id(g.sig().ret), w.is_some() as u32]);
-            text.extend(n.as_bytes());
-            let row = |m: Meth| if p.context(Fun::Code(m, 0)) == Context::Given { exact_row(p, m) } else { None };
-            let (e, _) = target(p, g, "o", &[], row(g), g.sig().ret);
-            writeln!(get, "        {k} => {{ {} }},", boxed(p, g, e)).unwrap();
-            if let Some(w) = w {
-                let pt = w.sig().params[0];
-                // Only references: what else a program sets by a name, it has to be in a box, which the caller opens.
-                if pt.is_ref() {
-                    let (e, _) = target(p, w, "o", &["@ { r: v }".to_string()], row(w), Ty::prim(Prim::Void));
-                    writeln!(set, "        {k} => {{ {e} }},").unwrap();
-                }
-            }
+/// The tables of assemblies that the program looks into, and all members that it can call while it runs: see `reflect.rs`.
+fn members(p: &Program) -> String {
+    use crate::reflect;
+    let t = reflect::tables(p);
+    let mut s = String::from("namespace sdafny\n\n// What the program knows about its own types, methods, properties and attributes: see runtime/net/members.blood.\n\n");
+    writeln!(s, "pub const MORE_TYPES: u32 = {}\npub const MEMBER_HEAD: u64 = {}\npub const MEMBER_TABLE: u64 = {}", reflect::more_types(), reflect::HEAD, reflect::TABLE).unwrap();
+    s.push_str("/// For each assembly of the program, which of those with tables it is, or the highest number.\n");
+    s.push_str(&numbers("MEMBERS_OF", &t.of));
+    s.push_str("/// For each one with tables: where its names and its blobs begin, and the number of the assembly; then for each table its place, its rows, their length, and place and length of the columns.\n");
+    s.push_str(&numbers("MEMBER_SHAPE", &t.shape));
+    s.push_str("/// For each one where its types, those of others, the constructors of attributes, its methods, and the virtual methods of its types begin in the next table.\n");
+    s.push_str(&numbers("MEMBER_STARTS", &t.starts));
+    s.push_str(&long("MEMBER_REFS", "memberRef", &t.refs));
+    s.push_str(&long("MEMBER_VIRTUALS", "memberVirtual", &t.virtuals));
+    s.push_str("/// Arguments of generic methods: how many, and the classes.\n");
+    s.push_str(&numbers("MEMBER_LISTS", &t.lists));
+    s.push_str("/// Members that the program can call, sorted: the class, the row of the method, and the arguments.\n");
+    s.push_str(&long("MEMBER_CALLS", "memberCall", &t.calls.iter().flat_map(|c| c.0).collect::<Vec<_>>()));
+    writeln!(s, "pub const MEMBER_COUNT: u32 = {}", t.calls.len()).unwrap();
+    s.push_str("/// Fields of objects, sorted: the class, the row of the field, its place in bytes, and the class of what it holds.\n");
+    s.push_str(&long("MEMBER_FIELDS", "memberField", &t.fields.concat()));
+    writeln!(s, "pub const FIELD_COUNT: u32 = {}", t.fields.len()).unwrap();
+    s.push_str("/// Each generic type without its arguments, and a class that is made of it: sorted.\n");
+    s.push_str(&long("INSTANCES", "instanceAt", &t.instances));
+    writeln!(s, "pub const INSTANCE_COUNT: u32 = {}", t.instances.len() / 2).unwrap();
+    s.push_str(&numbers("MEMBER_WORDS", &t.data.iter().map(|d| d.len() as u32).collect::<Vec<_>>()));
+    let mut arms = String::new();
+    for (k, d) in t.data.iter().enumerate() {
+        write!(arms, "        {k} => {{ ").unwrap();
+        for (i, c) in d.chunks(1 << 19).enumerate() {
+            s.push_str(&numbers(&format!("MEMBER_DATA_{k}_{i}"), c));
+            write!(arms, "vm.place(at + {}, MEMBER_DATA_{k}_{i}); ", i << 19).unwrap();
         }
+        arms.push_str("},\n");
     }
-    let mut s = String::from("\n/// Properties that the program asks for by their names: the class, place and length of the name, the class of its type, and whether something can write it.\n");
-    writeln!(s, "pub const PROPERTY_COUNT: u32 = {}", table.len() / 5).unwrap();
-    s.push_str(&numbers("PROPERTIES", &table));
-    text.push(0);
-    s.push_str(&bytes("PROPERTY_TEXT", &text));
-    writeln!(s, "pub fn propertyGet(k: u32, o: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{\n    match k {{\n{get}        _ => {{ missing(\"a property by its name\"); Object.null }},\n    }}\n}}").unwrap();
-    writeln!(s, "pub fn propertySet(k: u32, o: u32, v: u32, vm: VM, mut th: Th) needs {{ Os }} fails {{ Ex }} {{\n    match k {{\n{set}        _ => {{ missing(\"to set a property by its name\") }},\n    }}\n}}").unwrap();
+    writeln!(s, "/// Copies the tables of an assembly to the word `at`.\n@overflow(wrap) pub fn memberData(k: u32, at: u32, vm: VM) needs {{ Os }} {{\n    match k {{\n{arms}        _ => {{ let _ = at }},\n    }}\n}}").unwrap();
+    // The arguments lie where .NET puts them: an address for each, and there the number, the struct, or the reference.
+    const MANY: usize = 256;
+    let mut groups = String::new();
+    for (g, l) in t.calls.chunks(MANY).enumerate() {
+        writeln!(groups, "        {g} => invoke_{g}(k, o, a, vm, mut th)?,").unwrap();
+        writeln!(s, "fn invoke_{g}(k: u32, o: u32, a: u64, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{\n    let l = locOf(a)\n    match k {{").unwrap();
+        for (i, (_, m)) in l.iter().enumerate() {
+            let m = *m;
+            let args: Vec<String> = m.sig().params.iter().enumerate().map(|(i, t)| {
+                let at = format!("vm.getAat(l, {})", i * 8);
+                match (t.is_ref(), letter(*t)) {
+                    (true, _) => format!("@ {{ r: vm.getLat({at}, 0) }}"),
+                    (_, Some(c)) => format!("vm.get{c}at({at}, 0)#{}", t.number().unwrap().blood()),
+                    _ => format!("{}.at(vm, {at}, 0)", p.names.ty(*t)),
+                }
+            }).collect();
+            let call = if reflect::virt(m) {
+                let Some(slot) = p.slots.get(&m.shape()) else {
+                    writeln!(s, "        {} => {{ fail noMethod(vm.cls(o)) }},", g * MANY + i).unwrap();
+                    continue;
+                };
+                let mut v = vec![format!("{} {{ r: o }}", p.names.ty(m.shape().0.owner))];
+                v.extend(args.iter().zip(m.shape().takes().iter().skip(1)).map(|(a, t)| fit(p, a, *t)));
+                v.extend(ends(slot.fx, false));
+                format!("{}({}){}", slot.name, v.join(", "), q(slot.fx))
+            } else {
+                let row = if p.context(Fun::Code(m, 0)) == Context::Given { exact_row(p, m) } else { None };
+                target(p, m, "o", &args, row, m.sig().ret).0
+            };
+            let start = if p.r.started.contains(&m.0.owner) && (m.0.def.is_static() || m.name() == ".ctor") { format!("{}(vm, mut th)?; ", p.starter(m.0.owner)) } else { String::new() };
+            writeln!(s, "        {} => {{ {start}{} }}, // {}", g * MANY + i, boxed(p, m, call), m.to_string().chars().take(160).collect::<String>()).unwrap();
+        }
+        s.push_str("        _ => Object.null,\n    }\n}\n");
+    }
+    writeln!(s, "/// Calls a member: `a` is the address of a list with the address of each argument. What it gives is in a box if it is no object.\npub fn invoke(k: u32, o: u32, a: u64, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{\n    match k / {MANY} {{\n{groups}        _ => {{ missing(\"a member by its name\"); Object.null }},\n    }}\n}}").unwrap();
     s
 }
 

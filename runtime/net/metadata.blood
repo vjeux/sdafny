@@ -1,0 +1,273 @@
+namespace sdafny
+
+// What .NET's reflection asks its runtime about the tables of an assembly: see members.blood.
+
+// place: ENUM_LARGE System.Reflection.MetadataEnumResult.largeResult
+// place: ENUM_LENGTH System.Reflection.MetadataEnumResult.length
+// place: ENUM_SMALL System.Reflection.MetadataEnumResult.smallResult
+// place: BLOB_LENGTH System.Reflection.ConstArray.m_length
+// place: BLOB_PLACE System.Reflection.ConstArray.m_constArray
+// makes: System.Int32[]
+// names: System.Reflection.MetadataEnumResult
+// names: System.Reflection.ConstArray
+
+/// Which tables a number from .NET means.
+@inline(always) @overflow(wrap) fn scopeOf(s: i64) -> u32 { (s - 1).to_u32() }
+@overflow(wrap) fn VM.giveBlob(vm: VM, to: Loc, k: u32, blob: u32) needs { Os } { let (a, n) = blobAt(k, blob, vm); vm.putIat(to, BLOB_LENGTH, n.to_i32()); vm.putJat(to, BLOB_PLACE, if a == 0 { 0 } else { (BASE + a).to_i64() }) }
+@overflow(wrap) fn VM.giveName(vm: VM, to: u64, k: u32, name: u32) needs { Os } fails { Ex } { vm.putQodd(to, BASE + nameAt(k, name, vm))? }
+/// The number of a thing in the references of attributes: its row, and five bits that say which table.
+@overflow(wrap) fn attributeKey(token: u32) -> u32 {
+    let kind = match token >> 24 { 6 => 0u32, 4 => 1, 1 => 2, 2 => 3, 8 => 4, 9 => 5, 0xa => 6, 0 => 7, 0xe => 8, 0x17 => 9, 0x14 => 10, 0x11 => 11, 0x1a => 12, 0x1b => 13, 0x20 => 14, 0x23 => 15, 0x26 => 16, 0x27 => 17, 0x28 => 18, 0x2a => 19, 0x2c => 20, 0x2b => 21, _ => 31 }
+    ((token & 0xffffff) << 5) | kind
+}
+/// Rows that belong to something: nested types, attributes, parameters, fields, properties, events, and the methods of a property or an event with what they are for.
+/// .NET: System.Reflection.MetadataImport._Enum(System.IntPtr,System.Int32,System.Int32,System.Reflection.MetadataEnumResult&)
+@overflow(wrap) pub fn importEnum(scope: i64, kind: i32, parent: i32, out: Loc, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let k = scopeOf(scope)
+    let t = kind.to_u32() >> 24
+    let p = parent.to_u32()
+    let row = p & 0xffffff
+    let v: Vec<u32> = Vec.new()
+    if t == T_ATTRIBUTE {
+        let key = attributeKey(p)
+        let r = firstRow(k, T_ATTRIBUTE, 0, row, 5, vm)
+        while r <= rowsIn(k, T_ATTRIBUTE) && cell(k, T_ATTRIBUTE, r, 0, vm) >> 5 == row { if cell(k, T_ATTRIBUTE, r, 0, vm) == key { v.push(0x0c000000 | r) }; r += 1 }
+    } else if t == T_DEF {
+        let r: u32 = 1
+        while r <= rowsIn(k, T_NESTED) { if cell(k, T_NESTED, r, 1, vm) == row { v.push(0x02000000 | cell(k, T_NESTED, r, 0, vm)) }; r += 1 }
+    } else if t == T_METHOD && p >> 24 != T_DEF {
+        let key = (row << 1) | (if p >> 24 == T_PROPERTY { 1 } else { 0 })
+        let r = firstRow(k, T_SEMANTICS, 2, key, 0, vm)
+        while r <= rowsIn(k, T_SEMANTICS) && cell(k, T_SEMANTICS, r, 2, vm) == key { v.push(0x06000000 | cell(k, T_SEMANTICS, r, 1, vm)); v.push(cell(k, T_SEMANTICS, r, 0, vm)); r += 1 }
+    } else {
+        let (a, z) = if t == T_PARAM { listOf(k, T_METHOD, row, 5, T_PARAM, vm) } else if t == T_FIELD { listOf(k, T_DEF, row, 4, T_FIELD, vm) } else if t == T_METHOD { listOf(k, T_DEF, row, 5, T_METHOD, vm) } else {
+            let map = if t == T_PROPERTY { T_PROPERTIES } else { T_EVENTS }
+            let r: u32 = 1
+            while r <= rowsIn(k, map) && cell(k, map, r, 0, vm) != row { r += 1 }
+            if r > rowsIn(k, map) { (1u32, 1u32) } else { listOf(k, map, r, 1, t, vm) }
+        }
+        let r = a
+        while r < z { v.push((t << 24) | r); r += 1 }
+    }
+    vm.putIat(out, ENUM_LENGTH, v.len().to_i32())
+    vm.putLat(out, ENUM_LARGE, 0)
+    let i: u32 = 0
+    if v.len() <= 16 { for x in v { vm.putUat(out, ENUM_SMALL + i * 4, x); i += 1 }; return () }
+    let r = newArr(C_Int32_s, v.len().to_i64(), 4, vm, mut th)?
+    for x in v { vm.st(r + 4 + i, x); i += 1 }
+    vm.putLat(out, ENUM_LARGE, r)
+}
+/// The constant of a field, a parameter or a property: a text, or its bits, how long it is, and its kind.
+/// .NET: System.Reflection.MetadataImport._GetDefaultValue(System.IntPtr,System.Int32,System.Int64&,System.Int32&,System.Int32&)
+@overflow(wrap) pub fn importConstant(scope: i64, token: i32, value: Loc, length: Loc, kind: Loc, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
+    let k = scopeOf(scope)
+    let t = token.to_u32()
+    let key = ((t & 0xffffff) << 2) | (if t >> 24 == T_FIELD { 0u32 } else if t >> 24 == T_PARAM { 1 } else { 2 })
+    let r = firstRow(k, T_CONSTANT, 2, key, 0, vm)
+    vm.putJat(value, 0, 0)
+    vm.putIat(length, 0, 0)
+    // Without a constant it is the kind of `void`.
+    vm.putIat(kind, 0, 1)
+    if r > rowsIn(k, T_CONSTANT) || cell(k, T_CONSTANT, r, 2, vm) != key { return Str.null }
+    let e = cell(k, T_CONSTANT, r, 0, vm)
+    vm.putIat(kind, 0, e.to_i32())
+    let (a, n) = blobAt(k, cell(k, T_CONSTANT, r, 3, vm), vm)
+    if e == 0xe {
+        let u: Vec<u16> = Vec.new()
+        let i: u32 = 0
+        while i + 1 < n { u.push((vm.byteIn(a + i.to_u64()) | (vm.byteIn(a + i.to_u64() + 1) << 8)).to_u16()); i += 2 }
+        vm.putIat(length, 0, u.len().to_i32())
+        return newText(u.view_of(), vm, mut th)?
+    }
+    vm.putIat(length, 0, n.to_i32())
+    let x: u64 = 0
+    let i: u32 = 0
+    while i < n && i < 8 { x |= vm.byteIn(a + i.to_u64()).to_u64() << (i * 8); i += 1 }
+    // A number with a sign that is shorter than 64 bits.
+    let x = if e == 4 { x.to_i8().to_i64() } else if e == 6 { x.to_i16().to_i64() } else if e == 8 { x.to_i32().to_i64() } else { x.to_i64() }
+    vm.putJat(value, 0, x)
+    Str.null
+}
+/// The column that has the name in a table.
+fn nameColumn(t: u32) -> u64 { match t { 1 | 2 | 4 | 0xa | 0x14 | 0x17 => 1, 6 => 3, 8 => 2, 0x2a => 3, _ => 0 } }
+/// .NET: System.Reflection.MetadataImport._GetName(System.IntPtr,System.Int32,System.Void**)
+@overflow(wrap) pub fn importName(scope: i64, token: i32, out: u64, vm: VM) needs { Os } fails { Ex } { let k = scopeOf(scope); let t = token.to_u32() >> 24; vm.giveName(out, k, cell(k, t, token.to_u32() & 0xffffff, nameColumn(t), vm))? }
+/// .NET: System.Reflection.MetadataImport._GetNamespace(System.IntPtr,System.Int32,System.Void**)
+@overflow(wrap) pub fn importSpace(scope: i64, token: i32, out: u64, vm: VM) needs { Os } fails { Ex } { let k = scopeOf(scope); vm.giveName(out, k, cell(k, token.to_u32() >> 24, token.to_u32() & 0xffffff, 2, vm))? }
+/// .NET: System.Reflection.MetadataImport._GetEventProps(System.IntPtr,System.Int32,System.Void**,System.Int32&)
+@overflow(wrap) pub fn importEvent(scope: i64, token: i32, name: u64, flags: Loc, vm: VM) needs { Os } fails { Ex } { let k = scopeOf(scope); let r = token.to_u32() & 0xffffff; vm.putIat(flags, 0, cell(k, T_EVENT, r, 0, vm).to_i32()); vm.giveName(name, k, cell(k, T_EVENT, r, 1, vm))? }
+/// .NET: System.Reflection.MetadataImport._GetFieldDefProps(System.IntPtr,System.Int32,System.Int32&)
+@overflow(wrap) pub fn importField(scope: i64, token: i32, flags: Loc, vm: VM) needs { Os } { vm.putIat(flags, 0, cell(scopeOf(scope), T_FIELD, token.to_u32() & 0xffffff, 0, vm).to_i32()) }
+/// .NET: System.Reflection.MetadataImport._GetPropertyProps(System.IntPtr,System.Int32,System.Void**,System.Int32&,System.Reflection.ConstArray&)
+@overflow(wrap) pub fn importProperty(scope: i64, token: i32, name: u64, flags: Loc, blob: Loc, vm: VM) needs { Os } fails { Ex } {
+    let k = scopeOf(scope)
+    let r = token.to_u32() & 0xffffff
+    vm.putIat(flags, 0, cell(k, T_PROPERTY, r, 0, vm).to_i32())
+    vm.giveBlob(blob, k, cell(k, T_PROPERTY, r, 2, vm))
+    vm.giveName(name, k, cell(k, T_PROPERTY, r, 1, vm))?
+}
+/// What something belongs to: the type of a method, a field or a property, the method of a parameter, and the class that a reference to a member names.
+/// .NET: System.Reflection.MetadataImport._GetParentToken(System.IntPtr,System.Int32,System.Int32&)
+@overflow(wrap) pub fn importParent(scope: i64, token: i32, out: Loc, vm: VM) needs { Os } {
+    let k = scopeOf(scope)
+    let t = token.to_u32() >> 24
+    let r = token.to_u32() & 0xffffff
+    let p = if t == T_METHOD { 0x02000000 | ownerIn(k, T_DEF, 5, r, vm) } else if t == T_FIELD { 0x02000000 | ownerIn(k, T_DEF, 4, r, vm) } else if t == T_PARAM { 0x06000000 | ownerIn(k, T_METHOD, 5, r, vm) } else if t == T_PROPERTY { 0x02000000 | cell(k, T_PROPERTIES, ownerIn(k, T_PROPERTIES, 1, r, vm), 0, vm) } else if t == T_EVENT { 0x02000000 | cell(k, T_EVENTS, ownerIn(k, T_EVENTS, 1, r, vm), 0, vm) } else if t == T_GENERIC { let v = cell(k, T_GENERIC, r, 2, vm); (if v & 1 == 0 { 0x02000000u32 } else { 0x06000000 }) | (v >> 1) } else if t == T_DEF { let n = firstRow(k, T_NESTED, 0, r, 0, vm); 0x02000000 | (if cell(k, T_NESTED, n, 0, vm) == r { cell(k, T_NESTED, n, 1, vm) } else { 0 }) } else if t == T_MEMBER {
+        let v = cell(k, T_MEMBER, r, 0, vm)
+        (match v & 7 { 0 => 0x02000000u32, 1 => 0x01000000, 2 => 0x1a000000, 3 => 0x06000000, _ => 0x1b000000 }) | (v >> 3)
+    } else { missing("what a part of an assembly belongs to"); 0 }
+    vm.putIat(out, 0, p.to_i32())
+}
+/// .NET: System.Reflection.MetadataImport._GetParamDefProps(System.IntPtr,System.Int32,System.Int32&,System.Int32&)
+@overflow(wrap) pub fn importParameter(scope: i64, token: i32, number: Loc, flags: Loc, vm: VM) needs { Os } { let k = scopeOf(scope); let r = token.to_u32() & 0xffffff; vm.putIat(number, 0, cell(k, T_PARAM, r, 1, vm).to_i32()); vm.putIat(flags, 0, cell(k, T_PARAM, r, 0, vm).to_i32()) }
+/// .NET: System.Reflection.MetadataImport._GetGenericParamProps(System.IntPtr,System.Int32,System.Int32&)
+@overflow(wrap) pub fn importGeneric(scope: i64, token: i32, flags: Loc, vm: VM) needs { Os } { vm.putIat(flags, 0, cell(scopeOf(scope), T_GENERIC, token.to_u32() & 0xffffff, 1, vm).to_i32()) }
+/// .NET: System.Reflection.MetadataImport._GetSigOfMethodDef(System.IntPtr,System.Int32,System.Reflection.ConstArray&)
+@overflow(wrap) pub fn importMethodBlob(scope: i64, token: i32, out: Loc, vm: VM) needs { Os } { let k = scopeOf(scope); vm.giveBlob(out, k, cell(k, T_METHOD, token.to_u32() & 0xffffff, 4, vm)) }
+/// .NET: System.Reflection.MetadataImport._GetSigOfFieldDef(System.IntPtr,System.Int32,System.Reflection.ConstArray&)
+@overflow(wrap) pub fn importFieldBlob(scope: i64, token: i32, out: Loc, vm: VM) needs { Os } { let k = scopeOf(scope); vm.giveBlob(out, k, cell(k, T_FIELD, token.to_u32() & 0xffffff, 2, vm)) }
+/// .NET: System.Reflection.MetadataImport._GetMemberRefProps(System.IntPtr,System.Int32,System.Reflection.ConstArray&)
+@overflow(wrap) pub fn importMemberBlob(scope: i64, token: i32, out: Loc, vm: VM) needs { Os } { let k = scopeOf(scope); vm.giveBlob(out, k, cell(k, T_MEMBER, token.to_u32() & 0xffffff, 2, vm)) }
+/// The constructor of an attribute, and its values.
+/// .NET: System.Reflection.MetadataImport._GetCustomAttributeProps(System.IntPtr,System.Int32,System.Int32&,System.Reflection.ConstArray&)
+@overflow(wrap) pub fn importAttribute(scope: i64, token: i32, constructor: Loc, out: Loc, vm: VM) needs { Os } {
+    let k = scopeOf(scope)
+    let r = token.to_u32() & 0xffffff
+    let v = cell(k, T_ATTRIBUTE, r, 1, vm)
+    vm.putIat(constructor, 0, ((if v & 7 == 2 { 0x06000000u32 } else { 0x0a000000 }) | (v >> 3)).to_i32())
+    vm.giveBlob(out, k, cell(k, T_ATTRIBUTE, r, 2, vm))
+}
+/// .NET: System.Reflection.MetadataImport._IsValidToken(System.IntPtr,System.Int32)
+@overflow(wrap) pub fn importHas(scope: i64, token: i32) -> bool { let t = token.to_u32() >> 24; let r = token.to_u32() & 0xffffff; t < 64 && r > 0 && r <= rowsIn(scopeOf(scope), t) }
+
+// ---------------------------------------------------------------- methods
+
+// A method as a number: its class, its row, and the list of its own arguments, which is a type that the running program made.
+// uses virtual: System.IRuntimeMethodInfo.get_Value()
+// names: System.Reflection.LoaderAllocator
+// names: System.Resolver
+// names: System.RuntimeMethodHandleInternal
+@inline(always) @overflow(wrap) fn methodHandle(c: u32, row: u32, list: u32) -> RuntimeMethodHandleInternal { if row == 0 { return RuntimeMethodHandleInternal { m_handle: 0 } }; RuntimeMethodHandleInternal { m_handle: (c.to_u64() | (row.to_u64() << 24) | ((if list == 0 { 0u32 } else { list - CLASS_COUNT + 1 }).to_u64() << 44)).to_i64() } }
+@inline(always) @overflow(wrap) fn classFrom(h: i64) -> u32 { (h.to_u64() & 0xffffff).to_u32() }
+@inline(always) @overflow(wrap) fn rowFrom(h: i64) -> u32 { ((h.to_u64() >> 24) & 0xfffff).to_u32() }
+@inline(always) @overflow(wrap) fn listFrom(h: i64) -> u32 { let l = (h.to_u64() >> 44).to_u32(); if l == 0 { 0 } else { l + CLASS_COUNT - 1 } }
+@overflow(wrap) fn methodCell(h: i64, c: u64, vm: VM) -> u32 needs { Os } { let (k, _) = homeWith(classFrom(h), vm); cell(k, T_METHOD, rowFrom(h), c, vm) }
+fn valueOf(m: IRuntimeMethodInfo, vm: VM) -> i64 fails { Ex } { IRuntimeMethodInfo.get_Value_v(m, vm)?.m_handle }
+/// .NET: System.RuntimeTypeHandle.GetFirstIntroducedMethod(System.RuntimeType)
+@overflow(wrap) pub fn methodFirst(t: RuntimeType, vm: VM) -> RuntimeMethodHandleInternal needs { Os } {
+    let c = classIn(t.r)
+    let (k, row) = homeWith(c, vm)
+    if row == 0 { return methodHandle(0, 0, 0) }
+    let (a, z) = listOf(k, T_DEF, row, 5, T_METHOD, vm)
+    methodHandle(c, if a < z { a } else { 0 }, 0)
+}
+/// .NET: System.RuntimeTypeHandle.GetNextIntroducedMethod(System.RuntimeMethodHandleInternal&)
+@overflow(wrap) pub fn methodNext(at: Loc, vm: VM) needs { Os } {
+    let h = vm.getJat(at, 0)
+    let (k, row) = homeWith(classFrom(h), vm)
+    let (_, z) = listOf(k, T_DEF, row, 5, T_METHOD, vm)
+    vm.putJat(at, 0, if rowFrom(h) + 1 < z { h + 16777216 } else { 0 })
+}
+/// .NET: System.RuntimeMethodHandle.GetAttributes(System.RuntimeMethodHandleInternal)
+pub fn methodFlags(m: RuntimeMethodHandleInternal, vm: VM) -> i32 needs { Os } { methodCell(m.m_handle, 2, vm).to_i32() }
+/// .NET: System.RuntimeMethodHandle.GetImplAttributes(System.IRuntimeMethodInfo)
+pub fn methodHow(m: IRuntimeMethodInfo, vm: VM) -> i32 needs { Os } fails { Ex } { methodCell(valueOf(m, vm)?, 1, vm).to_i32() }
+/// .NET: System.RuntimeMethodHandle.GetDeclaringType(System.RuntimeMethodHandleInternal)
+pub fn methodOwner(m: RuntimeMethodHandleInternal) -> RuntimeType { typeOf(classFrom(m.m_handle)) }
+/// .NET: System.RuntimeMethodHandle.GetMethodDef(System.IRuntimeMethodInfo)
+@overflow(wrap) pub fn methodToken(m: IRuntimeMethodInfo, vm: VM) -> i32 fails { Ex } { (0x06000000 | rowFrom(valueOf(m, vm)?)).to_i32() }
+/// .NET: System.RuntimeMethodHandle.GetName(System.RuntimeMethodHandleInternal)
+pub fn methodName(m: RuntimeMethodHandleInternal, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { let (k, _) = homeWith(classFrom(m.m_handle), vm); let b: Vec<u8> = Vec.new(); putName(k, methodCell(m.m_handle, 3, vm), vm, mut b); newText8(b.view_of(), vm, mut th)? }
+/// .NET: System.RuntimeMethodHandle._GetUtf8Name(System.RuntimeMethodHandleInternal)
+@overflow(wrap) pub fn methodName8(m: RuntimeMethodHandleInternal, vm: VM) -> u64 needs { Os } { let (k, _) = homeWith(classFrom(m.m_handle), vm); BASE + nameAt(k, methodCell(m.m_handle, 3, vm), vm) }
+/// The virtual methods of a type: from where on, and how many.
+@overflow(wrap) fn virtualsOf(c: u32, vm: VM) -> (u32, u32) needs { Os } {
+    let (k, row) = homeWith(c, vm)
+    let (k, row) = if row == 0 { homeWith(C_Array, vm) } else { (k, row) }
+    let a = memberRef((startAtOf(k, 4) + row).to_u64())
+    (a, memberRef((startAtOf(k, 4) + row + 1).to_u64()) - a)
+}
+/// Which of the virtual methods it is. One that is not virtual has a number behind them.
+/// .NET: System.RuntimeMethodHandle.GetSlot(System.RuntimeMethodHandleInternal)
+@overflow(wrap) pub fn methodSlot(m: RuntimeMethodHandleInternal, vm: VM) -> i32 needs { Os } { let (k, _) = homeWith(classFrom(m.m_handle), vm); let s = memberRef((startAtOf(k, 3) + rowFrom(m.m_handle)).to_u64()); if s == 0 { (0x1000000 + rowFrom(m.m_handle)).to_i32() } else { (s - 1).to_i32() } }
+/// .NET: System.RuntimeTypeHandle.GetNumVirtuals(System.RuntimeType)
+pub fn typeVirtuals(t: RuntimeType, vm: VM) -> i32 needs { Os } { let (_, n) = virtualsOf(classIn(t.r), vm); n.to_i32() }
+/// .NET: System.RuntimeTypeHandle.GetMethodAt(System.RuntimeType,System.Int32)
+@overflow(wrap) pub fn typeMethodAt(t: RuntimeType, slot: i32, vm: VM) -> RuntimeMethodHandleInternal needs { Os } {
+    let c = classIn(t.r)
+    let (a, n) = virtualsOf(c, vm)
+    if slot.to_u32() >= n { return methodHandle(0, 0, 0) }
+    let v = memberVirtual((a + slot.to_u32()).to_u64())
+    let up = v >> 24
+    while up > 0 { c = baseOf(c, vm); up -= 1 }
+    methodHandle(c, v & 0xffffff, 0)
+}
+/// The same method for a class with other arguments, or with its own ones.
+/// .NET: System.RuntimeMethodHandle.GetStubIfNeeded(System.RuntimeMethodHandleInternal,System.RuntimeType,System.RuntimeType[])
+@overflow(wrap) pub fn methodWith(m: RuntimeMethodHandleInternal, t: RuntimeType, l: Arr, vm: VM) -> RuntimeMethodHandleInternal needs { Os } {
+    let a: Vec<u32> = Vec.new()
+    if l.r != 0 { let i: u32 = 0; while i < vm.ld(l.r + 2) { a.push(classIn(vm.ld(l.r + 4 + i))); i += 1 } }
+    methodHandle(classIn(t.r), rowFrom(m.m_handle), if a.len() == 0 { listFrom(m.m_handle) } else { newType(R_LIST, 0, 0, a.view_of(), vm) })
+}
+/// .NET: System.RuntimeMethodHandle.GetMethodFromCanonical(System.RuntimeMethodHandleInternal,System.RuntimeType)
+pub fn methodOn(m: RuntimeMethodHandleInternal, t: RuntimeType) -> RuntimeMethodHandleInternal { methodHandle(classIn(t.r), rowFrom(m.m_handle), 0) }
+@overflow(wrap) fn methodParameters(h: i64, vm: VM) -> Vec<u32> needs { Os } { let (k, _) = homeWith(classFrom(h), vm); if listFrom(h) != 0 { argumentsOf(listFrom(h), vm) } else { parametersOf(k, rowFrom(h) * 2 + 1, vm) } }
+/// .NET: System.RuntimeMethodHandle.HasMethodInstantiation(System.RuntimeMethodHandleInternal)
+pub fn methodIsGeneric(m: RuntimeMethodHandleInternal, vm: VM) -> bool needs { Os } { methodParameters(m.m_handle, vm).len() > 0 }
+/// .NET: System.RuntimeMethodHandle.IsGenericMethodDefinition(System.RuntimeMethodHandleInternal)
+pub fn methodIsOpen(m: RuntimeMethodHandleInternal, vm: VM) -> bool needs { Os } { listFrom(m.m_handle) == 0 && methodParameters(m.m_handle, vm).len() > 0 }
+/// .NET: System.RuntimeMethodHandle.GetGenericParameterCount(System.RuntimeMethodHandleInternal)
+pub fn methodParameterCount(m: RuntimeMethodHandleInternal, vm: VM) -> i32 needs { Os } { methodParameters(m.m_handle, vm).len().to_i32() }
+/// .NET: System.RuntimeMethodHandle.IsConstructor(System.RuntimeMethodHandleInternal)
+pub fn methodMakes(m: RuntimeMethodHandleInternal, vm: VM) -> bool needs { Os } { let f = methodCell(m.m_handle, 2, vm); (f & 0x1000) != 0 && (f & 0x10) == 0 }
+/// .NET: System.RuntimeMethodHandle.IsDynamicMethod(System.RuntimeMethodHandleInternal)
+pub fn methodIsDynamic(m: RuntimeMethodHandleInternal) -> bool { false }
+/// .NET: System.RuntimeMethodHandle.GetResolver(System.RuntimeMethodHandleInternal)
+pub fn methodResolver(m: RuntimeMethodHandleInternal) -> Resolver { Resolver.null }
+/// .NET: System.RuntimeMethodHandle.GetLoaderAllocator(System.RuntimeMethodHandleInternal)
+pub fn methodLoader(m: RuntimeMethodHandleInternal) -> LoaderAllocator { LoaderAllocator.null }
+/// .NET: QCall!RuntimeMethodHandle_GetIsCollectible
+pub fn methodGoes(m: RuntimeMethodHandleInternal) -> i32 { 0 }
+/// .NET: System.RuntimeMethodHandle.IsTypicalMethodDefinition(System.IRuntimeMethodInfo)
+pub fn methodIsTypical(m: IRuntimeMethodInfo, vm: VM) -> bool needs { Os } fails { Ex } { let h = valueOf(m, vm)?; listFrom(h) == 0 && wholeOf(classFrom(h), vm) == classFrom(h) }
+/// .NET: QCall!RuntimeMethodHandle_GetMethodInstantiation
+@overflow(wrap) pub fn methodArguments(m: RuntimeMethodHandleInternal, out: ObjectHandleOnStack, exact: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } { let l = methodParameters(m.m_handle, vm); if l.len() != 0 { vm.give(out, typeArray(if exact != 0 { C_RuntimeType_s } else { C_Type_s }, l.view_of(), vm, mut th)?.r) } }
+/// An array with the objects of these types.
+@overflow(wrap) fn typeArray(cls: u32, l: [u32], vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { let a = newArr(cls, l.len().to_i64(), 4, vm, mut th)?; let i: u32 = 0; for x in l { vm.st(a + 4 + i, typeOf(x).r); i += 1 }; Arr { r: a } }
+
+// ---------------------------------------------------------------- fields
+
+// names: System.RuntimeFieldHandleInternal
+// names: System.Reflection.RtFieldInfo
+// place: FIELD_HANDLE System.Reflection.RtFieldInfo.m_fieldHandle
+@overflow(wrap) fn fieldCell(h: i64, c: u64, vm: VM) -> u32 needs { Os } { let (k, _) = homeWith(classFrom(h), vm); cell(k, T_FIELD, rowFrom(h), c, vm) }
+/// The fields of a type without its constants: first those of objects, then the static ones. False if there is not enough room for them.
+/// .NET: System.RuntimeTypeHandle.GetFields(System.RuntimeType,System.IntPtr*,System.Int32*)
+@overflow(wrap) pub fn typeFields(t: RuntimeType, to: u64, count: u64, vm: VM) -> bool needs { Os } fails { Ex } {
+    let c = classIn(t.r)
+    let (k, row) = homeWith(c, vm)
+    let l: Vec<u32> = Vec.new()
+    if row != 0 {
+        let (a, z) = listOf(k, T_DEF, row, 4, T_FIELD, vm)
+        let pass: u32 = 0
+        while pass < 2 { let r = a; while r < z { let f = cell(k, T_FIELD, r, 0, vm); if f & 0x40 == 0 && (f >> 4) & 1 == pass { l.push(r) }; r += 1 }; pass += 1 }
+    }
+    let room = vm.getIodd(count)?
+    vm.putIodd(count, l.len().to_i32())?
+    if l.len().to_i32() > room { return false }
+    let i: u64 = 0
+    for r in l { vm.putQodd(to + i, c.to_u64() | (r.to_u64() << 24))?; i += 8 }
+    true
+}
+/// .NET: System.RuntimeFieldHandle.GetAttributes(System.RuntimeFieldHandleInternal)
+pub fn fieldFlags(f: RuntimeFieldHandleInternal, vm: VM) -> i32 needs { Os } { fieldCell(f.m_handle, 0, vm).to_i32() }
+/// .NET: System.RuntimeFieldHandle.GetApproxDeclaringType(System.RuntimeFieldHandleInternal)
+pub fn fieldOwner(f: RuntimeFieldHandleInternal) -> RuntimeType { typeOf(classFrom(f.m_handle)) }
+/// .NET: System.RuntimeFieldHandle.GetStaticFieldForGenericType(System.RuntimeFieldHandleInternal,System.RuntimeType)
+@overflow(wrap) pub fn fieldOn(f: RuntimeFieldHandleInternal, t: RuntimeType) -> RuntimeFieldHandleInternal { RuntimeFieldHandleInternal { m_handle: (classIn(t.r).to_u64() | (rowFrom(f.m_handle).to_u64() << 24)).to_i64() } }
+/// .NET: System.RuntimeFieldHandle._GetUtf8Name(System.RuntimeFieldHandleInternal)
+@overflow(wrap) pub fn fieldName8(f: RuntimeFieldHandleInternal, vm: VM) -> u64 needs { Os } { let (k, _) = homeWith(classFrom(f.m_handle), vm); BASE + nameAt(k, fieldCell(f.m_handle, 1, vm), vm) }
+/// .NET: System.RuntimeFieldHandle.GetName(System.Reflection.RtFieldInfo)
+pub fn fieldName(f: RtFieldInfo, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { let h = vm.getJ(f.r, FIELD_HANDLE); let (k, _) = homeWith(classFrom(h), vm); let b: Vec<u8> = Vec.new(); putName(k, fieldCell(h, 1, vm), vm, mut b); newText8(b.view_of(), vm, mut th)? }
+/// .NET: System.RuntimeFieldHandle.GetToken(System.Reflection.RtFieldInfo)
+@overflow(wrap) pub fn fieldToken(f: RtFieldInfo, vm: VM) -> i32 { (0x04000000 | rowFrom(vm.getJ(f.r, FIELD_HANDLE))).to_i32() }

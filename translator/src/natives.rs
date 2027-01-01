@@ -160,20 +160,113 @@ pub fn generic() -> Vec<Meth> {
     }
     v
 }
-/// Types whose interfaces the program asks for.
-static INTERFACES: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
-pub fn interfaces() -> Vec<Ty> {
-    INTERFACES.lock().unwrap().iter().filter_map(|(a, c)| written(assembly(a)?, c)).collect()
+/// Types whose members the program calls while it runs: see `reflect.rs`.
+static REFLECTED: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub fn reflected() -> Vec<Ty> {
+    let l = REFLECTED.lock().unwrap().clone();
+    l.iter().filter_map(|(a, c)| Some(written(assembly(a)?, c).unwrap_or_else(|| panic!("{a} has no {c}")))).collect()
 }
-/// Classes whose properties the program asks for by their names.
-static PROPERTIES: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
-/// Each one with its properties: the name, and what reads and writes it.
-pub fn properties() -> Vec<(Ty, Vec<(&'static str, Meth, Option<Meth>)>)> {
-    PROPERTIES.lock().unwrap().iter().filter_map(|(a, c)| {
-        let t = written(assembly(a)?, c)?;
-        let l = t.tdef().unwrap().properties().into_iter().filter(|p| p.1.public() && !p.1.is_static() && p.1.sig().params.is_empty());
-        Some((t, l.map(|(n, g, s)| (n, Meth::new(g, t, &[]), s.filter(|s| s.public()).map(|s| Meth::new(s, t, &[])))).collect()))
-    }).collect()
+/// Types of which the program looks at each class that fits: the assembly with the classes, that of the type, and the type.
+static REFLECTED_ALL: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub fn reflected_all() -> Vec<Ty> {
+    let l = REFLECTED_ALL.lock().unwrap().clone();
+    l.iter()
+        .filter_map(|(a, c)| {
+            let (b, c) = c.split_once(' ').unwrap();
+            let to = written(assembly(b)?, c).unwrap_or_else(|| panic!("{b} has no {c}"));
+            Some(assembly(a)?.types().iter().filter(|t| t.params == 0 && !t.interface() && !t.is_abstract() && t.own().fits(to)).map(|t| t.own()).collect::<Vec<_>>())
+        })
+        .flatten()
+        .collect()
+}
+/// Generic types and methods that the program makes for the arguments of other generic types: for each `IRequestHandler<P, R>` a `RequestHandler<P, R>`.
+static REFLECTED_WITH: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub enum With {
+    Type(&'static TDef),
+    Method(&'static MDef, Ty),
+}
+/// Each one with the definition whose arguments it gets.
+pub fn reflected_with() -> Vec<(With, &'static TDef)> {
+    let l = REFLECTED_WITH.lock().unwrap().clone();
+    let find = |a: &str, c: &str| Some(*assembly(a)?.types().iter().find(|t| t.full() == *c).unwrap_or_else(|| panic!("{a} has no {c}")));
+    l.iter()
+        .filter_map(|(what, by)| {
+            let ((a, c), (b, d)) = (what.split_once(' ').unwrap(), by.split_once(' ').unwrap());
+            let by = find(b, d)?;
+            if let Some(t) = assembly(a)?.types().iter().find(|t| t.full() == c) {
+                return Some((With::Type(t), by));
+            }
+            let (c, n) = c.rsplit_once('.').unwrap();
+            let t = written(assembly(a)?, c).unwrap();
+            let m = t.tdef().unwrap().methods.iter().find(|m| m.name == n && m.sig().generic == by.params).unwrap_or_else(|| panic!("{c} has no {n} for {d}"));
+            Some((With::Method(m, t), by))
+        })
+        .collect()
+}
+/// Methods that the program calls while it runs: the assembly, the class, the method, and its arguments with commas between them.
+static REFLECTED_METHODS: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+pub fn reflected_methods() -> Vec<Meth> {
+    let l = REFLECTED_METHODS.lock().unwrap().clone();
+    let mut v = vec![];
+    for (a, n) in l {
+        let Some(m) = assembly(&a) else { continue };
+        let (n, args) = n.split_once('<').map_or((n.as_str(), None), |(n, l)| (n, Some(l.strip_suffix('>').unwrap())));
+        // A constructor has two dots in front of its name.
+        let (c, n) = n.strip_suffix("..ctor").map(|c| (c, ".ctor")).unwrap_or_else(|| n.rsplit_once('.').unwrap());
+        let t = written(m, c).unwrap_or_else(|| panic!("{a} has no {c}"));
+        let args: Vec<Ty> = args.map_or(vec![], |l| pieces(l).into_iter().map(|x| type_named(m, x).unwrap_or_else(|| panic!("no type {x}"))).collect());
+        let before = v.len();
+        v.extend(t.tdef().unwrap().methods.iter().filter(|x| x.name == n && x.sig().generic as usize == args.len()).map(|x| Meth::new(x, t, &args)));
+        assert!(v.len() > before, "{c} has no {n} with {} arguments", args.len());
+    }
+    v
+}
+/// Assemblies whose tables the program looks into.
+static READS: Mutex<Vec<String>> = Mutex::new(vec![]);
+pub fn reads() -> Vec<&'static str> {
+    READS.lock().unwrap().iter().filter_map(|a| Some(assembly(a)?.m.name.as_str())).collect()
+}
+/// The parts of a list between commas that stand in no bracket.
+fn pieces(s: &str) -> Vec<&str> {
+    let (mut l, mut depth, mut from) = (vec![], 0, 0);
+    for (i, c) in s.char_indices().chain([(s.len(), ',')]) {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            ',' if depth == 0 => {
+                l.push(s[from..i].trim());
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    l
+}
+/// A type by the name that attributes have for it: behind a comma can stand its assembly. Without one it is in the same assembly or in the core.
+pub fn type_named(m: &'static Mod, name: &str) -> Option<Ty> {
+    let p = pieces(name);
+    let of = p.get(1).and_then(|a| assembly(a)).unwrap_or(m);
+    // The arguments have brackets of their own if they name their assemblies.
+    let (n, args) = p[0].split_once('[').filter(|x| !x.1.starts_with(']')).map_or((p[0], None), |(n, a)| (n, a.strip_suffix(']')));
+    if let Some(e) = n.strip_suffix("[]") {
+        return Some(Ty::array(type_named(of, e)?));
+    }
+    let find = |m: &'static Mod| {
+        // A nested type stands behind a plus, and the one around it is found as a reference finds it, wherever it moved to.
+        let mut l = n.split('+');
+        let (ns, first) = l.next().unwrap().rsplit_once('.').map_or(("", n.split('+').next().unwrap()), |x| x);
+        let mut d = m.find(ns, first)?;
+        for x in l {
+            d = d.nested.lock().unwrap().iter().find(|t| t.name == x).copied()?;
+        }
+        Some(d)
+    };
+    let d = find(of).or_else(|| find(core())).or_else(|| loaded().into_iter().find_map(find))?;
+    let args: Vec<Ty> = match args {
+        Some(l) => pieces(l).into_iter().map(|a| type_named(of, a.strip_prefix('[').and_then(|a| a.strip_suffix(']')).unwrap_or(a))).collect::<Option<_>>()?,
+        None => vec![],
+    };
+    Some(if args.is_empty() && d.params == 0 { d.own() } else { Ty::def(d, &args) })
 }
 /// Texts that an attribute gives to the values of an enum: the name of the table, the assembly, the enum, and the attribute.
 static TEXTS_ON: Mutex<Vec<(String, String, String, String)>> = Mutex::new(vec![]);
@@ -322,7 +415,9 @@ fn library_class(name: &str) -> &'static TDef {
     }
     // Some lie in libraries with longer names.
     let parts = ["System.Diagnostics.FileVersionInfo", "System.ComponentModel.Primitives", "System.IO.Compression", "System.Security.Cryptography"];
-    parts.iter().filter_map(|a| assembly(a)).find_map(find).unwrap_or_else(|| panic!("the runtime needs {name}, which does not exist"))
+    // Those that stand in the arguments of a type can come from any assembly that the program looks through.
+    let more = READS.lock().unwrap().clone();
+    parts.into_iter().map(String::from).chain(more).filter_map(|a| assembly(&a)).find_map(find).unwrap_or_else(|| panic!("the runtime needs {name}, which does not exist"))
 }
 /// Parts of the library that are not there yet: whole classes, or methods, by the beginning of their names. Who calls one ends the program with a message.
 static GAPS: OnceLock<Vec<String>> = OnceLock::new();
@@ -441,12 +536,20 @@ pub fn read(dirs: &str) {
                 let (a, n) = n.trim().split_once(' ').unwrap();
                 let (m, t) = n.split_once(' ').unwrap();
                 GENERIC.lock().unwrap().push((a.into(), m.into(), t.into()));
-            } else if let Some(n) = l.trim().strip_prefix("// interfaces: ") {
+            } else if let Some(n) = l.trim().strip_prefix("// reflects with: ") {
+                let (a, c) = n.trim().split_once(" for ").unwrap();
+                REFLECTED_WITH.lock().unwrap().push((a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// reflects all: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
-                INTERFACES.lock().unwrap().push((a.into(), c.into()));
-            } else if let Some(n) = l.trim().strip_prefix("// properties: ") {
+                REFLECTED_ALL.lock().unwrap().push((a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// reflects method: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
-                PROPERTIES.lock().unwrap().push((a.into(), c.into()));
+                REFLECTED_METHODS.lock().unwrap().push((a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// reflects: ") {
+                let (a, c) = n.trim().split_once(' ').unwrap();
+                REFLECTED.lock().unwrap().push((a.into(), c.into()));
+            } else if let Some(n) = l.trim().strip_prefix("// reads: ") {
+                READS.lock().unwrap().push(n.trim().into());
             } else if let Some(n) = l.trim().strip_prefix("// resource: ") {
                 let (a, c) = n.trim().split_once(' ').unwrap();
                 RESOURCES.lock().unwrap().push((a.into(), c.into()));

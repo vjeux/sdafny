@@ -4,9 +4,7 @@ namespace sdafny
 
 // Types that are made while the program runs, and methods and fields as objects.
 // gap: System.Reflection.Emit.
-// gap: System.Reflection.CustomAttribute.
 // gap: System.Reflection.RuntimeAssembly.
-// gap: System.RuntimeType+RuntimeTypeCache
 // gap: System.RuntimeType+ActivatorCache.
 // gap: System.Diagnostics.StackTrace.
 // gap: System.Runtime.Loader.

@@ -367,7 +367,10 @@ impl Reach {
         match u {
             Use::Make(t) => self.make(t),
             Use::Named(t) => {
-                self.named.insert(t);
+                // Who asks for the attributes of a class gets them in an array of that class.
+                if self.named.insert(t) && !t.0.any && crate::reflect::more_types() != 0 && t.chain().any(|c| c.is_def("System", "Attribute")) {
+                    self.make(Ty::array(t));
+                }
             }
             Use::Fun(f) => {
                 if let Fun::New(m) = f {
@@ -479,17 +482,7 @@ pub fn runtime_uses() -> Vec<Use> {
         let t = m.sig().ret;
         v.push(if t.is_ref() { Use::Named(t) } else { Use::Make(t.nullable_of().unwrap_or(t)) });
     }
-    for t in natives::interfaces() {
-        v.push(Use::Named(t));
-        v.extend(crate::program::interfaces_of(t).into_iter().map(Use::Named));
-    }
-    for (t, l) in natives::properties() {
-        v.push(Use::Named(t));
-        for (_, get, set) in l {
-            v.push(Use::Named(get.sig().ret));
-            v.extend([Some(get), set].into_iter().flatten().map(|m| Use::Fun(Fun::Code(m, 0))));
-        }
-    }
+    v.extend(crate::reflect::uses());
     for (d, virt) in natives::needs() {
         let m = Meth::new(d, d.owner().own(), &[]);
         if let Some(t) = d.owner().own().args().first() {

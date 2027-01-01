@@ -1,0 +1,281 @@
+namespace sdafny
+
+// More that .NET's reflection asks its runtime: what else there is to know about a type, objects that are made by their type, and fields by their names. See members.blood.
+
+/// .NET: System.RuntimeTypeHandle.GetDeclaringType(System.RuntimeType)
+pub fn typeOuter(t: RuntimeType, vm: VM) -> RuntimeType needs { Os } { let c = classIn(t.r); let o = outerOf(c, vm); typeOrNull(o) }
+// makes: System.RuntimeMethodInfoStub
+// place: STUB_VALUE System.RuntimeMethodInfoStub.m_value
+/// The method that a parameter belongs to, or null.
+/// .NET: System.RuntimeTypeHandle.GetDeclaringMethod(System.RuntimeType)
+@overflow(wrap) pub fn typeMethodOf(t: RuntimeType, vm: VM, mut th: Th) -> IRuntimeMethodInfo needs { Os } fails { Ex } {
+    let c = classIn(t.r)
+    if recordKind(c, vm) != R_VARIABLE { return IRuntimeMethodInfo.null }
+    let k = vm.ld(recordOf(c) + 1)
+    let o = cell(k, T_GENERIC, vm.ld(recordOf(c) + 2), 2, vm)
+    if o & 1 == 0 { return IRuntimeMethodInfo.null }
+    let h = methodHandle(typeInRow(k, ownerIn(k, T_DEF, 5, o >> 1, vm), vm), o >> 1, 0)
+    IRuntimeMethodInfo { r: methodStub(h.m_handle, vm, mut th)? }
+}
+/// .NET: System.RuntimeTypeHandle.GetGenericVariableIndex(System.RuntimeType)
+@overflow(wrap) pub fn typeIndex(t: RuntimeType, vm: VM) -> i32 needs { Os } { let r = recordOf(classIn(t.r)); cell(vm.ld(r + 1), T_GENERIC, vm.ld(r + 2), 0, vm).to_i32() }
+/// .NET: QCall!RuntimeTypeHandle_GetConstraints
+pub fn typeConstraints(t: QCallTypeHandle, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } { let l = constraintsOf(classAt(t.v_handle), vm); if l.len() != 0 { vm.give(out, typeArray(C_Type_s, l.view_of(), vm, mut th)?.r) } }
+/// Whether an argument may stand for a parameter of a generic type or method.
+/// .NET: System.RuntimeTypeHandle.SatisfiesConstraints(System.RuntimeType,System.IntPtr*,System.Int32,System.IntPtr*,System.Int32,System.RuntimeType)
+pub fn typeSatisfies(p: RuntimeType, c: u64, n: i32, l: u64, j: i32, to: RuntimeType, vm: VM) -> bool needs { Os } fails { Ex } { let a = handlesAt(c, n, vm)?; let b = handlesAt(l, j, vm)?; satisfied(classIn(p.r), classIn(to.r), a.view_of(), b.view_of(), vm) }
+@overflow(wrap) fn satisfied(p: u32, x: u32, c: [u32], l: [u32], vm: VM) -> bool needs { Os } {
+    let k = vm.ld(recordOf(p) + 1)
+    let row = vm.ld(recordOf(p) + 2)
+    let flags = cell(k, T_GENERIC, row, 1, vm)
+    let kind = kindOfType(x, vm)
+    if recordKind(x, vm) != R_VARIABLE {
+        if flags & 4 != 0 && (kind & K_VALUE) != 0 { return false }
+        if flags & 8 != 0 && ((kind & K_VALUE) == 0 || (kind & K_NULLABLE) != 0) { return false }
+        if flags & 0x10 != 0 && (kind & K_VALUE) == 0 && makerOf(x, vm).m_handle == 0 { return false }
+    }
+    let r = firstRow(k, T_CONSTRAINT, 0, row, 0, vm)
+    while r <= rowsIn(k, T_CONSTRAINT) && cell(k, T_CONSTRAINT, r, 0, vm) == row {
+        let want = typeByCode(k, cell(k, T_CONSTRAINT, r, 1, vm), c, l, vm)
+        if !typeCasts(x, want, 0, vm) { return false }
+        r += 1
+    }
+    true
+}
+@overflow(wrap) fn allSatisfied(d: u32, l: [u32], vm: VM) -> bool needs { Os } { let p = argumentsOf(d, vm); let i: u64 = 0; while i < l.len() && i < p.len() { if !satisfied(p[i], l[i], l, [], vm) { return false }; i += 1 }; true }
+/// .NET: System.RuntimeTypeHandle.IsByRefLike(System.RuntimeType)
+pub fn typeIsRefLike(t: RuntimeType, vm: VM) -> bool needs { Os } { let c = classIn(t.r); let (k, row) = homeOf(c, vm); k != NOWHERE_K && row != 0 && hasAttribute(k, (row << 5) | 3, "IsByRefLikeAttribute", vm) }
+/// Whether something has an attribute with that name, which no file need have as a class.
+@overflow(wrap) fn hasAttribute(k: u32, key: u32, name: str, vm: VM) -> bool needs { Os } {
+    let r = firstRow(k, T_ATTRIBUTE, 0, key >> 5, 5, vm)
+    while r <= rowsIn(k, T_ATTRIBUTE) && cell(k, T_ATTRIBUTE, r, 0, vm) >> 5 == key >> 5 {
+        let v = cell(k, T_ATTRIBUTE, r, 1, vm)
+        if cell(k, T_ATTRIBUTE, r, 0, vm) == key {
+            let p = if v & 7 == 2 { ownerIn(k, T_DEF, 5, v >> 3, vm) << 3 } else { cell(k, T_MEMBER, v >> 3, 0, vm) }
+            let t = if p & 7 == 0 { T_DEF } else if p & 7 == 1 { T_REF } else { 0u32 }
+            if t != 0 && nameIs(k, cell(k, t, p >> 3, 1, vm), name, vm) { return true }
+        }
+        r += 1
+    }
+    false
+}
+/// .NET: System.RuntimeTypeHandle._GetUtf8Name(System.RuntimeType)
+@overflow(wrap) pub fn typeName8(t: RuntimeType, vm: VM) -> u64 needs { Os } { let (k, r) = homeWith(classIn(t.r), vm); BASE + nameAt(k, cell(k, T_DEF, r, 1, vm), vm) }
+/// .NET: QCall!RuntimeTypeHandle_IsCollectible
+pub fn typeGoes(t: QCallTypeHandle) -> i32 { 0 }
+/// .NET: QCall!RuntimeTypeHandle_RegisterCollectibleTypeDependency
+pub fn typeDepends(t: QCallTypeHandle, a: QCallAssembly) {}
+/// Whether code outside of the assembly can name the type, with all that it is made of.
+/// .NET: QCall!RuntimeTypeHandle_IsVisible
+pub fn typeIsVisible(t: QCallTypeHandle, vm: VM) -> i32 needs { Os } { b2i(visible(classAt(t.v_handle), vm)) }
+fn visible(c: u32, vm: VM) -> bool needs { Os } {
+    if recordKind(c, vm) == R_VARIABLE { return true }
+    let e = elementOf(c, vm)
+    if e != 0 { return visible(e, vm) }
+    let (k, r) = homeWith(c, vm)
+    if !seen(k, r, vm) { return false }
+    if wholeOf(c, vm) != c { for x in argumentsOf(c, vm) { if !visible(x, vm) { return false } } }
+    true
+}
+/// .NET: QCall!RuntimeTypeHandle_MakeArray
+pub fn typeMakeArray(t: QCallTypeHandle, rank: i32, out: ObjectHandleOnStack, vm: VM) needs { Os } { vm.give(out, typeOf(arrayWith(classAt(t.v_handle), rank.to_u32(), vm)).r) }
+/// .NET: QCall!RuntimeTypeHandle_MakeSZArray
+pub fn typeMakeList(t: QCallTypeHandle, out: ObjectHandleOnStack, vm: VM) needs { Os } { vm.give(out, typeOf(arrayOfType(classAt(t.v_handle), vm)).r) }
+/// .NET: QCall!RuntimeTypeHandle_MakeByRef
+pub fn typeMakeRef(t: QCallTypeHandle, out: ObjectHandleOnStack, vm: VM) needs { Os } { vm.give(out, typeOf(newType(R_BYREF, classAt(t.v_handle), 0, [], vm)).r) }
+/// .NET: QCall!RuntimeTypeHandle_MakePointer
+pub fn typeMakePointer(t: QCallTypeHandle, out: ObjectHandleOnStack, vm: VM) needs { Os } { vm.give(out, typeOf(newType(R_POINTER, classAt(t.v_handle), 0, [], vm)).r) }
+/// .NET: QCall!QCall_GetGCHandleForTypeHandle
+pub fn typeKeeps(t: QCallTypeHandle, kind: i32, vm: VM) -> i64 fails { Ex } { newHandle(0, kind.to_u32(), 0, vm)? }
+/// .NET: System.RuntimeTypeHandle.FreeGCHandle(System.IntPtr)
+pub fn typeForgets(t: Loc, h: i64, vm: VM) -> i64 { freeHandle(h, vm); 0 }
+/// .NET: QCall!MdUtf8String_EqualsCaseInsensitive
+@overflow(wrap) pub fn sameInAnyCase(a: u64, b: u64, n: i32, vm: VM) -> i32 { let i: u64 = 0; while i < n.to_u64() { if small(vm.byteIn(a - BASE + i).to_u8()) != small(vm.byteIn(b - BASE + i).to_u8()) { return 0 }; i += 1 }; 1 }
+/// Where a field lies for other languages. Nothing here says so.
+/// .NET: System.Reflection.MetadataImport._GetFieldMarshal(System.IntPtr,System.Int32,System.Reflection.ConstArray&)
+@overflow(wrap) pub fn importMarshal(scope: i64, token: i32, out: Loc, vm: VM) needs { Os } { let k = scopeOf(scope); let key = ((token.to_u32() & 0xffffff) << 1) | (if token.to_u32() >> 24 == T_PARAM { 1 } else { 0 }); let r = firstRow(k, 0xd, 0, key, 0, vm); vm.giveBlob(out, k, if cell(k, 0xd, r, 0, vm) == key { cell(k, 0xd, r, 1, vm) } else { 0 }) }
+
+// ---------------------------------------------------------------- objects by their type
+
+/// The constructor of a class that takes nothing, or none.
+@overflow(wrap) fn makerOf(c: u32, vm: VM) -> RuntimeMethodHandleInternal needs { Os } {
+    let (k, row) = homeWith(c, vm)
+    if row == 0 { return methodHandle(0, 0, 0) }
+    let (a, z) = listOf(k, T_DEF, row, 5, T_METHOD, vm)
+    while a < z {
+        if nameIs(k, cell(k, T_METHOD, a, 3, vm), ".ctor", vm) { let (b, _) = blobAt(k, cell(k, T_METHOD, a, 4, vm), vm); let p = Cursor { at: b + 1, k: k }; if p.packed(vm) == 0 { return methodHandle(c, a, 0) } }
+        a += 1
+    }
+    methodHandle(0, 0, 0)
+}
+// uses: System.RuntimeType.CreateInstanceCheckThis()
+// uses: System.Reflection.TargetInvocationException..ctor(System.Exception)
+// uses: System.ArgumentException..ctor(System.String)
+// names: System.Exception
+@cold fn cannotMake(c: u32, why: str, vm: VM, mut th: Th) -> Ex needs { Os } {
+    let b: Vec<u8> = Vec.new()
+    put(mut b, "Cannot dynamically create an instance of type '")
+    let _ = anyName(c, 1, vm, mut b)
+    put(mut b, "'. Reason: ")
+    put(mut b, why)
+    try { thrown(MissingMethodException.new_String(newText8(b.view_of(), vm, mut th)?, vm, mut th)?.r) } catch { e => e }
+}
+/// .NET: System.RuntimeType.CreateInstanceDefaultCtor(System.Boolean,System.Boolean)
+@overflow(wrap) pub fn typeMake(t: RuntimeType, public_: bool, wrap: bool, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    RuntimeType.CreateInstanceCheckThis(t, vm, mut th)?
+    let c = classIn(t.r)
+    let kind = kindOfType(c, vm)
+    if (kind & K_NULLABLE) != 0 { return Object.null }
+    if elementOf(c, vm) != 0 || (kind & 7) != 0 { fail cannotMake(c, "Type is not supported.", vm, mut th) }
+    if (kind & K_INTERFACE) != 0 { fail cannotMake(c, "Cannot create an instance of an interface.", vm, mut th) }
+    if (typeFlags(t, vm) & 0x80) != 0 { fail cannotMake(c, "Cannot create an abstract class.", vm, mut th) }
+    let h = makerOf(c, vm)
+    if h.m_handle == 0 {
+        if (kind & K_VALUE) == 0 { fail cannotMake(c, "No parameterless constructor defined.", vm, mut th) }
+        if isMade(c) || (kind & K_MADE) == 0 { missingClass("to make an object by the name of its class: ", if isMade(c) { 0 } else { c }) }
+        return Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? }
+    }
+    if public_ && methodCell(h.m_handle, 2, vm) & 7 != 6 {
+        let b: Vec<u8> = Vec.new()
+        put(mut b, "No parameterless constructor defined for type '")
+        let _ = anyName(c, 1, vm, mut b)
+        put(mut b, "'.")
+        fail thrown(MissingMethodException.new_String(newText8(b.view_of(), vm, mut th)?, vm, mut th)?.r)
+    }
+    let sf = th.enter(2, vm)
+    try { return leave(callMember(h.m_handle, 0, 0, true, vm, mut th)?, sf, mut th) } catch { e => {
+        if !wrap { fail e }
+        let x = vm.hold(e, sf, mut th)
+        fail thrown(TargetInvocationException.new_Exception(Exception { r: x.ref() }, vm, mut th)?.r)
+    } }
+}
+/// .NET: System.RuntimeType.CreateInstanceOfT()
+pub fn typeMakeOwn(t: RuntimeType, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { typeMake(t, true, true, vm, mut th)? }
+
+// ---------------------------------------------------------------- fields by their names
+
+/// The place of a field in its object and the class of what it holds. Static ones are not there.
+@overflow(wrap) fn fieldAt(h: i64, vm: VM) -> (u32, u32) needs { Os } {
+    let c = classFrom(h)
+    let row = rowFrom(h)
+    let a: u32 = 0
+    let z = FIELD_COUNT
+    while a < z { let m = (a + z) >> 1; let i = m.to_u64() * 4; let x = memberField(i); if x < c || x == c && memberField(i + 1) < row { a = m + 1 } else { z = m } }
+    let i = a.to_u64() * 4
+    if a == FIELD_COUNT || memberField(i) != c || memberField(i + 1) != row { fieldMissing(h, vm) }
+    (memberField(i + 2), memberField(i + 3))
+}
+/// .NET: System.RuntimeFieldHandle.GetValue(System.Reflection.RtFieldInfo,System.Object,System.RuntimeType,System.RuntimeType,System.Boolean&)
+@overflow(wrap) pub fn fieldRead(f: RtFieldInfo, o: Object, t: RuntimeType, owner: RuntimeType, began: Loc, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let (at, c) = fieldAt(vm.getJ(f.r, FIELD_HANDLE), vm)
+    if (fact(c, F_KIND) & K_VALUE) == 0 { return Object { r: vm.getL(o.r, at) } }
+    let u = if (fact(c, F_KIND) & K_NULLABLE) != 0 { more(c, M_INNER) } else { c }
+    if u != c && !vm.getZ(o.r, at) { return Object.null }
+    let sf = th.enter(2, vm)
+    vm.root(sf, o.r)
+    let r = alloc(u, fact(u, F_SIZE), vm, mut th)?
+    vm.move_(ptrTo(r, 8), ptrTo(o.r, at + (if u != c { innerAt(c) } else { 0 })), more(u, M_BYTES).to_u64())?
+    published()
+    leave(Object { r: r }, sf, mut th)
+}
+/// .NET: System.RuntimeFieldHandle.SetValue(System.Reflection.RtFieldInfo,System.Object,System.Object,System.RuntimeType,System.Reflection.FieldAttributes,System.RuntimeType,System.Boolean&)
+@overflow(wrap) pub fn fieldWrite(f: RtFieldInfo, o: Object, v: Object, t: RuntimeType, flags: i32, owner: RuntimeType, began: Loc, vm: VM) needs { Os } fails { Ex } {
+    let (at, c) = fieldAt(vm.getJ(f.r, FIELD_HANDLE), vm)
+    if (fact(c, F_KIND) & K_VALUE) == 0 { vm.putL(o.r, at, v.r); return () }
+    let n = more(c, M_BYTES).to_u64()
+    if v.r == 0 { vm.set_(ptrTo(o.r, at), 0, n)?; return () }
+    if (fact(c, F_KIND) & K_NULLABLE) == 0 || vm.cls(v.r) == c { vm.move_(ptrTo(o.r, at), ptrTo(v.r, 8), n)?; return () }
+    vm.putZ(o.r, at, true)
+    vm.move_(ptrTo(o.r, at + innerAt(c)), ptrTo(v.r, 8), more(more(c, M_INNER), M_BYTES).to_u64())?
+}
+@cold fn fieldMissing(h: i64, vm: VM) needs { Os } { let b: Vec<u8> = Vec.new(); put(mut b, "the field "); let _ = anyName(classFrom(h), 1, vm, mut b); b.push('.'); let (k, _) = homeWith(classFrom(h), vm); putName(k, fieldCell(h, 1, vm), vm, mut b); put(mut b, " by its name"); missing(b.view_of()) }
+
+// Nothing makes code while it runs. Libraries ask that, and take the way that only calls members.
+/// .NET: System.Runtime.CompilerServices.RuntimeFeature.get_IsDynamicCodeSupported()
+pub fn codeCanBeMade() -> bool { false }
+/// .NET: System.Runtime.CompilerServices.RuntimeFeature.get_IsDynamicCodeCompiled()
+pub fn codeIsMade() -> bool { false }
+
+// ---------------------------------------------------------------- the rest
+
+/// The type for what stands outside of types, which each assembly has as its first one.
+/// .NET: QCall!ModuleHandle_GetModuleType
+pub fn moduleSelf(m: QCallModule, out: ObjectHandleOnStack, vm: VM) needs { Os } { vm.give(out, typeOf(typeInRow((m.v_module - 1).to_u32(), 1, vm)).r) }
+/// The name of the file.
+/// .NET: QCall!RuntimeModule_GetScopeName
+@overflow(wrap) pub fn moduleName_(m: QCallModule, out: StringHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } { let k = (m.v_module - 1).to_u32(); let b: Vec<u8> = Vec.new(); putName(k, cell(k, 0, 1, 1, vm), vm, mut b); vm.putLat(locOf(out.v_ptr), 0, newText8(b.view_of(), vm, mut th)?.r) }
+/// The arguments of a generic method between brackets, as messages have them.
+/// .NET: QCall!RuntimeMethodHandle_ConstructInstantiation
+@overflow(wrap) pub fn methodBrackets(m: RuntimeMethodHandleInternal, how: i32, out: StringHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let b: Vec<u8> = Vec.new()
+    b.push('[')
+    let first = true
+    for x in methodParameters(m.m_handle, vm) { if !first { b.push(',') }; first = false; let _ = anyName(x, 1, vm, mut b) }
+    b.push(']')
+    vm.putLat(locOf(out.v_ptr), 0, newText8(b.view_of(), vm, mut th)?.r)
+}
+/// The generic method that a method with arguments is made of.
+/// .NET: QCall!RuntimeMethodHandle_StripMethodInstantiation
+pub fn methodStripped(m: RuntimeMethodHandleInternal, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } { vm.give(out, methodStub(methodHandle(classFrom(m.m_handle), rowFrom(m.m_handle), 0).m_handle, vm, mut th)?) }
+/// The same with the generic type that its class is made of.
+/// .NET: QCall!RuntimeMethodHandle_GetTypicalMethodDefinition
+pub fn methodTypical(m: RuntimeMethodHandleInternal, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } { vm.give(out, methodStub(methodHandle(wholeOf(classFrom(m.m_handle), vm), rowFrom(m.m_handle), 0).m_handle, vm, mut th)?) }
+fn methodStub(h: i64, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } { let r = alloc(C_RuntimeMethodInfoStub, fact(C_RuntimeMethodInfoStub, F_SIZE), vm, mut th)?; vm.putJ(r, STUB_VALUE, h); published(); r }
+/// Whether two types are the same one for Windows' COM.
+/// .NET: QCall!MethodTable_AreTypesEquivalent
+pub fn tablesSame(a: u64, b: u64) -> i32 { b2i(a == b) }
+/// Memory that a function keeps objects in while it calls others. Its frame says so already.
+/// .NET: System.Runtime.GCFrameRegistration.RegisterForGCReporting(System.Runtime.GCFrameRegistration*)
+pub fn framesKeep(r: u64) {}
+/// .NET: System.Runtime.GCFrameRegistration.UnregisterForGCReporting(System.Runtime.GCFrameRegistration*)
+pub fn framesForget(r: u64) {}
+
+// ---------------------------------------------------------------- what assemblies have
+
+// no gap: System.Reflection.RuntimeAssembly.GetModules(
+// no gap: System.Reflection.RuntimeAssembly.GetModulesInternal(
+// no gap: System.Reflection.RuntimeAssembly.GetExportedTypes(
+// no gap: System.Reflection.RuntimeAssembly.get_ManifestModule(
+// no gap: System.Reflection.RuntimeAssembly.GetNativeHandle(
+// makes: System.Reflection.RuntimeModule[]
+/// .NET: QCall!AssemblyNative_GetModules
+pub fn assemblyModules(a: QCallAssembly, load: i32, files: i32, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let of: [u32] = MEMBERS_OF
+    let k = of[(a.v_assembly - 1).to_u64()]
+    if k == NOWHERE_K { missing("the members of an assembly that the program does not look into") }
+    let sf = th.enter(2, vm)
+    let m = moduleObject(k, vm, mut th)?
+    vm.root(sf, m.r)
+    let r = newArr(C_RuntimeModule_s, 1, 4, vm, mut th)?
+    vm.st(r + 4, m.r)
+    vm.give(out, r)
+    th.sp = sf
+}
+/// A type by its name, with its assembly behind a comma or in the core. Null if there is none.
+fn typeWithName(k: u32, name: Str, vm: VM) -> Type needs { Os } fails { Ex } {
+    if name.r == 0 { fail nullRef() }
+    let b: Vec<u8> = Vec.new()
+    name.utf8(vm, mut b)
+    let c = typeByText(k, b.view_of(), vm)
+    if c == 0 { Type.null } else { Type { r: typeOf(c).r } }
+}
+fn coreTables() -> u32 { let of: [u32] = MEMBERS_OF; let n = assemblyNamed("System.Private.CoreLib"); if n < of.len() { of[n] } else { NOWHERE_K } }
+// Without an assembly, .NET looks into that of the caller first.
+/// .NET: System.Type.GetType(System.String)
+pub fn typeNamed(name: Str, vm: VM) -> Type needs { Os } fails { Ex } { let of: [u32] = MEMBERS_OF; let t = typeWithName(of[MAIN_ASSEMBLY.to_u64()], name, vm)?; if t.r == 0 { typeWithName(coreTables(), name, vm)? } else { t } }
+/// .NET: System.Type.GetType(System.String,System.Boolean)
+pub fn typeNamedOr(name: Str, throws: bool, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
+    let t = typeNamed(name, vm)?
+    if t.r != 0 || !throws { return t }
+    let b: Vec<u8> = Vec.new()
+    name.utf8(vm, mut b)
+    let m: Vec<u8> = Vec.new()
+    put(mut m, "Could not load type '")
+    put(mut m, b.view_of())
+    put(mut m, "' from assembly '")
+    let l: [str] = MODULES
+    put(mut m, l[MAIN_ASSEMBLY.to_u64()])
+    put(mut m, "'.")
+    fail thrown(TypeLoadException.new_String(newText8(m.view_of(), vm, mut th)?, vm, mut th)?.r)
+}
+// uses: System.TypeLoadException..ctor(System.String)

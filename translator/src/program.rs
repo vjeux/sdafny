@@ -113,6 +113,8 @@ pub struct Program {
     /// Where the objects for classes begin, and how many words each has.
     pub types_at: u32,
     pub type_words: u32,
+    /// Where the data and texts begin.
+    pub image_at: u32,
     pub image_end: u32,
     /// The assemblies, by their names, and where a word for the object of each one lies.
     pub modules: Vec<String>,
@@ -229,10 +231,7 @@ impl Program {
         });
         r.statics.iter().for_each(|s| add(s.0));
         crate::natives::names().into_iter().for_each(|t| add(t));
-        for t in crate::natives::interfaces() {
-            add(t);
-            interfaces_of(t).into_iter().for_each(|t| add(t));
-        }
+        crate::reflect::members().named.iter().for_each(|t| add(*t));
         for t in r.made.iter().chain(&r.named) {
             t.interfaces().iter().for_each(|t| add(*t));
         }
@@ -240,6 +239,7 @@ impl Program {
         modules.extend(r.codes.keys().map(|f| f.meth().0.def.module.m.name.clone()));
         modules.extend(crate::natives::by_name().iter().map(|t| t.tdef().unwrap().module.m.name.clone()));
         modules.extend(crate::natives::resources().into_iter().map(|x| x.0));
+        modules.extend(crate::reflect::members().assemblies.iter().map(|a| a.to_string()));
         modules.sort();
         modules.dedup();
         let mut names = Names::new(defs);
@@ -274,6 +274,7 @@ impl Program {
             texts: vec![],
             types_at: 0,
             type_words: 0,
+            image_at: 0,
             image_end: 0,
             modules,
             assemblies_at: 0,
@@ -625,6 +626,14 @@ impl Program {
         for t in top {
             visit(self, t, &below);
         }
+        if std::env::var("TRANSLATOR_COUNTS").is_ok() {
+            let mut by: BTreeMap<String, usize> = BTreeMap::new();
+            all.iter().for_each(|t| *by.entry(t.tdef().map_or("-".into(), |d| d.full())).or_default() += 1);
+            let mut v: Vec<_> = by.into_iter().collect();
+            v.sort_by_key(|x| std::cmp::Reverse(x.1));
+            v.iter().take(60).for_each(|(n, c)| eprintln!("{c} {n}"));
+            all.iter().filter(|t| !self.ids.contains_key(t)).take(20).for_each(|t| eprintln!("no number: {t}, below {:?}", t.parent()));
+        }
         let mut taken = HashSet::new();
         for (i, t) in self.classes.iter().enumerate() {
             let mut n = format!("C_{}", self.names.exact(*t));
@@ -718,7 +727,9 @@ impl Program {
         let mut at = self.statics_end;
         self.types_at = at;
         self.type_words = layout::object(Ty::runtime_type());
-        at += self.type_words * self.classes.len() as u32;
+        // Behind them those that the running program makes.
+        at += self.type_words * (self.classes.len() as u32 + crate::reflect::more_types()) + crate::reflect::more_words();
+        self.image_at = at;
         let mut data: Vec<&'static FDef> = self.r.data.iter().copied().collect();
         data.sort_by_key(|f| (f.module.m.name.clone(), f.row));
         for f in data {

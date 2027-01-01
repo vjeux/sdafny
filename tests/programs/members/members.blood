@@ -1,0 +1,16 @@
+namespace sdafny
+
+// reads: members
+// reads: System.Private.CoreLib
+// reflects: members Derived
+// reflects: members Base
+// reflects: members INamed
+// reflects: members NoteAttribute
+// reflects: members OnceAttribute
+// reflects: members Color
+// reflects: members Derived+Point
+// reflects: members Handler
+// reflects: members Box`1[System.String]
+// reflects method: members Derived.Say
+// reflects method: members Derived.Fail
+// reflects method: members Derived.Pair<System.String,System.Int32>

@@ -200,6 +200,33 @@ impl TDef {
             })
             .collect()
     }
+    /// The same for all of them: the row, and what reads and writes it, if there is something.
+    pub fn all_properties(&'static self) -> Vec<(u32, Option<&'static MDef>, Option<&'static MDef>)> {
+        let m = &self.module.m;
+        let Some(map) = (1..=m.rows(PROPERTY_MAP)).find(|r| m.get(PROPERTY_MAP, *r, 0) == self.row) else { return vec![] };
+        m.list(PROPERTY_MAP, map, 1, PROPERTY)
+            .map(|p| {
+                // Sorted by what they belong to.
+                let key = |r: u32| m.get(METHOD_SEMANTICS, r, 2);
+                let (mut a, mut z) = (1, m.rows(METHOD_SEMANTICS) + 1);
+                while a < z {
+                    let k = (a + z) / 2;
+                    if key(k) < (p << 1 | 1) { a = k + 1 } else { z = k }
+                }
+                let mut found = [None, None];
+                for r in (a..=m.rows(METHOD_SEMANTICS)).take_while(|r| key(*r) == p << 1 | 1) {
+                    let row = m.get(METHOD_SEMANTICS, r, 1);
+                    let d = self.methods.iter().find(|d| d.row == row).copied();
+                    match m.get(METHOD_SEMANTICS, r, 0) {
+                        2 => found[0] = d,
+                        1 => found[1] = d,
+                        _ => {}
+                    }
+                }
+                (p, found[0], found[1])
+            })
+            .collect()
+    }
     /// Methods that the class names for others: what runs, and what it stands for.
     pub fn impls(&'static self) -> &'static [(Meth, Meth)] {
         self.impls.get_or_init(|| {
@@ -230,7 +257,7 @@ impl TDef {
     }
     /// Whether a class that extends one with this attribute has it, too: nothing or `true` for the setting `Inherited` of its `[AttributeUsage]`.
     pub fn inherited(&'static self) -> bool {
-        self.own().chain().find_map(|t| t.tdef()?.attributes("AttributeUsageAttribute").first().copied()).is_none_or(|v| !v.windows(11).any(|w| &w[..9] == b"Inherited" && w[9] == 0))
+        self.own().chain().find_map(|t| t.tdef()?.attributes("AttributeUsageAttribute").first().copied()).is_none_or(|v| !v.windows(10).any(|w| &w[..9] == b"Inherited" && w[9] == 0))
     }
 }
 
@@ -699,6 +726,30 @@ impl Mod {
                 if t == METHOD_DEF { self.methods.get().unwrap()[c as usize - 1].owner().own() } else { self.member_parent(c) }
             })
             .collect()
+    }
+    /// The constructors of all attributes that something has, with their values. One whose class no file has is left out.
+    pub fn attribute_values(&'static self, token: u32) -> Vec<(Meth, &'static [u8])> {
+        self.attributes_of(((token >> 24) as u8, token & 0xff_ffff))
+            .into_iter()
+            .filter_map(|r| {
+                let (t, c) = Kinds::CustomAttributeType.read(self.m.get(CUSTOM_ATTRIBUTE, r, 1));
+                Some((self.method_known((t as u32) << 24 | c)?, self.m.blob(CUSTOM_ATTRIBUTE, r, 2)))
+            })
+            .collect()
+    }
+    /// The method that a token means, if the files have it.
+    pub fn method_known(&'static self, token: u32) -> Option<Meth> {
+        let row = token & 0xff_ffff;
+        if (token >> 24) as u8 == MEMBER_REF {
+            let owner = self.member_parent(row);
+            let name = self.m.str(MEMBER_REF, row, 1);
+            let sig = self.sig(&mut Reader::new(self.m.blob(MEMBER_REF, row, 2)));
+            owner.tdef()?.methods.iter().find(|m| m.name == name && *m.sig() == sig)?;
+        }
+        match self.method_token(token) {
+            Called::Method(m) => Some(m),
+            Called::Array(..) => None,
+        }
     }
     fn attribute_name(&self, r: u32) -> &'static str {
         let (t, c) = Kinds::CustomAttributeType.read(self.m.get(CUSTOM_ATTRIBUTE, r, 1));

@@ -89,6 +89,7 @@ pub const MANIFEST_RESOURCE: u8 = 0x28;
 pub const NESTED_CLASS: u8 = 0x29;
 pub const GENERIC_PARAM: u8 = 0x2a;
 pub const METHOD_SPEC: u8 = 0x2b;
+pub const GENERIC_CONSTRAINT: u8 = 0x2c;
 pub const DOCUMENT: u8 = 0x30;
 pub const METHOD_DEBUG: u8 = 0x31;
 pub const LOCAL_SCOPE: u8 = 0x32;
@@ -313,6 +314,19 @@ impl Module {
         let key = self.blob(ASSEMBLY, 1, 6);
         let token = if key.is_empty() { "null".to_string() } else { sha1(key).iter().rev().take(8).map(|b| format!("{b:02x}")).collect() };
         format!("{}, Version={}, Culture={}, PublicKeyToken={token}", self.str(ASSEMBLY, 1, 7), v.join("."), if culture.is_empty() { "neutral" } else { culture })
+    }
+
+    /// What a program needs to read the tables itself: the bytes of all tables, of the names, and of the blobs, one behind the other, where the names and the blobs begin, and for each of the 64 tables its place, the number of its rows, their length, and place and length of each column.
+    #[allow(clippy::type_complexity)]
+    pub fn raw(&self) -> (Vec<u8>, u32, u32, Vec<(u32, u32, u32, Vec<(u32, u8)>)>) {
+        let from = self.tables.iter().filter(|t| t.rows > 0).map(|t| t.at).min().unwrap_or(0);
+        let to = self.tables.iter().filter(|t| t.rows > 0).map(|t| t.at + (t.size * t.rows) as usize).max().unwrap_or(0);
+        let mut d = self.data[from..to].to_vec();
+        let strings = d.len() as u32;
+        d.extend(self.strings);
+        let blobs = d.len() as u32;
+        d.extend(self.blobs);
+        (d, strings, blobs, self.tables.iter().map(|t| (if t.rows > 0 { (t.at - from) as u32 } else { 0 }, t.rows, t.size, t.cols.clone())).collect())
     }
 
     pub fn rows(&self, table: u8) -> u32 {

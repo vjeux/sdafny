@@ -2102,7 +2102,7 @@ impl Builder {
     }
 
     fn construct(&mut self, t: Ty) {
-        let Some(d) = t.tdef().and_then(|d| d.methods.iter().find(|m| m.name == ".ctor" && m.sig().params.is_empty())) else {
+        let Some(d) = t.tdef().filter(|d| !d.is_abstract()).and_then(|d| d.methods.iter().find(|m| m.name == ".ctor" && m.sig().params.is_empty())) else {
             // As in .NET, that is a mistake of who asks for it, when the program gets there.
             self.missing("a type without a constructor that takes no arguments");
             return self.push(Opd::Null, t);

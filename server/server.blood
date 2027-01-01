@@ -1,0 +1,162 @@
+namespace sdafny
+
+// Not finished, and no part of the program yet: the steps to build it leave this directory out.
+
+// The language server: what its libraries find by names while they run. OmniSharp's server is put together by a container (DryIoc), which looks at the constructors of classes, and talks in JSON, which Newtonsoft writes and reads by looking at the properties of objects.
+
+// Assemblies that the server goes through for its handlers.
+// reads: OmniSharp.Extensions.JsonRpc
+// reads: OmniSharp.Extensions.LanguageProtocol
+// reads: OmniSharp.Extensions.LanguageServer
+// reads: OmniSharp.Extensions.LanguageServer.Shared
+// reads: DafnyLanguageServer
+// reads: MediatR
+// reads: Newtonsoft.Json
+// reads: Serilog
+// reads: Serilog.Settings.Configuration
+// reads: Serilog.Sinks.File
+// reads: Serilog.Sinks.Debug
+// reads: Serilog.Extensions.Logging
+// reads: Microsoft.Extensions.Options
+// reads: Microsoft.Extensions.Logging
+// reads: Microsoft.Extensions.Logging.Abstractions
+// reads: System.Private.CoreLib
+// reads: System.Linq
+// reads: System.Collections
+// reads: System.Collections.Immutable
+
+// Classes that the container makes.
+// reflects: MediatR MediatR.Internal.ObjectDetails
+// reflects: MediatR MediatR.Mediator
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.GhostStateDiagnosticCollector
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.Symbols.DafnyLangSymbolResolver
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.Symbols.SymbolTableFactory
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.LanguageServerFilesystem
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.LspTelemetryPublisher
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.NotificationPublisher
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.ProjectManagerDatabase
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.SymbolGuesser
+// reflects: DafnyCore Microsoft.Dafny.TextDocumentLoader
+// reflects: Microsoft.Extensions.Logging Microsoft.Extensions.Logging.LoggerFactory
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Connection
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.DefaultRequestInvoker
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.InstanceHasStarted
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.OutputHandler
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RequestContext
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RequestInvokerOptions
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.ResponseRouter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Document.TextDocumentIdentifiers
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.LanguageProtocolSettingsBag
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.CallHierarchyRegistrationOptions+CallHierarchyRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeActionRegistrationOptions+CodeActionRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensRegistrationOptions+CodeLensRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionRegistrationOptions+CompletionRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DeclarationRegistrationOptions+DeclarationRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DefinitionRegistrationOptions+DefinitionRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DidChangeWorkspaceFolderRegistrationOptions+DidChangeWorkspaceFolderRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DidCreateFileRegistrationOptions+DidCreateFileRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DidDeleteFileRegistrationOptions+DidDeleteFileRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DidRenameFileRegistrationOptions+DidRenameFileRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentColorRegistrationOptions+DocumentColorRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentFormattingRegistrationOptions+DocumentFormattingRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentHighlightRegistrationOptions+DocumentHighlightRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentLinkRegistrationOptions+DocumentLinkRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentOnTypeFormattingRegistrationOptions+DocumentOnTypeFormattingRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentRangeFormattingRegistrationOptions+DocumentRangeFormattingRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentSymbolRegistrationOptions+DocumentSymbolRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.ExecuteCommandRegistrationOptions+ExecuteCommandRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.FoldingRangeRegistrationOptions+FoldingRangeRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.HoverRegistrationOptions+HoverRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.ImplementationRegistrationOptions+ImplementationRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.LinkedEditingRangeRegistrationOptions+LinkedEditingRangeRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.MonikerRegistrationOptions+MonikerRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.ReferenceRegistrationOptions+ReferenceRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.RenameRegistrationOptions+RenameRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.SelectionRangeRegistrationOptions+SelectionRangeRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.SemanticTokensRegistrationOptions+SemanticTokensRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.SignatureHelpRegistrationOptions+SignatureHelpRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.TextDocumentSyncRegistrationOptions+Converter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.TypeDefinitionRegistrationOptions+TypeDefinitionRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.WillCreateFileRegistrationOptions+WillCreateFileRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.WillDeleteFileRegistrationOptions+WillDeleteFileRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.WillRenameFileRegistrationOptions+WillRenameFileRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.WorkspaceSymbolRegistrationOptions+WorkspaceSymbolRegistrationOptionsConverter
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Progress.ProgressManager
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Server.ClientLanguageServer
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Server.GeneralLanguageServer
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Server.TextDocumentLanguageServer
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Server.WindowLanguageServer
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Server.WorkDone.LanguageServerWorkDoneManager
+// reflects: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Server.WorkspaceLanguageServer
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Configuration.ConfigurationConverter
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Configuration.DidChangeConfigurationProvider
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.DefaultLanguageServerFacade
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.LanguageServer
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.LanguageServerWorkspaceFolderManager
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Logging.LanguageServerLoggingManager
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.LspServerOutputFilter
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.LspServerReceiver
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Matchers.ExecuteCommandMatcher
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Matchers.ResolveCommandMatcher
+// reflects: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Matchers.TextDocumentMatcher
+// reflects: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.LspRequestRouter
+// reflects: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.OutputHandlerInitialized
+// reflects: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.SharedHandlerCollection
+// reflects: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.SupportedCapabilities
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.Custom.DafnyCounterExampleHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.Custom.VerificationHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyCodeActionHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyCompletionHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyDefinitionHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyDocumentSymbolHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyFormattingHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyHoverHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyReferencesHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyRenameHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnySignatureHelpHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyTextDocumentHandler
+// reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyWorkspaceSymbolHandler
+
+// What it makes for the arguments of an interface: each request goes through this chain.
+// reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.JsonRpcServerServiceCollectionExtensions+RequestHandler`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.JsonRpcServerServiceCollectionExtensions+RequestHandlerDecorator`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: MediatR MediatR.Internal.RequestHandlerWrapperImpl`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: MediatR MediatR.Pipeline.RequestExceptionActionProcessorBehavior`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: MediatR MediatR.Pipeline.RequestExceptionProcessorBehavior`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: MediatR MediatR.Pipeline.RequestPostProcessorBehavior`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: MediatR MediatR.Pipeline.RequestPreProcessorBehavior`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Pipelines.ResolveCommandPipeline`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Pipelines.SemanticTokensDeltaPipeline`2 for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RequestRouterBase`1[OmniSharp.Extensions.LanguageServer.Protocol.Shared.ILspHandlerDescriptor].SendRequest for MediatR MediatR.IRequestHandler`1
+// reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RequestRouterBase`1[OmniSharp.Extensions.LanguageServer.Protocol.Shared.ILspHandlerDescriptor].SendRequest for MediatR MediatR.IRequestHandler`2
+// reflects with: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1 for Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.ILogger`1
+// reflects with: OmniSharp.Extensions.JsonRpc DryIoc.LazyEnumerable`1 for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
+// reflects with: System.Linq System.Linq.Enumerable.Cast for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
+// reflects with: OmniSharp.Extensions.JsonRpc DryIoc.Interpreter.ConvertFunc for System.Private.CoreLib System.Lazy`1
+// reflects with: System.Private.CoreLib System.Func`1 for System.Private.CoreLib System.Lazy`1
+
+// What a handler says about itself, by what the editor can do.
+// reflects with: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.SupportedCapabilitiesBase.SetRegistrationCapabilityInner for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.IRegistration`2
+// reflects with: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.SupportedCapabilitiesBase.GetRegistrationOptionsInner for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.IRegistration`1
+// reflects with: OmniSharp.Extensions.LanguageServer.Shared OmniSharp.Extensions.LanguageServer.Shared.SupportedCapabilitiesBase.SetCapabilityInner for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.ICapability`1
+// reflects with: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Serialization.Converters.BooleanOrConverter.WriteJsonGeneric for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.BooleanOr`1
+// reflects with: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Serialization.Converters.BooleanOrConverter.ReadJsonGeneric for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Models.BooleanOr`1
+// reflects with: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Supports.OfValue for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Supports`1
+// reflects with: OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Supports.OfBoolean for OmniSharp.Extensions.LanguageProtocol OmniSharp.Extensions.LanguageServer.Protocol.Supports`1
+
+// Settings of the libraries, as objects that the container makes for their types.
+// reflects with: Microsoft.Extensions.Options Microsoft.Extensions.Options.OptionsManager`1 for Microsoft.Extensions.Options Microsoft.Extensions.Options.IOptions`1
+// reflects with: Microsoft.Extensions.Options Microsoft.Extensions.Options.OptionsFactory`1 for Microsoft.Extensions.Options Microsoft.Extensions.Options.IOptions`1
+// reflects with: Microsoft.Extensions.Options Microsoft.Extensions.Options.OptionsManager`1 for Microsoft.Extensions.Options Microsoft.Extensions.Options.IOptionsMonitor`1
+// reflects with: Microsoft.Extensions.Options Microsoft.Extensions.Options.OptionsMonitor`1 for Microsoft.Extensions.Options Microsoft.Extensions.Options.IOptionsMonitor`1
+// reflects with: Microsoft.Extensions.Options Microsoft.Extensions.Options.OptionsFactory`1 for Microsoft.Extensions.Options Microsoft.Extensions.Options.IOptionsMonitor`1
+// reflects with: Microsoft.Extensions.Options Microsoft.Extensions.Options.OptionsCache`1 for Microsoft.Extensions.Options Microsoft.Extensions.Options.IOptionsMonitor`1
+
+// Collections that Newtonsoft makes for what their elements are.
+// reflects with: System.Private.CoreLib System.Collections.Generic.List`1 for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
+// reflects with: System.Private.CoreLib System.Collections.Generic.IList`1 for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
+// reflects with: System.Private.CoreLib System.Collections.Generic.ICollection`1 for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
+// reflects with: Newtonsoft.Json Newtonsoft.Json.Utilities.CollectionWrapper`1 for System.Private.CoreLib System.Collections.Generic.ICollection`1
+// reflects with: System.Private.CoreLib System.Collections.Generic.KeyValuePair`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
+// reflects with: Newtonsoft.Json Newtonsoft.Json.Utilities.DictionaryWrapper`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
+// reflects with: Newtonsoft.Json Newtonsoft.Json.Serialization.DefaultContractResolver+EnumerableDictionaryWrapper`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2

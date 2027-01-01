@@ -9,39 +9,39 @@ namespace sdafny
 
 // What .NET's files call the kinds of types.
 /// .NET: System.RuntimeTypeHandle.GetCorElementType(System.RuntimeType)
-pub fn typeKind(t: RuntimeType) -> u8 { ((fact(classIn(t.r), F_KIND) >> K_ELEMENT_AT) & 0xff).to_u8() }
+pub fn typeKind(t: RuntimeType, vm: VM) -> u8 needs { Os } { ((kindOfType(classIn(t.r), vm) >> K_ELEMENT_AT) & 0xff).to_u8() }
 /// .NET: System.Enum.InternalGetCorElementType(System.Runtime.CompilerServices.MethodTable*)
 pub fn enumKind(t: u64) -> u8 { ((fact(classAt(t.to_i64()), F_KIND) >> K_ELEMENT_AT) & 0xff).to_u8() }
 @inline(always) fn typeOrNull(c: u32) -> RuntimeType { if c == 0 { RuntimeType.null } else { typeOf(c) } }
 /// .NET: System.RuntimeTypeHandle.GetElementType(System.RuntimeType)
-pub fn typeElement(t: RuntimeType) -> RuntimeType { typeOrNull(fact(classIn(t.r), F_ELEM)) }
+pub fn typeElement(t: RuntimeType, vm: VM) -> RuntimeType { typeOrNull(elementOf(classIn(t.r), vm)) }
 /// .NET: System.RuntimeTypeHandle.GetBaseType(System.RuntimeType)
-pub fn typeBase(t: RuntimeType) -> RuntimeType { typeOrNull(fact(classIn(t.r), F_SUPER)) }
+pub fn typeBase(t: RuntimeType, vm: VM) -> RuntimeType needs { Os } { typeOrNull(baseOf(classIn(t.r), vm)) }
 /// .NET: System.RuntimeTypeHandle.GetArrayRank(System.RuntimeType)
-pub fn typeRank(t: RuntimeType) -> i32 { let r = (fact(classIn(t.r), F_KIND) >> K_RANK_AT) & 63; if r == 0 { 1 } else { r.to_i32() } }
+pub fn typeRank(t: RuntimeType, vm: VM) -> i32 needs { Os } { let r = (kindOfType(classIn(t.r), vm) >> K_RANK_AT) & 63; if r == 0 { 1 } else { r.to_i32() } }
 /// .NET: System.RuntimeTypeHandle.IsInterface(System.RuntimeType)
-pub fn typeIsInterface(t: RuntimeType) -> bool { (fact(classIn(t.r), F_KIND) & K_INTERFACE) != 0 }
+pub fn typeIsInterface(t: RuntimeType, vm: VM) -> bool needs { Os } { (kindOfType(classIn(t.r), vm) & K_INTERFACE) != 0 }
 /// .NET: System.RuntimeTypeHandle.IsValueType(System.RuntimeType)
-pub fn typeIsValue(t: RuntimeType) -> bool { (fact(classIn(t.r), F_KIND) & K_VALUE) != 0 }
+pub fn typeIsValue(t: RuntimeType, vm: VM) -> bool needs { Os } { (kindOfType(classIn(t.r), vm) & K_VALUE) != 0 }
 /// .NET: System.RuntimeTypeHandle.IsGenericVariable(System.RuntimeType)
-pub fn typeIsVariable(t: RuntimeType) -> bool { false }
+pub fn typeIsVariable(t: RuntimeType, vm: VM) -> bool { recordKind(classIn(t.r), vm) == R_VARIABLE }
 /// .NET: System.RuntimeTypeHandle.ContainsGenericVariables(System.RuntimeType)
-pub fn typeIsOpen(t: RuntimeType) -> bool { (fact(classIn(t.r), F_KIND) & K_DEFINITION) != 0 }
+pub fn typeIsOpen(t: RuntimeType, vm: VM) -> bool needs { Os } { typeIsOpenAt(classIn(t.r), vm) }
 /// .NET: System.RuntimeTypeHandle.CanCastTo(System.RuntimeType,System.RuntimeType)
-pub fn typeFits(t: RuntimeType, to: RuntimeType) -> bool { sub(classIn(t.r), classIn(to.r)) }
+pub fn typeFits(t: RuntimeType, to: RuntimeType, vm: VM) -> bool needs { Os } { typeCasts(classIn(t.r), classIn(to.r), 0, vm) }
 /// .NET: System.RuntimeTypeHandle.IsInstanceOfType(System.RuntimeType,System.Object)
-pub fn typeHas(t: RuntimeType, o: Object, vm: VM) -> bool { vm.isA(o.r, classIn(t.r)) }
+pub fn typeHas(t: RuntimeType, o: Object, vm: VM) -> bool needs { Os } { o.r != 0 && typeCasts(vm.cls(o.r), classIn(t.r), 0, vm) }
 /// .NET: System.RuntimeTypeHandle.IsEquivalentTo(System.RuntimeType,System.RuntimeType)
 pub fn typeSame(a: RuntimeType, b: RuntimeType) -> bool { a.r == b.r }
 /// .NET: System.RuntimeTypeHandle.GetAttributes(System.RuntimeType)
-@overflow(wrap) pub fn typeFlags(t: RuntimeType) -> i32 { let d: [u32] = CLASS_DEFS; let k = d[classIn(t.r).to_u64() * 2]; if k >= 0xffffff00 { return 0x2101 }; let f: [u32] = DEF_FACTS; f[k.to_u64() * 8 + 5].to_i32() }
+@overflow(wrap) pub fn typeFlags(t: RuntimeType, vm: VM) -> i32 needs { Os } { if isMade(classIn(t.r)) { let (k, r) = homeWith(classIn(t.r), vm); return if r == 0 { 0x2101 } else { cell(k, T_DEF, r, 0, vm).to_i32() } }; let d: [u32] = CLASS_DEFS; let k = d[classIn(t.r).to_u64() * 2]; if k >= 0xffffff00 { return 0x2101 }; let f: [u32] = DEF_FACTS; f[k.to_u64() * 8 + 5].to_i32() }
 
 /// Its name (0), what `ToString` says (1), or the whole name (2).
 /// .NET: System.RuntimeType.GetCachedName(System.TypeNameKind)
 pub fn typeText(t: RuntimeType, kind: i32, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
     let b: Vec<u8> = Vec.new()
     let c = classIn(t.r)
-    if kind == 0 { shortName(c, mut b) } else if kind == 1 { typeName(c, mut b) } else { wholeName(c, mut b) }
+    if !anyName(c, kind, vm, mut b) { return Str.null }
     newText8(b.view_of(), vm, mut th)?
 }
 @overflow(wrap) fn shortName(c: u32, mut out: Vec<u8>) {
@@ -66,6 +66,7 @@ pub fn typeText(t: RuntimeType, kind: i32, vm: VM, mut th: Th) -> Str needs { Os
     let f: [u32] = DEF_FACTS
     let b: [u8] = DEF_TEXT
     let c = classIn(t.r)
+    while isMade(c) { let e = elementOf(c, vm); if e == 0 { let (k, r) = homeWith(c, vm); let o = outerOf(c, vm); while o != 0 { let (_, x) = homeWith(o, vm); r = x; o = outerOf(o, vm) }; let n: Vec<u8> = Vec.new(); putName(k, cell(k, T_DEF, r, 2, vm), vm, mut n); return if n.len() == 0 { Str.null } else { newText8(n.view_of(), vm, mut th)? } }; c = e }
     while d[c.to_u64() * 2] >= 0xffffff00 { c = fact(c, F_ELEM) }
     let k = d[c.to_u64() * 2].to_u64() * 8
     while f[k + 4] != 0 { k = (f[k + 4] - 1).to_u64() * 8 }
@@ -85,73 +86,50 @@ fn VM.give(vm: VM, to: ObjectHandleOnStack, r: u32) { vm.putLat(locOf(to.v_ptr),
 // makes: System.RuntimeType[]
 /// .NET: QCall!RuntimeTypeHandle_GetInstantiation
 @overflow(wrap) pub fn typeArguments(t: QCallTypeHandle, out: ObjectHandleOnStack, exact: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
-    let d: [u32] = CLASS_DEFS
-    let args: [u32] = CLASS_ARGS
-    let k = classAt(t.v_handle).to_u64() * 2
-    let from = d[k + 1]
-    let n = d[k + 3] - from
-    if n == 0 { return () }
-    let a = newArr(if exact != 0 { C_RuntimeType_s } else { C_Type_s }, n.to_i64(), 4, vm, mut th)?
-    let i: u32 = 0
-    while i < n { vm.st(a + 4 + i, typeOf(args[(from + i).to_u64()]).r); i += 1 }
-    vm.give(out, a)
+    let l = argumentsOf(classAt(t.v_handle), vm)
+    if l.len() != 0 { vm.give(out, typeArray(if exact != 0 { C_RuntimeType_s } else { C_Type_s }, l.view_of(), vm, mut th)?.r) }
 }
 
-/// The class of a generic definition with these arguments, 0 if the program has none.
-@overflow(wrap) fn classWith(definition: u32, l: [u32]) -> u32 {
-    let d: [u32] = CLASS_DEFS
-    let args: [u32] = CLASS_ARGS
-    let c: u32 = 1
-    while c < CLASS_COUNT {
-        let k = c.to_u64() * 2
-        if more(c, M_WHOLE) == definition && c != definition && (d[k + 3] - d[k + 1]).to_u64() == l.len() {
-            let i: u64 = 0
-            while i < l.len() && args[d[k + 1].to_u64() + i] == l[i] { i += 1 }
-            if i == l.len() { return c }
-        }
-        c += 1
-    }
-    0
-}
-// uses: System.InvalidOperationException..ctor(System.String)
-// uses: System.ArgumentException..ctor(System.String,System.String)
-/// The type that a generic one becomes with arguments. All that there are lie in tables, so one that nothing in the program names is missing.
-/// .NET: System.RuntimeType.MakeGenericType(System.Type[])
-@overflow(wrap) pub fn typeWith(t: RuntimeType, l: Arr, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
-    if l.r == 0 { fail nullLock(vm, mut th) }
-    let c = classIn(t.r)
-    let all: Vec<u32> = Vec.new()
-    let n = vm.ld(l.r + 2)
-    let i: u32 = 0
-    while i < n { let a = vm.ld(l.r + 4 + i); if a == 0 { fail nullLock(vm, mut th) }; all.push(classIn(a)); i += 1 }
-    let r = if (fact(c, F_KIND) & K_DEFINITION) != 0 { classWith(c, all.view_of()) } else { 0 }
-    if r == 0 {
+/// The type that a generic one becomes with arguments. `l` has their handles.
+/// .NET: QCall!RuntimeTypeHandle_Instantiate
+@overflow(wrap) pub fn typeWith(t: QCallTypeHandle, l: u64, n: i32, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let a = handlesAt(l, n, vm)?
+    let c = classAt(t.v_handle)
+    if MORE_TYPES == 0 {
         let b: Vec<u8> = Vec.new()
         put(mut b, "the type ")
         typeName(c, mut b)
         put(mut b, " with the arguments")
-        for a in all { put(mut b, " "); typeName(a, mut b) }
-        missing(b.view_of())
+        for x in a { put(mut b, " "); typeName(x, mut b) }
+        let i: u32 = 0
+        while i < INSTANCE_COUNT && instanceAt(i.to_u64() * 2) != c { i += 1 }
+        let r = withOnly(c, a.view_of())
+        if r == 0 { missing(b.view_of()) }
+        vm.give(out, typeOf(r).r)
+        return ()
     }
-    Type { r: typeOf(r).r }
+    if !allSatisfied(c, a.view_of(), vm) { fail thrown(TypeLoadException.new(vm, mut th)?.r) }
+    vm.give(out, typeOf(genericWith(c, a.view_of(), vm)).r)
 }
+// uses: System.TypeLoadException..ctor()
+@overflow(wrap) fn withOnly(c: u32, l: [u32]) -> u32 { let d: [u32] = CLASS_DEFS; let args: [u32] = CLASS_ARGS; let i: u32 = 0; while i < INSTANCE_COUNT { let x = instanceAt(i.to_u64() * 2 + 1); if instanceAt(i.to_u64() * 2) == c { let from = d[x.to_u64() * 2 + 1].to_u64(); let n: u64 = 0; while n < l.len() && args[from + n] == l[n] { n += 1 }; if n == l.len() { return x } }; i += 1 }; 0 }
 @cold fn notGeneric(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(InvalidOperationException.new_String(newText8("This operation is only valid on generic types.", vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
 /// .NET: System.RuntimeType.GetGenericTypeDefinition()
 pub fn typeDefinition(t: RuntimeType, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
     let c = classIn(t.r)
-    let k = fact(c, F_KIND)
+    let k = kindOfType(c, vm)
     if (k & K_DEFINITION) != 0 { return Type { r: t.r } }
     if (k & K_GENERIC) == 0 { fail notGeneric(vm, mut th) }
-    Type { r: typeOf(more(c, M_WHOLE)).r }
+    Type { r: typeOf(wholeOf(c, vm)).r }
 }
 /// .NET: System.Type.GetTypeCode(System.Type)
-pub fn typeCode(t: Type) -> i32 { typeCodeOf(RuntimeType { r: t.r }) }
+pub fn typeCode(t: Type, vm: VM) -> i32 needs { Os } { typeCodeOf(RuntimeType { r: t.r }, vm) }
 /// The number that .NET has for a type of numbers, for texts, and for some structs.
 /// .NET: System.RuntimeType.GetTypeCodeImpl()
-pub fn typeCodeOf(t: RuntimeType) -> i32 {
+pub fn typeCodeOf(t: RuntimeType, vm: VM) -> i32 needs { Os } {
     if t.r == 0 { return 0 }
     let c = classIn(t.r)
-    let k = kindOf(c)
+    let k = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff
     if k >= 2 && k <= 13 { let l: [i32; 12] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; return l[k.to_u64() - 2] }
     if c == C_Str { return 18 }
     if c == C_Decimal { return 15 }
@@ -163,21 +141,9 @@ pub fn typeCodeOf(t: RuntimeType) -> i32 {
 // names: System.DateTime
 // names: System.DBNull
 // names: System.Type
-/// The interfaces, for types whose ones the program asks for: see `// interfaces:`.
-/// .NET: System.RuntimeType.GetInterfaces()
-@overflow(wrap) pub fn typeInterfaces(t: RuntimeType, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
-    let l: [u32] = INTERFACES
-    let c = classIn(t.r)
-    let from: u64 = 0
-    while from < l.len() && l[from] != c { from += 2 }
-    let n: u64 = 0
-    while from + n * 2 < l.len() && l[from + n * 2] == c { n += 1 }
-    if n == 0 { missingClass("the interfaces of ", c); return Arr.null }
-    let a = newArr(C_Type_s, n.to_i64() - 1, 4, vm, mut th)?
-    let i: u64 = 1
-    while i < n { vm.st(a + 3 + i.to_u32(), typeOf(l[from + i * 2 + 1]).r); i += 1 }
-    Arr { r: a }
-}
+/// Null if there are none.
+/// .NET: System.RuntimeTypeHandle.GetInterfaces(System.RuntimeType)
+pub fn typeInterfaces(t: RuntimeType, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { let l = interfacesOf(classIn(t.r), vm); if l.len() == 0 { return Arr.null }; typeArray(C_Type_s, l.view_of(), vm, mut th)? }
 // makes boxes for elements
 /// An object of a type, or a box, without anything in it.
 /// .NET: System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(System.Type)
@@ -188,57 +154,6 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
     if (fact(c, F_KIND) & 0xff) != K_PLAIN || (fact(c, F_KIND) & K_MADE) == 0 { missingClass("an object without a constructor: ", c) }
     Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? }
 }
-
-// ---------------------------------------------------------------- properties
-
-// A property as an object: its row in `PROPERTIES`. There are only those of classes that a line `// properties:` names.
-// makes: System.Reflection.RuntimePropertyInfo
-// makes: System.Reflection.PropertyInfo[]
-// makes: System.Reflection.ParameterInfo[]
-// makes: System.Reflection.RuntimeMethodInfo
-// place: PROPERTY_AT System.Reflection.RuntimePropertyInfo.m_token
-// names: System.Reflection.PropertyInfo
-// names: System.Reflection.MethodInfo
-@overflow(wrap) fn propertyFact(p: RuntimePropertyInfo, k: u64, vm: VM) -> u32 { let l: [u32] = PROPERTIES; l[vm.getI(p.r, PROPERTY_AT).to_u64() * 5 + k] }
-/// .NET: System.RuntimeType.GetProperties(System.Reflection.BindingFlags)
-@overflow(wrap) pub fn typeProperties(t: RuntimeType, flags: i32, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
-    let l: [u32] = PROPERTIES
-    let c = classIn(t.r)
-    let from: u32 = 0
-    while from < PROPERTY_COUNT && l[from.to_u64() * 5] != c { from += 1 }
-    let n: u32 = 0
-    while from + n < PROPERTY_COUNT && l[(from + n).to_u64() * 5] == c { n += 1 }
-    if n == 0 { missingClass("the properties of ", c) }
-    let sf = th.enter(2, vm)
-    let a = newArr(C_PropertyInfo_s, n.to_i64(), 4, vm, mut th)?
-    vm.root(sf, a)
-    let i: u32 = 0
-    while i < n {
-        let p = alloc(C_RuntimePropertyInfo, fact(C_RuntimePropertyInfo, F_SIZE), vm, mut th)?
-        vm.putI(p, PROPERTY_AT, (from + i).to_i32())
-        published()
-        vm.st(a + 4 + i, p)
-        i += 1
-    }
-    leave(Arr { r: a }, sf, mut th)
-}
-/// .NET: System.Reflection.RuntimePropertyInfo.get_Name()
-@overflow(wrap) pub fn propertyName(p: RuntimePropertyInfo, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } { let b: [u8] = PROPERTY_TEXT; let at = propertyFact(p, 1, vm).to_u64(); newText8(b[at..at + propertyFact(p, 2, vm).to_u64()], vm, mut th)? }
-/// .NET: System.Reflection.RuntimePropertyInfo.get_PropertyType()
-pub fn propertyType(p: RuntimePropertyInfo, vm: VM) -> Type { Type { r: typeOf(propertyFact(p, 3, vm)).r } }
-/// .NET: System.Reflection.RuntimePropertyInfo.get_CanRead()
-pub fn propertyReads(p: RuntimePropertyInfo) -> bool { true }
-/// .NET: System.Reflection.RuntimePropertyInfo.get_CanWrite()
-pub fn propertyWrites(p: RuntimePropertyInfo, vm: VM) -> bool { propertyFact(p, 4, vm) != 0 }
-/// The method that sets it. Tomlyn asks whether there is one, and nobody calls it. Nobody else can: it knows nothing.
-/// .NET: System.Reflection.RuntimePropertyInfo.GetSetMethod(System.Boolean)
-pub fn propertySetter(p: RuntimePropertyInfo, all: bool, vm: VM, mut th: Th) -> MethodInfo needs { Os } fails { Ex } { if propertyFact(p, 4, vm) == 0 { return MethodInfo.null }; MethodInfo { r: alloc(C_RuntimeMethodInfo, fact(C_RuntimeMethodInfo, F_SIZE), vm, mut th)? } }
-/// .NET: System.Reflection.RuntimePropertyInfo.GetIndexParameters()
-pub fn propertyArguments(p: RuntimePropertyInfo, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { Arr { r: newArr(C_ParameterInfo_s, 0, 4, vm, mut th)? } }
-/// .NET: System.Reflection.RuntimePropertyInfo.GetValue(System.Object,System.Object[])
-pub fn propertyRead(p: RuntimePropertyInfo, o: Object, i: Arr, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { let k = vm.getI(p.r, PROPERTY_AT).to_u32(); if !vm.isA(o.r, propertyFact(p, 0, vm)) { missing("a property of an object of another class") }; propertyGet(k, o.r, vm, mut th)? }
-/// .NET: System.Reflection.RuntimePropertyInfo.SetValue(System.Object,System.Object,System.Object[])
-pub fn propertyWrite(p: RuntimePropertyInfo, o: Object, v: Object, i: Arr, vm: VM, mut th: Th) needs { Os } fails { Ex } { let k = vm.getI(p.r, PROPERTY_AT).to_u32(); if !vm.isA(o.r, propertyFact(p, 0, vm)) || v.r != 0 && !vm.isA(v.r, propertyFact(p, 3, vm)) { missing("a property of an object of another class") }; propertySet(k, o.r, v.r, vm, mut th)? }
 
 // ---------------------------------------------------------------- enums
 
@@ -286,12 +201,13 @@ pub fn propertyWrite(p: RuntimePropertyInfo, o: Object, v: Object, i: Arr, vm: V
 
 /// Whether a type has an attribute of a class, or of one that extends it.
 /// .NET: System.Reflection.CustomAttribute.IsDefined(System.RuntimeType,System.RuntimeType,System.Boolean)
-@overflow(wrap) pub fn attributeHas(t: RuntimeType, a: RuntimeType, inherit: bool, vm: VM) -> bool {
+@overflow(wrap) pub fn attributeHas(t: RuntimeType, a: RuntimeType, inherit: bool, vm: VM) -> bool needs { Os } {
     let l: [u32] = ATTRIBUTES
     let want = classIn(a.r)
     let c = classIn(t.r)
-    if fact(c, F_ELEM) != 0 { return false }
+    if elementOf(c, vm) != 0 || recordKind(c, vm) == R_VARIABLE { return false }
     let own = true
+    while isMade(c) || isMade(want) { if attributeIn(c, want, vm) { return true }; if !inherit || c == 0 { return false }; c = baseOf(c, vm); own = false; if c == 0 { return false } }
     while c != 0 {
         let i: u64 = 0
         while i * 3 < l.len() { if l[i * 3] == c && sub(l[i * 3 + 1], want) && (own || l[i * 3 + 2] != 0) { return true }; i += 1 }

@@ -1,0 +1,518 @@
+namespace sdafny
+
+// Types, methods, properties and attributes as objects of the running program. .NET's own classes do the work (`RuntimeType`, `RuntimePropertyInfo`, `CustomAttribute`, `MethodBaseInvoker`), and ask the functions here where they ask .NET's runtime. The answers come from the tables of the assemblies, which are part of the program: see `gen/members.blood`.
+
+// ---------------------------------------------------------------- the tables of an assembly
+
+// Behind the objects of all types: the word where the tables of each assembly lie, lists of types with the same hash, and the types that the running program makes.
+pub const MORE_AT: u32 = TYPES_AT + (CLASS_COUNT + MORE_TYPES) * TYPE_WORDS
+const BUCKETS: u32 = 8192
+const RECORDS: u32 = MORE_AT + 256 + BUCKETS
+const RECORD: u32 = 24
+
+/// A place in the bytes of the tables `k`.
+struct Cursor { at: u64, k: u32 }
+/// The number of a type, for functions that keep it while others collect: a number alone could be an object.
+@derive(Copy) struct Kind { c: u32 }
+@inline(always) @overflow(wrap) fn VM.byteIn(vm: VM, a: u64) -> u32 { let m: [std.sync.Atomic<u8>] = vm.byte.view_of(); assert m.len() == WHOLE * 4; m[a].load(std.sync.Ordering.Relaxed).to_u32() }
+@overflow(wrap) fn Cursor.next(mut c: Cursor, vm: VM) -> u32 { let b = vm.byteIn(c.at); c.at += 1; b }
+/// A number that takes one, two or four bytes.
+@overflow(wrap) fn Cursor.packed(mut c: Cursor, vm: VM) -> u32 {
+    let a = c.next(vm)
+    if a & 0x80 == 0 { return a }
+    if a & 0x40 == 0 { return ((a & 0x3f) << 8) | c.next(vm) }
+    let b = c.next(vm)
+    let d = c.next(vm)
+    ((a & 0x1f) << 24) | (b << 16) | (d << 8) | c.next(vm)
+}
+/// The first byte of the tables of an assembly. They are copied from the program when somebody first asks.
+@overflow(wrap) fn tablesOf(k: u32, vm: VM) -> u64 needs { Os } {
+    let at = MORE_AT + k
+    let has = vm.ldv(at)
+    if has != 0 { return has.to_u64() * 4 }
+    vm.spin(G_MORE_LOCK)
+    if vm.ld(at) == 0 {
+        let n: [u32] = MEMBER_WORDS
+        let p = Os.take(n[k.to_u64()].to_u64() * 4 + 16)
+        if p == 0 { vm.unspin(G_MORE_LOCK); died("There is no memory for the tables of an assembly.\n") }
+        let w = ((p - BASE) >> 2).to_u32()
+        memberData(k, w, vm)
+        vm.stv(at, w)
+    }
+    vm.unspin(G_MORE_LOCK)
+    vm.ldv(at).to_u64() * 4
+}
+@inline(always) @overflow(wrap) fn shapeAt(k: u32, t: u32, i: u64) -> u32 { let s: [u32] = MEMBER_SHAPE; s[k.to_u64() * (MEMBER_HEAD + 64 * MEMBER_TABLE) + MEMBER_HEAD + t.to_u64() * MEMBER_TABLE + i] }
+@inline(always) fn rowsIn(k: u32, t: u32) -> u32 { shapeAt(k, t, 1) }
+/// A column of a row, which count from 0 and 1.
+@overflow(wrap) fn cell(k: u32, t: u32, row: u32, c: u64, vm: VM) -> u32 needs { Os } {
+    if row == 0 || row > rowsIn(k, t) { return 0 }
+    let s = shapeAt(k, t, 3 + c)
+    let a = tablesOf(k, vm) + shapeAt(k, t, 0).to_u64() + ((row - 1) * shapeAt(k, t, 2) + (s & 0xffff)).to_u64()
+    let b = vm.byteIn(a)
+    if s >> 16 == 1 { return b }
+    let d = b | (vm.byteIn(a + 1) << 8)
+    if s >> 16 == 2 { return d }
+    d | (vm.byteIn(a + 2) << 16) | (vm.byteIn(a + 3) << 24)
+}
+@inline(always) @overflow(wrap) fn headOf(k: u32, i: u64) -> u32 { let s: [u32] = MEMBER_SHAPE; s[k.to_u64() * (MEMBER_HEAD + 64 * MEMBER_TABLE) + i] }
+/// The first byte of a name, with a zero behind its last one.
+@overflow(wrap) fn nameAt(k: u32, n: u32, vm: VM) -> u64 needs { Os } { tablesOf(k, vm) + headOf(k, 0).to_u64() + n.to_u64() }
+/// The first byte of a blob, and its length.
+@overflow(wrap) fn blobAt(k: u32, n: u32, vm: VM) -> (u64, u32) needs { Os } {
+    if n == 0 { return (0, 0) }
+    let c = Cursor { at: tablesOf(k, vm) + headOf(k, 1).to_u64() + n.to_u64(), k: k }
+    let size = c.packed(vm)
+    (c.at, size)
+}
+@overflow(wrap) fn putName(k: u32, n: u32, vm: VM, mut out: Vec<u8>) needs { Os } { let a = nameAt(k, n, vm); let b = vm.byteIn(a); while b != 0 { out.push(b.to_u8()); a += 1; b = vm.byteIn(a) } }
+/// The rows that belong to a row of another table: from there on, up to where those of the next row begin.
+@overflow(wrap) fn listOf(k: u32, owner: u32, row: u32, c: u64, t: u32, vm: VM) -> (u32, u32) needs { Os } {
+    let a = cell(k, owner, row, c, vm)
+    let z = if row < rowsIn(k, owner) { cell(k, owner, row + 1, c, vm) } else { rowsIn(k, t) + 1 }
+    (a, if z < a { a } else { z })
+}
+/// The first row whose column is not below `v`, in a table that is sorted by it. Of the column, the lowest `shift` bits do not count.
+@overflow(wrap) fn firstRow(k: u32, t: u32, c: u64, v: u32, shift: u32, vm: VM) -> u32 needs { Os } {
+    let a: u32 = 1
+    let z = rowsIn(k, t) + 1
+    while a < z { let m = (a + z) >> 1; if cell(k, t, m, c, vm) >> shift < v { a = m + 1 } else { z = m } }
+    a
+}
+/// The row whose list has a row of another table in it: the type that a method belongs to.
+@overflow(wrap) fn ownerIn(k: u32, owner: u32, c: u64, row: u32, vm: VM) -> u32 needs { Os } {
+    let a: u32 = 1
+    let z = rowsIn(k, owner) + 1
+    while a < z { let m = (a + z) >> 1; if cell(k, owner, m, c, vm) <= row { a = m + 1 } else { z = m } }
+    a - 1
+}
+
+// The numbers of the tables.
+const T_REF: u32 = 1
+const T_DEF: u32 = 2
+const T_FIELD: u32 = 4
+const T_METHOD: u32 = 6
+const T_PARAM: u32 = 8
+const T_MEMBER: u32 = 0xa
+const T_CONSTANT: u32 = 0xb
+const T_ATTRIBUTE: u32 = 0xc
+const T_EVENTS: u32 = 0x12
+const T_EVENT: u32 = 0x14
+const T_PROPERTIES: u32 = 0x15
+const T_PROPERTY: u32 = 0x17
+const T_SEMANTICS: u32 = 0x18
+const T_SPEC: u32 = 0x1b
+const T_NESTED: u32 = 0x29
+const T_GENERIC: u32 = 0x2a
+const T_CONSTRAINT: u32 = 0x2c
+const NOWHERE_K: u32 = 0xffffffff
+
+// ---------------------------------------------------------------- types that the running program makes
+
+// Their kinds: a type of which the code has no trace, a generic one with arguments, an array, one with several dimensions, an address, a pointer, a parameter of a type or a method, and a list of arguments of a method.
+const R_DEF: u32 = 1
+const R_GENERIC: u32 = 2
+const R_ARRAY: u32 = 3
+const R_MULTI: u32 = 4
+const R_BYREF: u32 = 5
+const R_POINTER: u32 = 6
+const R_VARIABLE: u32 = 7
+const R_LIST: u32 = 8
+
+@inline(always) @overflow(wrap) fn recordOf(c: u32) -> u32 { RECORDS + (c - CLASS_COUNT) * RECORD }
+@inline(always) fn isMade(c: u32) -> bool { c >= CLASS_COUNT }
+@inline(always) @overflow(wrap) fn recordKind(c: u32, vm: VM) -> u32 { if isMade(c) { vm.ld(recordOf(c)) } else { 0 } }
+/// The number of a type by what it is made of. Two that are made of the same have the same number.
+@overflow(wrap) fn newType(kind: u32, a: u32, b: u32, l: [u32], vm: VM) -> u32 needs { Os } {
+    if MORE_TYPES == 0 { missing("a type that only the running program knows") }
+    let h = ((kind * 31 + a) * 31 + b) * 31 + l.len().to_u32()
+    for x in l { h = h * 31 + x }
+    let slot = MORE_AT + 256 + ((h ^ (h >> 15)) & (BUCKETS - 1))
+    vm.spin(G_MORE_LOCK)
+    let c = vm.ld(slot)
+    while c != 0 {
+        let r = recordOf(c)
+        if vm.ld(r) == kind && vm.ld(r + 1) == a && vm.ld(r + 2) == b && vm.ld(r + 3) == l.len().to_u32() {
+            let i: u32 = 0
+            while i.to_u64() < l.len() && vm.ld(r + 4 + i) == l[i.to_u64()] { i += 1 }
+            if i.to_u64() == l.len() { vm.unspin(G_MORE_LOCK); return c }
+        }
+        c = vm.ld(r + 23)
+    }
+    let n = vm.ld(G_MORE)
+    if n >= MORE_TYPES || l.len() > 18 { vm.unspin(G_MORE_LOCK); missing("so many types that only the running program knows") }
+    c = CLASS_COUNT + n
+    let r = recordOf(c)
+    vm.st(r, kind)
+    vm.st(r + 1, a)
+    vm.st(r + 2, b)
+    vm.st(r + 3, l.len().to_u32())
+    let i: u32 = 0
+    for x in l { vm.st(r + 4 + i, x); i += 1 }
+    vm.st(r + 23, vm.ld(slot))
+    let o = typeOf(c).r
+    vm.st(o, C_RuntimeType)
+    vm.putJ(o, TYPE_HANDLE, handleOf(c))
+    published()
+    vm.stv(G_MORE, n + 1)
+    vm.stv(slot, c)
+    vm.unspin(G_MORE_LOCK)
+    c
+}
+/// The assembly with tables that a type comes from, and its row there. Arrays, addresses and parameters have no row.
+@overflow(wrap) fn homeOf(c: u32, vm: VM) -> (u32, u32) needs { Os } {
+    let d = c
+    if isMade(c) {
+        let r = recordOf(c)
+        let kind = vm.ld(r)
+        if kind == R_DEF { return (vm.ld(r + 1), vm.ld(r + 2)) }
+        if kind == R_VARIABLE { return (vm.ld(r + 1), 0) }
+        if kind != R_GENERIC { let (k, _) = homeOf(vm.ld(r + 1), vm); return (k, 0) }
+        d = vm.ld(r + 1)
+        if isMade(d) { return homeOf(d, vm) }
+    }
+    let t: [u32] = CLASS_DEFS
+    let f: [u32] = DEF_FACTS
+    let of: [u32] = MEMBERS_OF
+    let plain = true
+    while t[d.to_u64() * 2] >= 0xffffff00 { d = fact(d, F_ELEM); plain = false }
+    let n = t[d.to_u64() * 2].to_u64() * 8
+    (of[f[n + 6].to_u64()], if plain { f[n + 7] } else { 0 })
+}
+@overflow(wrap) fn homeWith(c: u32, vm: VM) -> (u32, u32) needs { Os } { let (k, r) = homeOf(c, vm); if k == NOWHERE_K { missingClass("the members of ", c) }; (k, r) }
+/// A type that an assembly defines or names, by what the translator wrote for it.
+@overflow(wrap) fn namedType(v: u32, vm: VM) -> u32 needs { Os } { if v >> 31 == 0 { return v }; newType(R_DEF, (v >> 24) & 0x7f, v & 0xffffff, [], vm) }
+@inline(always) @overflow(wrap) fn startAtOf(k: u32, i: u64) -> u32 { let s: [u32] = MEMBER_STARTS; s[k.to_u64() * 5 + i] }
+@overflow(wrap) fn typeInRow(k: u32, row: u32, vm: VM) -> u32 needs { Os } { namedType(memberRef((startAtOf(k, 0) + row).to_u64()), vm) }
+/// What a token of a type means. `c` and `l` give the arguments that stand for the parameters of a type and of a method.
+@overflow(wrap) fn typeByToken(k: u32, t: u32, row: u32, c: [u32], l: [u32], vm: VM) -> u32 needs { Os } {
+    if row == 0 { return 0 }
+    if t == T_DEF { return typeInRow(k, row, vm) }
+    if t == T_REF {
+        let r = memberRef((startAtOf(k, 1) + row).to_u64())
+        if r == 0 { let b: Vec<u8> = Vec.new(); put(mut b, "the type "); putName(k, cell(k, T_REF, row, 2, vm), vm, mut b); put(mut b, "."); putName(k, cell(k, T_REF, row, 1, vm), vm, mut b); missing(b.view_of()) }
+        return namedType(r, vm)
+    }
+    let (at, _) = blobAt(k, cell(k, T_SPEC, row, 0, vm), vm)
+    let s = Cursor { at: at, k: k }
+    readType(k, mut s, c, l, vm)
+}
+/// The same for a reference with the kind of its table in the lowest two bits.
+@overflow(wrap) fn typeByCode(k: u32, v: u32, c: [u32], l: [u32], vm: VM) -> u32 needs { Os } { typeByToken(k, if v & 3 == 0 { T_DEF } else if v & 3 == 1 { T_REF } else { T_SPEC }, v >> 2, c, l, vm) }
+// names: System.Void
+// names: System.TypedReference
+/// Reads a type from a signature.
+@overflow(wrap) fn readType(k: u32, mut s: Cursor, c: [u32], l: [u32], vm: VM) -> u32 needs { Os } {
+    let b = s.next(vm)
+    match b {
+        1 => C_Void,
+        2 => C_Boolean,
+        3 => C_Char,
+        4 => C_SByte,
+        5 => C_Byte,
+        6 => C_Int16,
+        7 => C_UInt16,
+        8 => C_Int32,
+        9 => C_UInt32,
+        10 => C_Int64,
+        11 => C_UInt64,
+        12 => C_Single,
+        13 => C_Double,
+        14 => C_Str,
+        15 => newType(R_POINTER, readType(k, mut s, c, l, vm), 0, [], vm),
+        16 => newType(R_BYREF, readType(k, mut s, c, l, vm), 0, [], vm),
+        17 | 18 => typeByCode(k, s.packed(vm), [], [], vm),
+        19 => { let n = s.packed(vm).to_u64(); if n < c.len() { c[n] } else { missing("a parameter of a type without an argument"); 0 } },
+        20 => {
+            let e = readType(k, mut s, c, l, vm)
+            let rank = s.packed(vm)
+            let n = s.packed(vm)
+            while n > 0 { let _ = s.packed(vm); n -= 1 }
+            n = s.packed(vm)
+            while n > 0 { let _ = s.packed(vm); n -= 1 }
+            arrayWith(e, rank, vm)
+        },
+        21 => {
+            let _ = s.next(vm)
+            let d = typeByCode(k, s.packed(vm), [], [], vm)
+            let n = s.packed(vm)
+            let a: Vec<u32> = Vec.new()
+            while n > 0 { a.push(readType(k, mut s, c, l, vm)); n -= 1 }
+            genericWith(d, a.view_of(), vm)
+        },
+        22 => C_TypedReference,
+        24 => C_IntPtr,
+        25 => C_UIntPtr,
+        28 => C_Object,
+        29 => arrayOfType(readType(k, mut s, c, l, vm), vm),
+        30 => { let n = s.packed(vm).to_u64(); if n < l.len() { l[n] } else { missing("a parameter of a method without an argument"); 0 } },
+        // What only the compiler wants to know about a type.
+        31 | 32 => { let _ = s.packed(vm); readType(k, mut s, c, l, vm) },
+        0x45 => readType(k, mut s, c, l, vm),
+        _ => { missing("a type that is a pointer to a function"); 0 },
+    }
+}
+@overflow(wrap) fn arrayOfType(e: u32, vm: VM) -> u32 needs { Os } { let c = if isMade(e) { 0 } else { more(e, M_ARRAY) }; if c != 0 { c } else { newType(R_ARRAY, e, 0, [], vm) } }
+@overflow(wrap) fn arrayWith(e: u32, rank: u32, vm: VM) -> u32 needs { Os } {
+    if !isMade(e) { let c: u32 = 1; while c < CLASS_COUNT { if fact(c, F_ELEM) == e && ((fact(c, F_KIND) >> K_RANK_AT) & 63) == rank { return c }; c += 1 } }
+    newType(R_MULTI, e, rank, [], vm)
+}
+/// A generic type with arguments: one of those in the code, or a new one. With its own parameters it is the type itself.
+@overflow(wrap) fn genericWith(d: u32, l: [u32], vm: VM) -> u32 needs { Os } {
+    let same = false
+    let all = true
+    for x in l { if isMade(x) { all = false; if vm.ld(recordOf(x)) == R_VARIABLE { same = true } } }
+    if same { let own = argumentsOf(d, vm); let i: u64 = 0; if own.len() == l.len() { while i < l.len() && own[i] == l[i] { i += 1 }; if i == l.len() { return d } } }
+    if all && !isMade(d) {
+        let a: u32 = 0
+        let z = INSTANCE_COUNT
+        while a < z { let m = (a + z) >> 1; if instanceAt(m.to_u64() * 2) < d { a = m + 1 } else { z = m } }
+        let t: [u32] = CLASS_DEFS
+        let args: [u32] = CLASS_ARGS
+        while a < INSTANCE_COUNT && instanceAt(a.to_u64() * 2) == d {
+            let c = instanceAt(a.to_u64() * 2 + 1)
+            let from = t[c.to_u64() * 2 + 1].to_u64()
+            let i: u64 = 0
+            while i < l.len() && args[from + i] == l[i] { i += 1 }
+            if i == l.len() { return c }
+            a += 1
+        }
+    }
+    newType(R_GENERIC, d, 0, l, vm)
+}
+/// The parameters of a type or a method: `owner` is its row with the kind of its table in the lowest bit.
+@overflow(wrap) fn parametersOf(k: u32, owner: u32, vm: VM) -> Vec<u32> needs { Os } {
+    let v: Vec<u32> = Vec.new()
+    let r = firstRow(k, T_GENERIC, 2, owner, 0, vm)
+    while r <= rowsIn(k, T_GENERIC) && cell(k, T_GENERIC, r, 2, vm) == owner { v.push(newType(R_VARIABLE, k, r, [], vm)); r += 1 }
+    v
+}
+/// The arguments of a type, or its parameters if it has no arguments yet.
+@overflow(wrap) fn argumentsOf(c: u32, vm: VM) -> Vec<u32> needs { Os } {
+    let v: Vec<u32> = Vec.new()
+    let kind = recordKind(c, vm)
+    if kind == R_GENERIC || kind == R_LIST { let r = recordOf(c); let i: u32 = 0; while i < vm.ld(r + 3) { v.push(vm.ld(r + 4 + i)); i += 1 }; return v }
+    if kind == 0 {
+        let t: [u32] = CLASS_DEFS
+        let args: [u32] = CLASS_ARGS
+        let i = t[c.to_u64() * 2 + 1].to_u64()
+        let end = t[c.to_u64() * 2 + 3].to_u64()
+        while i < end { v.push(args[i]); i += 1 }
+        if v.len() > 0 || (fact(c, F_KIND) & K_DEFINITION) == 0 { return v }
+    } else if kind != R_DEF { return v }
+    let (k, row) = homeOf(c, vm)
+    if k == NOWHERE_K { return v }
+    parametersOf(k, row * 2, vm)
+}
+
+// ---------------------------------------------------------------- what types are
+
+/// Whether the tables say more about a type than the facts of the program: one that the running program made, or a generic one without arguments.
+@overflow(wrap) fn byTables(c: u32, vm: VM) -> bool { if isMade(c) { return true }; if (fact(c, F_KIND) & K_DEFINITION) == 0 { return false }; let (k, _) = homeOfStatic(c); k != NOWHERE_K }
+@overflow(wrap) fn homeOfStatic(c: u32) -> (u32, u32) {
+    let t: [u32] = CLASS_DEFS
+    let f: [u32] = DEF_FACTS
+    let of: [u32] = MEMBERS_OF
+    let n = t[c.to_u64() * 2]
+    if n >= 0xffffff00 { return (NOWHERE_K, 0) }
+    (of[f[n.to_u64() * 8 + 6].to_u64()], f[n.to_u64() * 8 + 7])
+}
+/// The flags of a type, as the program's facts have them.
+@overflow(wrap) pub fn kindOfType(c: u32, vm: VM) -> u32 needs { Os } {
+    if !isMade(c) { return fact(c, F_KIND) }
+    let r = recordOf(c)
+    let kind = vm.ld(r)
+    if kind == R_ARRAY { return K_ARRAY_OF_REFS | (0x1d << K_ELEMENT_AT) }
+    if kind == R_MULTI { return K_ARRAY_OF_REFS | (0x14 << K_ELEMENT_AT) | (vm.ld(r + 2) << K_RANK_AT) }
+    if kind == R_BYREF { return 0x10 << K_ELEMENT_AT }
+    if kind == R_POINTER { return 0xf << K_ELEMENT_AT }
+    let (k, row) = homeOf(c, vm)
+    if kind == R_VARIABLE { return (if cell(k, T_GENERIC, vm.ld(r + 2), 2, vm) & 1 == 0 { 0x13u32 } else { 0x1eu32 }) << K_ELEMENT_AT }
+    if kind == R_GENERIC && !isMade(vm.ld(r + 1)) { return (fact(vm.ld(r + 1), F_KIND) & ~(K_DEFINITION | K_MADE)) | K_GENERIC }
+    let n = if kind == R_GENERIC { K_GENERIC } else { let g = firstRow(k, T_GENERIC, 2, row * 2, 0, vm); if g <= rowsIn(k, T_GENERIC) && cell(k, T_GENERIC, g, 2, vm) == row * 2 { K_DEFINITION } else { 0u32 } }
+    if cell(k, T_DEF, row, 0, vm) & 0x20 != 0 { return n | K_INTERFACE | (0x12 << K_ELEMENT_AT) }
+    let p = baseOf(c, vm)
+    if p == C_Enum { return n | K_VALUE | K_ENUM | (0x11 << K_ELEMENT_AT) }
+    if p == C_ValueType && c != C_Enum { return n | K_VALUE | (0x11 << K_ELEMENT_AT) }
+    n | K_CLASS | (0x12 << K_ELEMENT_AT)
+}
+// names: System.Enum
+// names: System.ValueType
+/// The class that a type extends, 0 if there is none.
+@overflow(wrap) pub fn baseOf(c: u32, vm: VM) -> u32 needs { Os } {
+    if !byTables(c, vm) { return fact(c, F_SUPER) }
+    let kind = recordKind(c, vm)
+    if kind == R_ARRAY || kind == R_MULTI { return C_Array }
+    if kind >= R_BYREF { return 0 }
+    let (k, row) = homeOf(c, vm)
+    let a = argumentsOf(c, vm)
+    typeByCode(k, cell(k, T_DEF, row, 3, vm), a.view_of(), [], vm)
+}
+/// Its interfaces in the order of .NET: first those of the class that it extends, then what it names itself, each with those that it has.
+@overflow(wrap) fn interfacesOf(c: u32, vm: VM) -> Vec<u32> needs { Os } {
+    let kind = kindOfType(c, vm)
+    let element = (kind >> K_ELEMENT_AT) & 0xff
+    if element == 0x1d || element == 0x14 { return interfacesOf(C_Array, vm) }
+    if element == 0xf || element == 0x10 || element == 0x13 || element == 0x1e { return Vec.new() }
+    let p = baseOf(c, vm)
+    let v = if p == 0 { Vec.new() } else { interfacesOf(p, vm) }
+    interfacesIn(c, mut v, vm)
+    v
+}
+@overflow(wrap) fn interfacesIn(c: u32, mut v: Vec<u32>, vm: VM) needs { Os } {
+    let (k, row) = homeWith(c, vm)
+    let a = argumentsOf(c, vm)
+    let r = firstRow(k, 9, 0, row, 0, vm)
+    while r <= rowsIn(k, 9) && cell(k, 9, r, 0, vm) == row {
+        let i = typeByCode(k, cell(k, 9, r, 1, vm), a.view_of(), [], vm)
+        let known = false
+        for x in v { if x == i { known = true } }
+        if !known { v.push(i); interfacesIn(i, mut v, vm) }
+        r += 1
+    }
+}
+/// The generic type that a type is made of, or the type itself.
+@overflow(wrap) fn wholeOf(c: u32, vm: VM) -> u32 { if isMade(c) { if vm.ld(recordOf(c)) == R_GENERIC { vm.ld(recordOf(c) + 1) } else { c } } else if (fact(c, F_KIND) & K_GENERIC) != 0 { more(c, M_WHOLE) } else { c } }
+/// What the elements of an array are, or what an address leads to, or 0.
+@overflow(wrap) pub fn elementOf(c: u32, vm: VM) -> u32 { if !isMade(c) { return fact(c, F_ELEM) }; let k = vm.ld(recordOf(c)); if k >= R_ARRAY && k <= R_POINTER { vm.ld(recordOf(c) + 1) } else { 0 } }
+/// The types that the argument for a parameter has to fit.
+@overflow(wrap) fn constraintsOf(c: u32, vm: VM) -> Vec<u32> needs { Os } {
+    let v: Vec<u32> = Vec.new()
+    let k = vm.ld(recordOf(c) + 1)
+    let row = vm.ld(recordOf(c) + 2)
+    let owner = cell(k, T_GENERIC, row, 2, vm)
+    let own = if owner & 1 == 0 { owner >> 1 } else { ownerIn(k, T_DEF, 5, owner >> 1, vm) }
+    let a = parametersOf(k, own * 2, vm)
+    let l = if owner & 1 == 0 { Vec.new() } else { parametersOf(k, owner, vm) }
+    let r = firstRow(k, T_CONSTRAINT, 0, row, 0, vm)
+    while r <= rowsIn(k, T_CONSTRAINT) && cell(k, T_CONSTRAINT, r, 0, vm) == row { v.push(typeByCode(k, cell(k, T_CONSTRAINT, r, 1, vm), a.view_of(), l.view_of(), vm)); r += 1 }
+    v
+}
+/// Whether something of one type can stand where the other one is wanted.
+@overflow(wrap) pub fn typeCasts(a: u32, b: u32, deep: u32, vm: VM) -> bool needs { Os } {
+    if a == b { return true }
+    if !byTables(a, vm) && !byTables(b, vm) { return sub(a, b) }
+    // Types can ask for each other without an end: .NET says no then.
+    if deep > 100 { return false }
+    let ka = kindOfType(a, vm)
+    let kb = kindOfType(b, vm)
+    let ea = (ka >> K_ELEMENT_AT) & 0xff
+    let eb = (kb >> K_ELEMENT_AT) & 0xff
+    if ea == 0xf || ea == 0x10 || eb == 0xf || eb == 0x10 || eb == 0x13 || eb == 0x1e { return false }
+    if b == C_Object { return true }
+    if ea == 0x13 || ea == 0x1e {
+        for x in constraintsOf(a, vm) { if typeCasts(x, b, deep + 1, vm) { return true } }
+        return b == C_ValueType && (cell(vm.ld(recordOf(a) + 1), T_GENERIC, vm.ld(recordOf(a) + 2), 1, vm) & 8) != 0
+    }
+    if (kb & K_INTERFACE) != 0 {
+        if (ka & K_INTERFACE) != 0 && typeVaries(a, b, deep, vm) { return true }
+        for i in interfacesOf(a, vm) { if typeVaries(i, b, deep, vm) { return true } }
+        if ea == 0x1d && isList(wholeOf(b, vm)) { let l = argumentsOf(b, vm); return l.len() == 1 && elementCasts(elementOf(a, vm), l[0], deep, vm) }
+        return false
+    }
+    if ea == eb && (ea == 0x1d || ea == 0x14 && ((ka ^ kb) >> K_RANK_AT) & 63 == 0) { return elementCasts(elementOf(a, vm), elementOf(b, vm), deep, vm) }
+    let x = a
+    while x != 0 { if typeVaries(x, b, deep, vm) { return true }; x = baseOf(x, vm) }
+    false
+}
+// names: System.Collections.Generic.IList`1
+// names: System.Collections.Generic.ICollection`1
+// names: System.Collections.Generic.IEnumerable`1
+// names: System.Collections.Generic.IReadOnlyList`1
+// names: System.Collections.Generic.IReadOnlyCollection`1
+fn isList(c: u32) -> bool { let (k, _) = homeOfStatic(c); let b: Vec<u8> = Vec.new(); if k != NOWHERE_K { typeName(c, mut b) }; for n in LISTS { if std.bytes.eq(b.view_of(), n) { return true } }; false }
+const LISTS: [str; 5] = ["System.Collections.Generic.IList`1", "System.Collections.Generic.ICollection`1", "System.Collections.Generic.IEnumerable`1", "System.Collections.Generic.IReadOnlyList`1", "System.Collections.Generic.IReadOnlyCollection`1"]
+fn unsigned(e: u32) -> u32 { if e >= 4 && e <= 11 { (e - 4) / 2 + 4 } else if e == 0x18 || e == 0x19 { 0x18 } else { e } }
+@overflow(wrap) fn elementCasts(a: u32, b: u32, deep: u32, vm: VM) -> bool needs { Os } {
+    if a == b { return true }
+    let ka = kindOfType(a, vm)
+    let kb = kindOfType(b, vm)
+    if (ka & K_VALUE) == 0 && (kb & K_VALUE) == 0 { return typeCasts(a, b, deep + 1, vm) }
+    // Numbers of the same size count as the same in arrays, whatever sign they have.
+    let x = (ka >> K_ELEMENT_AT) & 0xff
+    let y = (kb >> K_ELEMENT_AT) & 0xff
+    (ka & kb & K_VALUE) != 0 && x != 0x11 && unsigned(x) == unsigned(y)
+}
+/// The same type, or one that only differs in arguments that may.
+@overflow(wrap) fn typeVaries(a: u32, b: u32, deep: u32, vm: VM) -> bool needs { Os } {
+    if a == b { return true }
+    let d = wholeOf(a, vm)
+    if d != wholeOf(b, vm) || d == a && d == b { return false }
+    let x = argumentsOf(a, vm)
+    let y = argumentsOf(b, vm)
+    if x.len() != y.len() || x.len() == 0 { return false }
+    let (k, row) = homeWith(d, vm)
+    let g = firstRow(k, T_GENERIC, 2, row * 2, 0, vm)
+    let i: u64 = 0
+    while i < x.len() {
+        if x[i] != y[i] {
+            let way = cell(k, T_GENERIC, g + i.to_u32(), 1, vm) & 3
+            if way == 0 || (kindOfType(x[i], vm) & K_VALUE) != 0 || (kindOfType(y[i], vm) & K_VALUE) != 0 { return false }
+            if !(if way == 1 { typeCasts(x[i], y[i], deep + 1, vm) } else { typeCasts(y[i], x[i], deep + 1, vm) }) { return false }
+        }
+        i += 1
+    }
+    true
+}
+/// Whether there is a parameter in a type that nothing stands for yet.
+@overflow(wrap) pub fn typeIsOpenAt(c: u32, vm: VM) -> bool needs { Os } {
+    if !isMade(c) { let e = fact(c, F_ELEM); return if e != 0 { typeIsOpenAt(e, vm) } else { (fact(c, F_KIND) & K_DEFINITION) != 0 } }
+    let kind = vm.ld(recordOf(c))
+    if kind == R_VARIABLE { return true }
+    if kind == R_DEF { return (kindOfType(c, vm) & K_DEFINITION) != 0 }
+    if kind != R_GENERIC { return typeIsOpenAt(vm.ld(recordOf(c) + 1), vm) }
+    for x in argumentsOf(c, vm) { if typeIsOpenAt(x, vm) { return true } }
+    false
+}
+/// The type that a nested one stands in, or that a parameter belongs to, or 0.
+@overflow(wrap) fn outerOf(c: u32, vm: VM) -> u32 needs { Os } {
+    if recordKind(c, vm) == R_VARIABLE { let k = vm.ld(recordOf(c) + 1); let o = cell(k, T_GENERIC, vm.ld(recordOf(c) + 2), 2, vm); return typeInRow(k, if o & 1 == 0 { o >> 1 } else { ownerIn(k, T_DEF, 5, o >> 1, vm) }, vm) }
+    if elementOf(c, vm) != 0 { return 0 }
+    let (k, row) = homeWith(c, vm)
+    let r = firstRow(k, T_NESTED, 0, row, 0, vm)
+    if r <= rowsIn(k, T_NESTED) && cell(k, T_NESTED, r, 0, vm) == row { typeInRow(k, cell(k, T_NESTED, r, 1, vm), vm) } else { 0 }
+}
+/// The name of a type that the tables know better: the short one (0), what `ToString` says (1), or the whole one (2). False if it has no such name.
+@overflow(wrap) fn tableName(c: u32, mode: i32, vm: VM, mut out: Vec<u8>) -> bool needs { Os } {
+    let e = elementOf(c, vm)
+    if e != 0 {
+        if !anyName(e, mode, vm, mut out) { return false }
+        let k = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff
+        if k == 0x10 { out.push('&') } else if k == 0xf { out.push('*') } else if k == 0x1d { put(mut out, "[]") } else { dimensions((kindOfType(c, vm) >> K_RANK_AT) & 63, mut out) }
+        return true
+    }
+    if recordKind(c, vm) == R_VARIABLE { if mode == 2 { return false }; let k = vm.ld(recordOf(c) + 1); putName(k, cell(k, T_GENERIC, vm.ld(recordOf(c) + 2), 3, vm), vm, mut out); return true }
+    let (k, row) = homeWith(c, vm)
+    if mode == 0 { putName(k, cell(k, T_DEF, row, 1, vm), vm, mut out); return true }
+    let definition = (kindOfType(c, vm) & K_DEFINITION) != 0
+    if mode == 2 && !definition && typeIsOpenAt(c, vm) { return false }
+    let o = outerOf(c, vm)
+    if o != 0 { let _ = anyName(wholeOf(o, vm), 3, vm, mut out); out.push('+') } else if vm.byteIn(nameAt(k, cell(k, T_DEF, row, 2, vm), vm)) != 0 { putName(k, cell(k, T_DEF, row, 2, vm), vm, mut out); out.push('.') }
+    putName(k, cell(k, T_DEF, row, 1, vm), vm, mut out)
+    if mode == 3 || mode == 2 && definition { return true }
+    let a = argumentsOf(c, vm)
+    if a.len() == 0 { return true }
+    out.push('[')
+    let first = true
+    for x in a {
+        if !first { out.push(',') }
+        first = false
+        if mode == 2 { out.push('['); let _ = anyName(x, 2, vm, mut out); put(mut out, ", "); moduleName(x, vm, mut out); out.push(']') } else { let _ = anyName(x, 1, vm, mut out) }
+    }
+    out.push(']')
+    true
+}
+@overflow(wrap) fn anyName(c: u32, mode: i32, vm: VM, mut out: Vec<u8>) -> bool needs { Os } {
+    if byTables(c, vm) { return tableName(c, mode, vm, mut out) }
+    if mode == 0 { shortName(c, mut out) } else if mode == 2 { wholeName(c, mut out) } else { typeName(c, mut out) }
+    true
+}
+/// The whole name of the assembly that a type comes from.
+@overflow(wrap) fn moduleName(c: u32, vm: VM, mut out: Vec<u8>) needs { Os } {
+    if !isMade(c) { assemblyName(c, mut out); return () }
+    let (k, _) = homeWith(c, vm)
+    let a: [u32] = ASSEMBLIES
+    let t: [u8] = DEF_TEXT
+    let n = headOf(k, 2).to_u64() * 2
+    put(mut out, t[a[n].to_u64()..(a[n] + a[n + 1]).to_u64()])
+}

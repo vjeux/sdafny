@@ -1,0 +1,257 @@
+namespace sdafny
+
+// Signatures, modules, calls of members that only the running program knows, and attributes as objects: see members.blood.
+
+// place: SIG_ARGUMENTS System.Signature.m_arguments
+// place: SIG_OWNER System.Signature.m_declaringType
+// place: SIG_RESULT System.Signature.m_returnTypeORfieldType
+// place: SIG_BLOB System.Signature.m_sig
+// place: SIG_HOW System.Signature.m_managedCallingConventionAndArgIteratorFlags
+// place: SIG_LENGTH System.Signature.m_csig
+// place: SIG_METHOD System.Signature.m_pMethod
+// makes: System.RuntimeType[]
+/// Reads a signature: that of a method, that of a field, or the bytes that somebody gives.
+/// .NET: System.Signature.GetSignature(System.Void*,System.Int32,System.RuntimeFieldHandleInternal,System.IRuntimeMethodInfo,System.RuntimeType)
+@overflow(wrap) pub fn signatureRead(s: Signature, blob: u64, n: i32, f: RuntimeFieldHandleInternal, m: IRuntimeMethodInfo, owner: RuntimeType, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let h = if m.r != 0 { valueOf(m, vm)? } else { 0i64 }
+    let c = if owner.r != 0 { classIn(owner.r) } else if h != 0 { classFrom(h) } else { classFrom(f.m_handle) }
+    let (k, _) = homeWith(c, vm)
+    let (a, size) = if h != 0 { blobAt(k, methodCell(h, 4, vm), vm) } else if f.m_handle != 0 { blobAt(k, fieldCell(f.m_handle, 2, vm), vm) } else { (blob - BASE, n.to_u32()) }
+    vm.putQ(s.r, SIG_BLOB, BASE + a)
+    vm.putI(s.r, SIG_LENGTH, size.to_i32())
+    vm.putL(s.r, SIG_OWNER, typeOf(c).r)
+    vm.putJ(s.r, SIG_METHOD, h)
+    let args = argumentsOf(c, vm)
+    let own = if h != 0 { methodParameters(h, vm) } else { Vec.new() }
+    let p = Cursor { at: a, k: k }
+    let how = p.next(vm)
+    let l: Vec<u32> = Vec.new()
+    if how & 0xf == 6 { vm.putL(s.r, SIG_RESULT, typeOf(readType(k, mut p, args.view_of(), own.view_of(), vm)).r) } else {
+        if how & 0x10 != 0 { let _ = p.packed(vm) }
+        let count = p.packed(vm)
+        vm.putL(s.r, SIG_RESULT, typeOf(readType(k, mut p, args.view_of(), own.view_of(), vm)).r)
+        while count > 0 { l.push(readType(k, mut p, args.view_of(), own.view_of(), vm)); count -= 1 }
+        vm.putI(s.r, SIG_HOW, ((if how & 0x20 != 0 { 0x20u32 } else { 0 }) | (if how & 0xf == 5 { 2 } else { 1 })).to_i32())
+    }
+    let r = typeArray(C_RuntimeType_s, l.view_of(), vm, mut th)?
+    published()
+    vm.putL(s.r, SIG_ARGUMENTS, r.r)
+}
+/// Whether two signatures say the same, where a parameter of a type only counts by its number.
+/// .NET: System.Signature.CompareSig(System.Signature,System.Signature)
+@overflow(wrap) pub fn signatureSame(a: Signature, b: Signature, vm: VM) -> bool needs { Os } {
+    let (k, _) = homeWith(classIn(vm.getL(a.r, SIG_OWNER)), vm)
+    let (j, _) = homeWith(classIn(vm.getL(b.r, SIG_OWNER)), vm)
+    let x = Cursor { at: vm.getQ(a.r, SIG_BLOB) - BASE, k: k }
+    let y = Cursor { at: vm.getQ(b.r, SIG_BLOB) - BASE, k: j }
+    let how = x.next(vm)
+    if how != y.next(vm) { return false }
+    if how & 0x10 != 0 && x.packed(vm) != y.packed(vm) { return false }
+    let n = x.packed(vm)
+    if n != y.packed(vm) { return false }
+    let i: u32 = 0
+    while i <= n { if !sameType(k, mut x, j, mut y, vm) { return false }; i += 1 }
+    true
+}
+@overflow(wrap) fn sameType(k: u32, mut x: Cursor, j: u32, mut y: Cursor, vm: VM) -> bool needs { Os } {
+    let a = x.next(vm)
+    if a != y.next(vm) { return false }
+    if a == 17 || a == 18 { return typeByCode(k, x.packed(vm), [], [], vm) == typeByCode(j, y.packed(vm), [], [], vm) }
+    if a == 19 || a == 30 { return x.packed(vm) == y.packed(vm) }
+    if a == 15 || a == 16 || a == 29 || a == 0x45 { return sameType(k, mut x, j, mut y, vm) }
+    if a == 31 || a == 32 { let _ = x.packed(vm); let _ = y.packed(vm); return sameType(k, mut x, j, mut y, vm) }
+    if a == 21 {
+        if x.next(vm) != y.next(vm) || typeByCode(k, x.packed(vm), [], [], vm) != typeByCode(j, y.packed(vm), [], [], vm) { return false }
+        let n = x.packed(vm)
+        if n != y.packed(vm) { return false }
+        while n > 0 { if !sameType(k, mut x, j, mut y, vm) { return false }; n -= 1 }
+        return true
+    }
+    if a == 20 { missing("to compare the signatures of arrays with several dimensions") }
+    true
+}
+
+// ---------------------------------------------------------------- modules
+
+// makes: System.Reflection.RuntimeModule
+// makes: System.Object[]
+// shared: MODULE_OBJECTS
+// place: MODULE_NUMBER System.Reflection.RuntimeModule.m_pData
+// place: MODULE_ASSEMBLY System.Reflection.RuntimeModule.m_runtimeAssembly
+// names: System.Runtime.CompilerServices.QCallModule
+/// The object for the tables of an assembly, always the same one.
+@overflow(wrap) fn moduleObject(k: u32, vm: VM, mut th: Th) -> RuntimeModule needs { Os } fails { Ex } {
+    let of = Kind { c: k }
+    if vm.ldv(MODULE_OBJECTS) == 0 { let n: [u32] = MEMBER_WORDS; let a = newArr(C_Object_s, n.len().to_i64(), 4, vm, mut th)?; published(); let _ = vm.cas(MODULE_OBJECTS, 0, a) }
+    if vm.ldv(vm.ldv(MODULE_OBJECTS) + 4 + of.c) == 0 {
+        let sf = th.enter(2, vm)
+        let a = assemblyObject(headOf(k, 2), vm, mut th)?
+        vm.root(sf, a.r)
+        let m = alloc(C_RuntimeModule, fact(C_RuntimeModule, F_SIZE), vm, mut th)?
+        vm.putJ(m, MODULE_NUMBER, of.c.to_i64() + 1)
+        vm.putL(m, MODULE_ASSEMBLY, a.r)
+        published()
+        let _ = vm.cas(vm.ldv(MODULE_OBJECTS) + 4 + of.c, 0, m)
+        th.sp = sf
+    }
+    RuntimeModule { r: vm.ldv(vm.ldv(MODULE_OBJECTS) + 4 + of.c) }
+}
+/// .NET: System.RuntimeTypeHandle.GetModule(System.RuntimeType)
+pub fn typeModule(t: RuntimeType, vm: VM, mut th: Th) -> RuntimeModule needs { Os } fails { Ex } { let (k, _) = homeWith(classIn(t.r), vm); moduleObject(k, vm, mut th)? }
+/// .NET: System.Reflection.RuntimeAssembly.GetManifestModule(System.Reflection.RuntimeAssembly)
+pub fn assemblyModule(a: RuntimeAssembly, vm: VM, mut th: Th) -> RuntimeModule needs { Os } fails { Ex } { let of: [u32] = MEMBERS_OF; let k = of[numberOf(a.r, vm).to_u64()]; if k == NOWHERE_K { missing("the members of an assembly that the program does not look into") }; moduleObject(k, vm, mut th)? }
+/// .NET: System.Reflection.RuntimeAssembly.GetToken(System.Reflection.RuntimeAssembly)
+pub fn assemblyToken(a: RuntimeAssembly) -> i32 { 0x20000001 }
+/// .NET: System.ModuleHandle._GetMetadataImport(System.Reflection.RuntimeModule)
+pub fn moduleImport(m: RuntimeModule, vm: VM) -> i64 { vm.getJ(m.r, MODULE_NUMBER) }
+/// .NET: System.RuntimeTypeHandle._GetMetadataImport(System.RuntimeType)
+@overflow(wrap) pub fn typeImport(t: RuntimeType, vm: VM) -> i64 needs { Os } { let (k, _) = homeWith(classIn(t.r), vm); k.to_i64() + 1 }
+/// .NET: System.RuntimeTypeHandle.GetToken(System.RuntimeType)
+@overflow(wrap) pub fn typeToken(t: RuntimeType, vm: VM) -> i32 needs { Os } { let c = classIn(t.r); if recordKind(c, vm) == R_VARIABLE { return (0x2a000000 | vm.ld(recordOf(c) + 2)).to_i32() }; let (_, r) = homeWith(c, vm); (0x02000000 | r).to_i32() }
+/// All types that an assembly defines, without the one for functions outside of types.
+/// .NET: System.Reflection.RuntimeModule.GetTypes(System.Reflection.RuntimeModule)
+@overflow(wrap) pub fn moduleTypes(m: RuntimeModule, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } { let k = (vm.getJ(m.r, MODULE_NUMBER) - 1).to_u32(); let l: Vec<u32> = Vec.new(); let r: u32 = 2; while r <= rowsIn(k, T_DEF) { l.push(typeInRow(k, r, vm)); r += 1 }; typeArray(C_RuntimeType_s, l.view_of(), vm, mut th)? }
+/// Those that other assemblies can see.
+/// .NET: QCall!AssemblyNative_GetExportedTypes
+@overflow(wrap) pub fn assemblyTypes(a: QCallAssembly, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let of: [u32] = MEMBERS_OF
+    let k = of[(a.v_assembly - 1).to_u64()]
+    if k == NOWHERE_K { missing("the types of an assembly that the program does not look into") }
+    let l: Vec<u32> = Vec.new()
+    let r: u32 = 2
+    while r <= rowsIn(k, T_DEF) { if seen(k, r, vm) { l.push(typeInRow(k, r, vm)) }; r += 1 }
+    vm.give(out, typeArray(C_Type_s, l.view_of(), vm, mut th)?.r)
+}
+@overflow(wrap) fn seen(k: u32, r: u32, vm: VM) -> bool needs { Os } {
+    let f = cell(k, T_DEF, r, 0, vm) & 7
+    if f < 2 { return f == 1 }
+    let n = firstRow(k, T_NESTED, 0, r, 0, vm)
+    f == 2 && seen(k, cell(k, T_NESTED, n, 1, vm), vm)
+}
+/// The arguments that a caller gives for the parameters of a type or a method.
+@overflow(wrap) fn handlesAt(a: u64, n: i32, vm: VM) -> Vec<u32> fails { Ex } { let v: Vec<u32> = Vec.new(); let i: i32 = 0; while i < n { v.push(classAt(vm.getJodd(a + i.to_u64() * 8)?)); i += 1 }; v }
+/// .NET: QCall!ModuleHandle_ResolveType
+@overflow(wrap) pub fn moduleType(m: QCallModule, token: i32, c: u64, n: i32, l: u64, j: i32, out: ObjectHandleOnStack, vm: VM) needs { Os } fails { Ex } { let a = handlesAt(c, n, vm)?; let b = handlesAt(l, j, vm)?; vm.give(out, typeOf(typeByToken((m.v_module - 1).to_u32(), token.to_u32() >> 24, token.to_u32() & 0xffffff, a.view_of(), b.view_of(), vm)).r) }
+/// .NET: QCall!ModuleHandle_ResolveMethod
+@overflow(wrap) pub fn moduleMethod(m: QCallModule, token: i32, c: u64, n: i32, l: u64, j: i32, vm: VM) -> RuntimeMethodHandleInternal needs { Os } fails { Ex } {
+    let k = (m.v_module - 1).to_u32()
+    let r = token.to_u32() & 0xffffff
+    let a = handlesAt(c, n, vm)?
+    let b = handlesAt(l, j, vm)?
+    let list = if b.len() == 0 { 0u32 } else { newType(R_LIST, 0, 0, b.view_of(), vm) }
+    if token.to_u32() >> 24 == T_MEMBER {
+        let at = (startAtOf(k, 2) + r * 2).to_u64()
+        let row = memberRef(at + 1)
+        if row == 0 { missing("a method that an assembly names") }
+        return methodHandle(namedType(memberRef(at), vm), row, list)
+    }
+    let d = typeInRow(k, ownerIn(k, T_DEF, 5, r, vm), vm)
+    methodHandle(if a.len() == 0 { d } else { genericWith(d, a.view_of(), vm) }, r, list)
+}
+
+// ---------------------------------------------------------------- calls
+
+/// The number of a member that the program can call, or `NOWHERE_K`.
+@overflow(wrap) fn callOf(h: i64, vm: VM) -> u32 needs { Os } {
+    let c = classFrom(h)
+    let row = rowFrom(h)
+    let list: u32 = 0
+    if listFrom(h) != 0 {
+        let l = argumentsOf(listFrom(h), vm)
+        let t: [u32] = MEMBER_LISTS
+        let i: u64 = 5
+        while i < t.len() && list == 0 { if t[i].to_u64() == l.len() { let n: u64 = 0; while n < l.len() && t[i + 1 + n] == l[n] { n += 1 }; if n == l.len() { list = (i / 5).to_u32() } }; i += 5 }
+        if list == 0 { return NOWHERE_K }
+    }
+    let a: u32 = 0
+    let z = MEMBER_COUNT
+    while a < z {
+        let m = (a + z) >> 1
+        let i = m.to_u64() * 3
+        let x = memberCall(i)
+        let y = memberCall(i + 1)
+        if x < c || x == c && (y < row || y == row && memberCall(i + 2) < list) { a = m + 1 } else { z = m }
+    }
+    let i = a.to_u64() * 3
+    if a < MEMBER_COUNT && memberCall(i) == c && memberCall(i + 1) == row && memberCall(i + 2) == list { a } else { NOWHERE_K }
+}
+@cold fn notCallable(h: i64, vm: VM) needs { Os } {
+    let b: Vec<u8> = Vec.new()
+    put(mut b, "to call by its name ")
+    let _ = anyName(classFrom(h), 1, vm, mut b)
+    b.push('.')
+    let (k, _) = homeWith(classFrom(h), vm)
+    putName(k, methodCell(h, 3, vm), vm, mut b)
+    if listFrom(h) != 0 { for x in argumentsOf(listFrom(h), vm) { b.push(' '); let _ = anyName(x, 1, vm, mut b) } }
+    missing(b.view_of())
+}
+/// Calls a method, or makes an object and calls its constructor.
+/// .NET: System.RuntimeMethodHandle.InvokeMethod(System.Object,System.Void**,System.Signature,System.Boolean)
+@overflow(wrap) pub fn methodInvoke(o: Object, args: u64, s: Signature, makes: bool, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { callMember(vm.getJ(s.r, SIG_METHOD), o.r, args, makes, vm, mut th)? }
+@overflow(wrap) fn callMember(h: i64, o: u32, args: u64, makes: bool, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let n = callOf(h, vm)
+    if n == NOWHERE_K { notCallable(h, vm) }
+    let sf = th.enter(2, vm)
+    let me = o
+    if makes { let c = classFrom(h); me = alloc(c, fact(c, F_SIZE), vm, mut th)? }
+    vm.root(sf, me)
+    let r = invoke(n, me, args, vm, mut th)?
+    leave(if makes { Object { r: me } } else { r }, sf, mut th)
+}
+/// Bytes between the beginning of a `Nullable` and its value. Whether it has one is its first byte.
+@overflow(wrap) fn innerAt(c: u32) -> u32 { more(c, M_BYTES) - more(more(c, M_INNER), M_BYTES) }
+/// A box with a `Nullable` in it, which only calls of members need: everywhere else its value is in the box, or there is none.
+/// .NET: System.RuntimeMethodHandle.ReboxToNullable(System.Object,System.RuntimeType)
+@overflow(wrap) pub fn boxNullable(o: Object, t: RuntimeType, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let c = classIn(t.r)
+    let sf = th.enter(2, vm)
+    vm.root(sf, o.r)
+    let r = alloc(c, fact(c, F_SIZE), vm, mut th)?
+    if o.r != 0 { vm.putZ(r, 8, true); vm.move_(ptrTo(r, 8 + innerAt(c)), ptrTo(o.r, 8), more(more(c, M_INNER), M_BYTES).to_u64())? }
+    published()
+    leave(Object { r: r }, sf, mut th)
+}
+/// .NET: System.RuntimeMethodHandle.ReboxFromNullable(System.Object)
+@overflow(wrap) pub fn unboxNullable(o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    if o.r == 0 || !vm.getZ(o.r, 8) { return Object.null }
+    let c = vm.cls(o.r)
+    let u = more(c, M_INNER)
+    let sf = th.enter(2, vm)
+    vm.root(sf, o.r)
+    let r = alloc(u, fact(u, F_SIZE), vm, mut th)?
+    vm.move_(ptrTo(r, 8), ptrTo(o.r, 8 + innerAt(c)), more(u, M_BYTES).to_u64())?
+    published()
+    leave(Object { r: r }, sf, mut th)
+}
+/// A box with a copy of a value, or with zeros.
+/// .NET: System.RuntimeType.AllocateValueType(System.RuntimeType,System.Object)
+@overflow(wrap) pub fn boxCopy(t: RuntimeType, o: Object, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let c = classIn(t.r)
+    let sf = th.enter(2, vm)
+    vm.root(sf, o.r)
+    let r = alloc(c, fact(c, F_SIZE), vm, mut th)?
+    if o.r != 0 { vm.move_(ptrTo(r, 8), ptrTo(o.r, 8), more(c, M_BYTES).to_u64())? }
+    published()
+    leave(Object { r: r }, sf, mut th)
+}
+/// A box of a class with the lowest bytes of a number.
+@overflow(wrap) fn boxBits(c: u32, v: u64, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let r = alloc(c, fact(c, F_SIZE), vm, mut th)?
+    let n = more(c, M_BYTES)
+    if n == 1 { vm.putY(r, 8, v.to_u8()) } else if n == 2 { vm.putC(r, 8, v.to_u16()) } else if n == 4 { vm.putU(r, 8, v.to_u32()) } else { vm.putQ(r, 8, v) }
+    published()
+    r
+}
+/// Whether a value can become one of the other type without a loss: numbers, and enums by what they are.
+/// .NET: System.RuntimeType.CanValueSpecialCast(System.RuntimeType,System.RuntimeType)
+@overflow(wrap) pub fn valueWidens(a: RuntimeType, b: RuntimeType, vm: VM) -> bool needs { Os } {
+    let ka = kindOfType(classIn(a.r), vm)
+    let kb = kindOfType(classIn(b.r), vm)
+    let x = numberKind(classIn(a.r), ka)
+    let y = numberKind(classIn(b.r), kb)
+    if x < 2 || x > 0xd || y < 2 || y > 0xd { return x == y && (x == 0x18 || x == 0x19) }
+    // For each kind of number, the kinds that it fits into.
+    let to: [u32; 14] = [0, 0, 0x0004, 0x3f88, 0x3550, 0x3fe8, 0x3540, 0x3f88, 0x3500, 0x3e00, 0x3400, 0x3800, 0x3000, 0x2000]
+    (to[x.to_u64()] >> y) & 1 != 0
+}
+@overflow(wrap) fn numberKind(c: u32, k: u32) -> u32 { if (k & K_ENUM) != 0 { (fact(more(c, M_INNER), F_KIND) >> K_ELEMENT_AT) & 0xff } else { (k >> K_ELEMENT_AT) & 0xff } }
