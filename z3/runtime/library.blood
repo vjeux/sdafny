@@ -9,6 +9,7 @@ namespace NAMESPACE
     let sp = rt.STATIC_END + stack & ~15u64
     rt.heapBegins(sp + 8, mem)
     mem.set_u64(0, C_STACK, sp)
+    assert C_SOON == C_PEAK + 16
     // The program around this one knows some places by their numbers. With this it can see whether they are still the same.
     mem.set_u64(0, C_PLACE, C_TOP | (C_LOST << 16) | (C_END << 32) | (C_PEAK << 48))
     rt.load_static(mem)

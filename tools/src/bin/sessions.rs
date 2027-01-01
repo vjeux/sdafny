@@ -2,13 +2,13 @@
 //!
 //!     sessions break DIR OUT N SEED                 N of them with mistakes put in: wrong commands and options, brackets too many or too few, commands in the wrong place
 //!     sessions check LIBRARY-TEST Z3 DIR OUT        gives each session to both, and compares what they say on each of their two outputs
-//!              [--par N] [--lose N] [--jump N] [--room MB] [--limit SECONDS]
+//!              [--par N] [--lose N] [--jump N] [--room MB] [--ahead MB] [--limit SECONDS]
 //!
 //! To record sessions, Dafny gets this program as its solver, under the name `record`: SESSIONS_Z3 is the official Z3 and SESSIONS_DIR the directory for the files.
 //!
 //!     ln -s sessions record && SESSIONS_Z3=.../z3-4.12.1 SESSIONS_DIR=DIR dafny verify --solver-path ./record FILE.dfy
 //!
-//! LIBRARY-TEST is z3/tests/library.c with both libraries. With `--lose 3` each third piece of text goes to the second build on purpose, with `--jump 3` out of the middle of one, and with `--room 24` the first one has only 24 MB.
+//! LIBRARY-TEST is z3/tests/library.c with both libraries. With `--lose 3` each third piece of text goes to the second build on purpose, with `--jump 3` out of the middle of one, and with `--room 24` the first one has only 24 MB. With `--ahead 4` the second one begins as soon as the first one has 4 MB, and if that one gets full, its answer counts.
 //! `--limit` ends a session that takes longer. Where the official program does, there is nothing to compare.
 //! `break` also puts text between two commands that begins no command. The library refuses that, with exit code 70: Boogie never writes it.
 //! A question that ends at its time limit can end elsewhere with each run. So a session that differs is asked again, both ways, and `check` says whether the official program is the same twice.
@@ -177,8 +177,8 @@ fn check(a: &[String]) {
         match name.as_str() {
             "--par" => par = value.parse().unwrap_or_else(|_| die("--par wants a number")),
             "--limit" => limit = value.parse().unwrap_or_else(|_| die("--limit wants a number")),
-            "--lose" | "--jump" | "--room" => how.push((name[2..].to_uppercase(), value.clone())),
-            _ => die("there is --par, --lose, --jump, --room and --limit"),
+            "--lose" | "--jump" | "--room" | "--ahead" => how.push((name[2..].to_uppercase(), value.clone())),
+            _ => die("there is --par, --lose, --jump, --room, --ahead and --limit"),
         }
     }
     let all = list(dir);
@@ -240,6 +240,6 @@ fn main() {
     match a.first().map(|s| s.as_str()) {
         Some("break") if a.len() == 5 => broken(Path::new(&a[1]), Path::new(&a[2]), a[3].parse().unwrap(), a[4].parse().unwrap()),
         Some("check") if a.len() >= 5 => check(&a[1..]),
-        _ => die("sessions break DIR OUT N SEED | check LIBRARY-TEST Z3 DIR OUT [--par N] [--lose N] [--jump N] [--room MB] [--limit SECONDS]"),
+        _ => die("sessions break DIR OUT N SEED | check LIBRARY-TEST Z3 DIR OUT [--par N] [--lose N] [--jump N] [--room MB] [--ahead MB] [--limit SECONDS]"),
     }
 }

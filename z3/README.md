@@ -17,6 +17,8 @@ Each question goes to `small`. If something comes that Boogie does not send by i
 - Z3 asks how much memory it uses. That happens in a few of its strategies. The number would be another one than in the original, and that could change the search,
 - Blood ends it, because an index is wrong. That has not come up.
 
+**`wide` begins early.** When `small` has used 512 MB for one question, it looks at the clock: if it goes on like that, will it be full before its time is over? If so, `wide` begins with the same question in another thread, while `small` goes on. If `small` finds an answer first, that one counts, and `wide` ends. If `small` gets full, what `wide` finds counts, and only the time until it began is lost. That happens only while the machine has processors and memory that nobody else needs.
+
 `wide` can use three quarters of the machine's memory. A single table of Z3 can't have more than 4 GB, in the original neither: then Z3 says `unknown` and goes on with the next question. Two of 30,846 programs from the internet come to that.
 
 ## What it saves
@@ -27,7 +29,7 @@ Each question goes to `small`. If something comes that Boogie does not send by i
 ## How it is checked
 
 - **Whole sessions.** [`sessions`](../tools/README.md) records all that Boogie writes to one Z3, from its start to its end, gives it to this one and to the official one, and compares what they say, letter by letter. That includes how many steps each search has taken. Of 906 sessions with 7,575 questions, 902 are the same. In the other four, a question ends at its time limit, and the official Z3 says something else each time, too.
-- **On other ways.** The same 906 sessions once more with all of it in `wide`, with a jump from `small` to `wide` in the middle of each third piece of text, and with a `small` that has only 24 MB. Each time, the same 902 are the same.
+- **On other ways.** The same 906 sessions once more with all of it in `wide`, with a jump from `small` to `wide` in the middle of each third piece of text, with a `small` that has only 24 MB, and with a `wide` that begins early every time, with a `small` that gets full afterwards and with one that doesn't. Each time, the same 901 or 902 are the same.
 - **Sessions with mistakes:** wrong commands and options, brackets too many or too few, commands in the wrong place. Of 3,000, 2,324 are the same and 675 are refused with a message, for the reason [below](#what-is-different-from-the-original). In the last one, the official Z3 is not the same twice.
 - **Z3's own regression files.** 1,011 of 1,044 are the same. 28 take the official Z3 more than a minute, 4 are refused, and one uses threads inside of Z3.
 - **Against Clang.** `tests/audit.cpp` compares the Blood code with what Clang makes of each source file: 94,000 functions with 547,000 calls, 2,242 `throw`s, 921 handlers and 26,600 texts. Everything is in the Blood code, too, except for calls that do nothing. In `small`, some functions that are kept in a variable need no block of memory of their own, because they are half as large there.
@@ -36,7 +38,7 @@ Each question goes to `small`. If something comes that Boogie does not send by i
 ## How fast it is
 
 - **On many programs:** on 2,922 programs from the internet, 9% less time by the clock than with the official Z3 beside sDafny, and 14% less processor time. In the middle it is 0.09 seconds instead of 0.11.
-- **On a single hard question** it is often behind. Four examples: 603 seconds instead of 557, 109 instead of 114, 47 instead of 44, and 45 instead of 35. In the last one, nearly all of the time goes into numbers with many digits.
+- **On a single hard question** it is often behind. Four examples: 603 seconds instead of 557, 109 instead of 114, 47 instead of 44, and 45 instead of 35. In the last one, nearly all of the time goes into numbers with many digits. Since then, [such numbers](changed/util/mpn.cpp) are multiplied with two digits at a time, which takes a third to a half of the time. That and the early beginning of `wide` are not in these numbers yet.
 - **When `small` is full,** its work was for nothing, and `wide`, which is 15 to 20% slower, begins anew. That came up in 56 of 29,628 programs, and took a third of a percent of the time of all.
 
 Of the 30 programs that lost the most in the first run over the corpus, 13 take 1.1 to 1.7 times as long as with the official Z3. This part becomes the default when that is gone.

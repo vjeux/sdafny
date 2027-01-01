@@ -44,15 +44,16 @@ static void *work(void *x) {
   }
   return x;
 }
-/// Of so many pieces of text the first Z3 loses each last one, or jumps out of it. 0: only where that has to be. And it has only so many megabytes.
-int sdz_lose, sdz_jump, sdz_room;
+/// Of so many pieces of text the first Z3 loses each last one, or jumps out of it. 0: only where that has to be. And it has only so many megabytes, and the second one begins when it has so many.
+int sdz_lose, sdz_jump, sdz_room, sdz_ahead;
 int main(int n, char **v) {
   if (getenv("LOSE")) sdz_lose = atoi(getenv("LOSE"));
   if (getenv("JUMP")) sdz_jump = atoi(getenv("JUMP"));
   if (getenv("ROOM")) sdz_room = atoi(getenv("ROOM"));
+  if (getenv("AHEAD")) sdz_ahead = atoi(getenv("AHEAD"));
   int t = atoi(v[1]); dir = v[2]; files = v + 3; many = n - 3;
   pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 1 << 30);
   pthread_t p[256]; for (int i = 0; i < t; i++) pthread_create(p + i, &a, work, 0);
   for (int i = 0; i < t; i++) pthread_join(p[i], 0);
-  size_t c[7]; sdz_counts(c); fprintf(stderr, "%zu copies used, %zu starts, %zu from nothing; %zu saved, %zu MB at the end; %zu times the second one, %zu of them after a trap\n", c[0], c[1], c[2], c[3], c[4] >> 20, c[5], c[6]);
+  size_t c[9]; sdz_counts(c); fprintf(stderr, "%zu copies used, %zu starts, %zu from nothing; %zu saved, %zu MB at the end; %zu times the second one, %zu of them after a trap; %zu began before, and %zu of these were needed\n", c[0], c[1], c[2], c[3], c[4] >> 20, c[5], c[6], c[7], c[8]);
 }

@@ -25,7 +25,7 @@ const C_STACK: u64 = EX_UNCAUGHT + 8
 const C_FILE0: u64 = C_STACK + 8
 /// The numbers of the last calls of `rand`, 31 of them, and how many calls there were.
 const C_RAND: u64 = C_FILE0 + 3 * 64
-/// Not 0 when this memory was too small for something. With pointers of 4 bytes nothing that the program says after that counts: see mem32.blood.
+/// Odd when this memory was too small for something. With pointers of 4 bytes nothing that the program says after that counts: see mem32.blood.
 const C_LOST: u64 = C_RAND + 32 * 4
 /// Where the room for blocks ends, or 0 for the end of the memory: the program around this one can put something there.
 const C_END: u64 = C_LOST + 8
@@ -38,8 +38,10 @@ const C_LAST: u64 = C_SMALL_END + 8
 const C_PEAK: u64 = C_LAST + 8
 /// Where the first block lies.
 const C_BASE: u64 = C_PEAK + 8
+/// When C_TOP passes this place, C_LOST gets the bit 256. So the program around this one learns that the memory is filling up.
+const C_SOON: u64 = C_BASE + 8
 /// Lists of free blocks.
-const C_BINS: u64 = C_BASE + 8
+const C_BINS: u64 = C_SOON + 8
 const BINS: u64 = 368
 /// Strings and the variables of the program come after that. The translator knows this number, too.
 const C_AFTER: u64 = C_BINS + BINS * 8
@@ -67,7 +69,7 @@ const LARGE: u64 = 32768
 /// No free block, and no new piece for small ones, has less than this.
 const LEAST: u64 = 65536
 
-@overflow(wrap) pub fn rt.heapBegins(at: u64, move mem: [u8]) { assert C_AFTER <= STATICS; mem.set_u64(0, C_TOP, at); mem.set_u64(0, C_SMALL, at); mem.set_u64(0, C_SMALL_END, at); mem.set_u64(0, C_BASE, at) }
+@overflow(wrap) pub fn rt.heapBegins(at: u64, move mem: [u8]) { assert C_AFTER <= STATICS; mem.set_u64(0, C_TOP, at); mem.set_u64(0, C_SOON, 18446744073709551615); mem.set_u64(0, C_SMALL, at); mem.set_u64(0, C_SMALL_END, at); mem.set_u64(0, C_BASE, at) }
 @inline(always) @overflow(wrap) fn rt.blockSize(size: u64) -> u64 { if size <= 24 { 32 } else { (size + 23) & ~15u64 } }
 @inline(always) @overflow(wrap) fn rt.roomOf(n: u64) -> u64 {
     if n <= 1024 { return n }
@@ -110,6 +112,7 @@ const SPARE: u64 = 1048576
     mem.set_u64(0, C_LOST, 1)
     0
 }
+@cold fn rt.soon(move mem: [u8]) { mem.set_u64(0, C_SOON, 18446744073709551615); mem.set_u64(0, C_LOST, mem.u64(0, C_LOST) | 256) }
 /// The next part of the piece for small blocks, or 0.
 @overflow(wrap) fn rt.takeSmall(room: u64, left: u64, move mem: [u8]) -> u64 {
     let at = mem.u64(0, C_SMALL)
@@ -122,6 +125,7 @@ const SPARE: u64 = 1048576
             let last = mem.u64(0, C_LAST)
             if last != 0 { mem.set_u64(last, 0, at + room - last) }
             mem.set_u64(0, C_TOP, at + room)
+            if at + room > mem.u64(0, C_SOON) { rt.soon(mem) }
             mem.set_u64(0, C_SMALL_END, at + room)
         } else {
             let want = (top - mem.u64(0, C_BASE)) / 64 & ~15u64
@@ -151,6 +155,7 @@ const SPARE: u64 = 1048576
         mem.set_u64(top, 8, mem.u64(0, C_LAST))
         mem.set_u64(0, C_LAST, top)
         mem.set_u64(0, C_TOP, top + room)
+        if top + room > mem.u64(0, C_SOON) { rt.soon(mem) }
         return top
     }
     rt.unlink(a, mem)
@@ -231,6 +236,7 @@ const SPARE: u64 = 1048576
         if a + n + 16 > end { return false }
         mem.set_u64(a, 0, n + 16)
         mem.set_u64(0, C_TOP, a + n + 16)
+        if a + n + 16 > mem.u64(0, C_SOON) { rt.soon(mem) }
         return true
     }
     let more = mem.u64(next)

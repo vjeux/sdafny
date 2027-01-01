@@ -6,6 +6,7 @@
 //
 // There are two ports of Z3 here. In the first one a pointer takes 4 bytes, so its data is smaller and faster to go through, but it has only 4 GB. The second one is as large as the official program. The first one notices when it
 // cannot do the same as the official one: when its memory is full, or when Z3 asks how much memory it uses. Then the second one begins the question anew, and says all that has not been said yet.
+// When the first one fills up so fast that it will not get to an answer, the second one begins before that, in a thread of its own. Then only a little time is lost: see `soon`.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -38,28 +39,30 @@ int32_t z3small_last_trap_code(void); const char *z3small_last_trap_msg(void);
 int32_t z3wide_last_trap_code(void); const char *z3wide_last_trap_msg(void);
 
 /// Nothing lies below this place, see mem32.blood. Behind it: where free memory begins and ends, whether the first Z3 has noticed that it is not enough (libc.blood), and where the stack begins (library.blood).
-enum { LOW = 16384, TOP = LOW + 96, STACK = LOW + 120, LOST = LOW + 448, END = LOW + 456, PEAK = LOW + 488, BEGIN = 1 << 20, EMPTY = 1 << 20 };
+enum { LOW = 16384, TOP = LOW + 96, STACK = LOW + 120, LOST = LOW + 448, END = LOW + 456, PEAK = LOW + 488, SOON = LOW + 504, BEGIN = 1 << 20, EMPTY = 1 << 20 };
 /// For locals that need an address.
 static const size_t ROOM = 64 << 20;
 /// Pointers have 4 bytes, so there are 4 GB, and room behind them for the last object: see mem32.blood.
 static const size_t BEHIND = 65536, SMALL = (1ull << 32) + 65536;
 
 /// The port itself cannot go on. That is no answer of Z3, so the whole program ends, like the other parts of sDafny.
-static _Noreturn void broken(const char *why, size_t n) { fflush(stdout); fprintf(stderr, "sDafny cannot do this yet: Z3: %.*s\n", (int) n, why); fflush(stderr); _exit(70); }
+static void fails(void);
+static _Noreturn void broken(const char *why, size_t n) { fails(); fflush(stdout); fprintf(stderr, "sDafny cannot do this yet: Z3: %.*s\n", (int) n, why); fflush(stderr); _exit(70); }
 static void checkWide(void) { if (z3wide_last_trap_code()) { const char *m = z3wide_last_trap_msg(); broken(m, strlen(m)); } }
-static _Noreturn void stop(const char *why) { fflush(stdout); fprintf(stderr, "Z3: %s\n", why); fflush(stderr); _exit(134); }
+static _Noreturn void stop(const char *why) { fails(); fflush(stdout); fprintf(stderr, "Z3: %s\n", why); fflush(stderr); _exit(134); }
 static void *need(void *p) { if (!p) stop("the system gives no memory"); return p; }
 
 static int64_t nanos(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000ll + t.tv_nsec; }
 
 #ifdef SDZ_TEST
 /// For tests: of so many pieces of text the first one loses each last one, or jumps out of it; and it has only so many megabytes.
-extern int sdz_lose, sdz_jump, sdz_room;
+/// The second one begins when the first one has so many megabytes, whatever else is going on.
+extern int sdz_lose, sdz_jump, sdz_room, sdz_ahead;
 static atomic_int runs_;
 #define LOSES(n) (n && atomic_fetch_add(&runs_, 1) % n == 0)
 #else
 #define LOSES(n) false
-enum { sdz_room = 0 };
+enum { sdz_room = 0, sdz_ahead = 0 };
 #endif
 
 // ---------------------------------------------------------------- texts
@@ -85,7 +88,7 @@ static Copy *copies;
 static size_t kept, clock_;
 /// Bytes for all copies: a gigabyte, or a part of the memory if there is less than 32.
 static size_t most;
-static struct { atomic_size_t hits, starts, fresh, saved, wide, traps; } count;
+static struct { atomic_size_t hits, starts, fresh, saved, wide, traps, ahead, taken; } count;
 
 /// `todo`: text that has come, and nobody has read it yet. `rest`: the beginning of a command whose end hasn't come. `lines_`: what Z3 has said, each line with the number of its stream in front and its length; `part`: the beginning of a line in each stream, `half`: the last one has ended with \r, so a \n does not end another one.
 /// `from` and `since`: what this Z3 has read since it knew nothing: the text of a copy, and the pieces after that, each with its length and its line in front. `told`: how many lines it has said meanwhile.
@@ -95,8 +98,14 @@ static struct { atomic_size_t hits, starts, fresh, saved, wide, traps; } count;
 /// `gone`: it has ended in the middle of something, so nothing is left to do.
 /// `eager`: somebody has set an option that Boogie does not set by itself, such as a limit for the memory, and Z3 can end because of it. Then Z3 reads each command before the next one can be written, so whoever writes to one that has ended notices it. Who writes sets this. `busy`: it reads.
 /// `spoiled`: something has jumped out of the first one. Blood's code does not know that, and a trap after that would never end. So the first one does nothing any more in this thread.
+/// `ahead`: the second one reads the same in another thread, as a `Solver` of its own; `began`, `base` and `toldBefore`: when the first one has begun with this piece, how much memory it had, and how many lines it had said.
+/// In that other one: `second`; `done`: it has read all; `over`: it has ended meanwhile; `failed`: the port itself cannot go on; `alone`: nobody waits for it any more; `quit`: so it shall end.
+/// `full`: what the first one says about its memory, see LOST and SOON.
 struct Solver {
   uint8_t *mem, *large; size_t size, largeSize;
+  const volatile uint16_t *full;
+  Solver *ahead; int64_t began; uint64_t base; size_t toldBefore[2];
+  bool second, done, over, failed, alone; atomic_bool quit;
   Text before, options, todo, work, rest, lines_, part[2], key, since; Copy *from; size_t said, told[2], skip[2];
   bool gathers, more, live, spoke, used, wide, spoiled, plain, gone, half[2], eager, busy;
   Copy **like; int many; size_t seen, fed, woken;
@@ -104,6 +113,8 @@ struct Solver {
   pthread_mutex_t gate; pthread_cond_t came, idle;
 };
 static _Thread_local Solver *now;
+/// Ahead of the first one that is no reason to end the program: that one may still get to an answer. If not, it happens again when somebody needs the second one.
+static void fails(void) { if (now && now->second) { now->failed = true; longjmp(now->out, 1); } }
 
 static uint64_t word(Solver *z, size_t at) { uint64_t v; memcpy(&v, z->mem + at, 8); return v; }
 static void put(uint8_t *mem, size_t at, uint64_t v) { memcpy(mem + at, &v, 8); }
@@ -170,6 +181,8 @@ static void begins(Solver *z, Copy *c) {
   if (z->large) munmap(z->large, z->largeSize);
   z->large = 0, z->wide = false;
 }
+/// Whether the first one has lost something: then nothing else that it does counts. Another bit says that its memory is filling up.
+static bool isLost(Solver *z) { return word(z, LOST) & 1; }
 static void widen(Solver *z);
 static void take(Solver *z, Copy *c) {
   begins(z, c);
@@ -225,6 +238,8 @@ static void readWide(Solver *z, const char *s, size_t n, int line) {
   int32_t r = sdw_run(z->large, z->largeSize, to, n, line);
   checkWide(); over(z, r);
 }
+/// From so much memory on the first one is asked whether it will do, and after so much more again.
+static const uint64_t FIRST = 512 << 20, STEP = 128 << 20;
 /// The first one reads it. False: what it has said about this piece does not count.
 static bool readSmall(Solver *z, const char *s, size_t n, int line) {
   uint64_t to = z->size - 2 * BEHIND - n;
@@ -232,35 +247,123 @@ static bool readSmall(Solver *z, const char *s, size_t n, int line) {
   if (setjmp(z->in)) {
     // It wanted to end, by itself or because something was missing.
     z->spoiled = true;
-    if (word(z, LOST)) return false;
+    if (isLost(z)) return false;
     longjmp(z->out, 1);
   }
   if (n) memcpy(z->mem + to, s, n);
   put(z->mem, END, to - BEHIND);
   if (sdz_room) put(z->mem, END, word(z, STACK) + ((uint64_t) sdz_room << 20));
+  z->began = nanos(), z->base = word(z, TOP);
+  put(z->mem, SOON, sdz_ahead ? word(z, STACK) + ((uint64_t) sdz_ahead << 20) : z->base + STEP > FIRST ? z->base + STEP : FIRST);
   if (LOSES(sdz_jump)) put(z->mem, LOST, 1);
   int32_t r = sdz_run(z->mem, z->size, to, n, line);
   if (z3small_last_trap_code()) { atomic_fetch_add(&count.traps, 1); return false; }
-  if (word(z, LOST) || LOSES(sdz_lose)) return false;
+  if (isLost(z) || LOSES(sdz_lose)) return false;
+  put(z->mem, LOST, 0), put(z->mem, SOON, UINT64_MAX);
   over(z, r);
   return true;
 }
-/// The second one takes over. It reads all that the first one has read since it knew nothing, and what that one has said until now does not come again.
-static void widen(Solver *z) {
+/// The second one gets its memory, and reads all that the first one has read since it knew nothing.
+static void readAgain(Solver *z) {
   size_t whole = (size_t) sysconf(_SC_PHYS_PAGES) * (size_t) sysconf(_SC_PAGESIZE);
   z->largeSize = whole / 4 * 3 / BEGIN * BEGIN;
-  while ((z->large = mmap(0, z->largeSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)) == MAP_FAILED) if ((z->largeSize = z->largeSize / 2 / BEGIN * BEGIN) < 4 * ROOM) stop("the system gives no addresses");
+  while ((z->large = mmap(0, z->largeSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)) == MAP_FAILED) if ((z->largeSize = z->largeSize / 2 / BEGIN * BEGIN) < 4 * ROOM) { z->large = 0; stop("the system gives no addresses"); }
   guard(z->large, z->largeSize);
-  // The first one gives its memory back.
-  madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED), z->used = false;
-  z->wide = true, z->skip[0] = z->told[0], z->skip[1] = z->told[1];
-  atomic_fetch_add(&count.wide, 1);
+  z->wide = true;
   sdw_open(z->large, z->largeSize, ROOM); checkWide(); places(z->large);
   sdw_begin(z->large, z->largeSize); checkWide();
   Copy *c = z->from;
   if (c && c->extra) readWide(z, c->key.at, c->extra, z->at);
   if (c) readWide(z, c->key.at + c->extra, c->key.n - c->extra, z->at);
   for (size_t i = 0, n; i < z->since.n; i += n) { int line; memcpy(&n, z->since.at + i, 8); memcpy(&line, z->since.at + i + 8, 4); i += 12; readWide(z, z->since.at + i, n, line); }
+}
+/// The second one takes over. What the first one has said until now does not come again.
+static void widen(Solver *z) {
+  // The first one gives its memory back.
+  madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED), z->used = false;
+  z->skip[0] = z->told[0], z->skip[1] = z->told[1];
+  atomic_fetch_add(&count.wide, 1);
+  readAgain(z);
+}
+
+// ---------------------------------------------------------------- the second one ahead of time
+
+static void watched(Solver *z);
+static void number(Solver *z);
+/// How many threads work on a question.
+static atomic_int busy_;
+/// How many of those that were ahead have ended, or belong to nobody any more.
+static atomic_size_t ahead_;
+/// Nobody needs this one any more. Its head stays, like all others.
+static void release(Solver *s) {
+  begins(s, 0);
+  pthread_mutex_lock(&gate); s->mem = 0; pthread_mutex_unlock(&gate);
+  free(s->since.at); free(s->lines_.at); free(s->part[0].at); free(s->part[1].at);
+  Text none = {0}; s->since = s->lines_ = s->part[0] = s->part[1] = none;
+}
+static void *reads(void *x) {
+  Solver *s = now = x;
+  if (!setjmp(s->out)) readAgain(s); else s->over = true;
+  atomic_fetch_sub(&busy_, 1);
+  pthread_mutex_lock(&s->gate);
+  s->done = true; bool alone = s->alone;
+  pthread_cond_signal(&s->idle);
+  pthread_mutex_unlock(&s->gate);
+  if (alone) release(s);
+  return 0;
+}
+/// The first one has passed one of the marks. If it goes on at this pace, will it be full before its time is over? Then the second one begins now. Only while there are processors and memory that nobody else needs: the first one may still find an answer.
+static void soon(Solver *z) {
+  uint64_t top = word(z, TOP); int64_t t = nanos(), left = z->alarm && z->alarm - t < 60000000000ll ? z->alarm - t : 60000000000ll;
+  double more = (double) (top > z->base ? top - z->base : 0) / (t - z->began + 1) * (left > 0 ? left : 0);
+  static long processors, pages; if (!processors) pages = sysconf(_SC_PHYS_PAGES) / 4096 * sysconf(_SC_PAGESIZE) / 4096, processors = sysconf(_SC_NPROCESSORS_ONLN);
+  bool free_ = atomic_load(&busy_) < processors && ((uint64_t) pages << 24) >= (uint64_t) (12 + 12 * (atomic_load(&count.ahead) - atomic_load(&ahead_))) << 30;
+  if (!sdz_ahead && (!free_ || top + more < 3.6 * (1ull << 30))) { put(z->mem, SOON, top + STEP); return; }
+  Solver *s = calloc(1, sizeof *s);
+  if (!s) return;
+  static const uint16_t no; static uint8_t some;
+  s->second = true, s->mem = &some, s->full = &no, s->at = z->at;
+  for (int f = 0; f < 2; f++) s->told[f] = s->skip[f] = z->toldBefore[f];
+  add(&s->since, z->since.at, z->since.n);
+  if ((s->from = z->from)) atomic_fetch_add(&s->from->uses, 1);
+  pthread_mutex_init(&s->gate, 0); pthread_cond_init(&s->idle, 0);
+  pthread_mutex_lock(&gate); s->end = z->end, s->ended = z->ended, z->ahead = s; number(s); pthread_mutex_unlock(&gate);
+  // Its stack is as large as that of the threads that sDafny makes for a Z3, and no signal of the program shall come to it.
+  pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 256 << 20);
+  sigset_t all, had; sigfillset(&all); pthread_sigmask(SIG_SETMASK, &all, &had);
+  pthread_t p; atomic_fetch_add(&busy_, 1); atomic_fetch_add(&count.ahead, 1);
+  bool runs = !pthread_create(&p, &a, reads, s);
+  pthread_sigmask(SIG_SETMASK, &had, 0); pthread_attr_destroy(&a);
+  if (!runs) { atomic_fetch_sub(&busy_, 1); atomic_fetch_add(&ahead_, 1); pthread_mutex_lock(&gate); z->ahead = 0; pthread_mutex_unlock(&gate); release(s); }
+}
+/// The first one has an answer, or has ended.
+static void leave(Solver *z) {
+  Solver *s = z->ahead;
+  if (!s) return;
+  pthread_mutex_lock(&gate); z->ahead = 0; pthread_mutex_unlock(&gate);
+  atomic_fetch_add(&ahead_, 1);
+  pthread_mutex_lock(&s->gate); s->alone = true; bool done = s->done; pthread_mutex_unlock(&s->gate);
+  if (done) { release(s); return; }
+  atomic_store(&s->quit, true); atomic_store(&s->late, true);
+}
+/// The first one is full, and the second one has begun before: what that one finds counts. False: there is none, or it could not go on.
+static bool takes(Solver *z) {
+  Solver *s = z->ahead;
+  if (!s) return false;
+  madvise(z->mem + LOW, z->size - LOW, MADV_DONTNEED), z->used = false;
+  pthread_mutex_lock(&s->gate); while (!s->done) pthread_cond_wait(&s->idle, &s->gate); pthread_mutex_unlock(&s->gate);
+  pthread_mutex_lock(&gate); z->ahead = 0; pthread_mutex_unlock(&gate);
+  atomic_fetch_add(&ahead_, 1);
+  if (s->failed) { release(s); return false; }
+  atomic_fetch_add(&count.wide, 1); atomic_fetch_add(&count.taken, 1);
+  z->large = s->large, z->largeSize = s->largeSize, s->large = 0, z->wide = true;
+  add(&z->lines_, s->lines_.at, s->lines_.n);
+  for (int f = 0; f < 2; f++) { Text t = z->part[f]; z->part[f] = s->part[f], s->part[f] = t, z->half[f] = s->half[f], z->told[f] = s->told[f], z->skip[f] = s->skip[f]; }
+  z->spoke |= s->spoke, z->code = s->code, z->gone = s->gone;
+  bool over = s->over;
+  release(s);
+  if (over) longjmp(z->out, 1);
+  return true;
 }
 /// Lets Z3 read a text of whole commands.
 static void run(Solver *z, const char *s, size_t n) {
@@ -269,11 +372,12 @@ static void run(Solver *z, const char *s, size_t n) {
   add(&z->since, (char *) &n, 8); add(&z->since, (char *) &line, 4); add(&z->since, s, n);
   if (z->wide) { readWide(z, s, n, line); return; }
   size_t said = z->lines_.n, told[2] = {z->told[0], z->told[1]}; bool spoke = z->spoke;
-  if (readSmall(z, s, n, line)) return;
+  z->toldBefore[0] = told[0], z->toldBefore[1] = told[1];
+  if (readSmall(z, s, n, line)) { leave(z); return; }
   // Lines of this piece go, and so does the beginning of a line from earlier: the second one says it again.
   z->lines_.n = said, z->spoke = spoke;
   for (int f = 0; f < 2; f++) z->told[f] = told[f], z->part[f].n = 0, z->half[f] = false;
-  widen(z);
+  if (!takes(z)) widen(z);
 }
 /// A Z3 that knows nothing. Its memory has to hold only zeros.
 static void fresh(Solver *z) {
@@ -458,6 +562,13 @@ static void last(Solver *z) {
 static Solver **all_[1024];
 static int many;
 static Solver *at(int32_t n) { return all_[n >> 10][n & 1023]; }
+/// Whoever calls this holds `gate`.
+static void number(Solver *z) {
+  int n = ++many;
+  if (n >> 20) { now = 0; stop("too many of them"); }
+  if (!all_[n >> 10]) all_[n >> 10] = need(calloc(1024, sizeof(Solver *)));
+  all_[n >> 10][n & 1023] = z;
+}
 
 /// One thread looks at the clock for all of them. It sleeps until the first time that one of them has given.
 static pthread_cond_t sooner; static int64_t wakes; static bool watches;
@@ -501,12 +612,8 @@ int32_t sdz_new(void) {
   guard(z->mem, z->size);
   z->gathers = true, z->line = z->at = 1;
   pthread_mutex_init(&z->gate, 0); pthread_cond_init(&z->came, 0); pthread_cond_init(&z->idle, 0);
-  pthread_mutex_lock(&gate);
-  int n = ++many;
-  if (n >> 20) stop("too many of them");
-  if (!all_[n >> 10]) all_[n >> 10] = need(calloc(1024, sizeof(Solver *)));
-  all_[n >> 10][n & 1023] = z;
-  pthread_mutex_unlock(&gate);
+  z->full = (uint16_t *) (z->mem + LOST);
+  pthread_mutex_lock(&gate); number(z); int n = many; pthread_mutex_unlock(&gate);
   return n;
 }
 /// Whether the lines at the beginning set an option that Boogie does not set by itself.
@@ -555,6 +662,7 @@ void sdz_end(int32_t a, int64_t ms) {
   pthread_mutex_lock(&gate);
   z->end = ms < 0 ? INT64_MAX : nanos() + ms * 1000000, z->ended = true;
   watched(z);
+  if (z->ahead) z->ahead->end = z->end, z->ahead->ended = true, watched(z->ahead);
   pthread_mutex_unlock(&gate);
   pthread_cond_signal(&z->came);
   pthread_mutex_unlock(&z->gate);
@@ -573,11 +681,14 @@ int32_t sdz_step(int32_t a) {
     bool all = !z->todo.n;
     Text t = z->work; z->work = z->todo, z->todo = t, z->todo.n = 0, z->woken = 0, z->busy = true;
     pthread_mutex_unlock(&z->gate);
+    atomic_fetch_add(&busy_, 1);
     // Only this Z3 ends when it calls `exit`, as a program of its own would.
     if (!setjmp(z->out)) { if (all) last(z); for (size_t i = 0, k; i < z->work.n; i += k) { memcpy(&k, z->work.at + i, 8); i += 8; read_(z, z->work.at + i, k); } }
     else all = true;
     // At its end Z3's program takes everything apart, and that can still write something into a file. Nobody notices it if there is none.
     if (all && z->plain && z->wide && !z->gone && !setjmp(z->out)) { sdw_finish(z->large, z->largeSize); checkWide(); }
+    leave(z);
+    atomic_fetch_sub(&busy_, 1);
     pthread_mutex_lock(&z->gate);
     if (all) z->dead = true;
     z->busy = false; pthread_cond_broadcast(&z->idle);
@@ -609,7 +720,7 @@ uint64_t sdz_line(int32_t a, uint16_t *to) {
 void sdz_free(int32_t a) {
   Solver *z = at(a);
   pthread_mutex_lock(&z->gate);
-  forget(z); begins(z, 0);
+  leave(z); forget(z); begins(z, 0);
   pthread_mutex_lock(&gate); uint8_t *mem = z->mem; z->mem = 0; pthread_mutex_unlock(&gate);
   munmap(mem, z->size); free(z->since.at); free(z->rest.at); free(z->before.at); free(z->options.at); free(z->todo.at); free(z->work.at); free(z->lines_.at); free(z->part[0].at); free(z->part[1].at); free(z->key.at);
   Text none = {0}; z->before = z->options = z->todo = z->work = z->lines_ = z->part[0] = z->part[1] = z->key = z->since = z->rest = none;
@@ -617,7 +728,7 @@ void sdz_free(int32_t a) {
 }
 /// What it has given back at its end.
 int32_t sdz_code(int32_t a) { return at(a)->code; }
-void sdz_counts(size_t *to) { to[0] = count.hits, to[1] = count.starts, to[2] = count.fresh, to[3] = count.saved, to[4] = kept, to[5] = count.wide, to[6] = count.traps; }
+void sdz_counts(size_t *to) { to[0] = count.hits, to[1] = count.starts, to[2] = count.fresh, to[3] = count.saved, to[4] = kept, to[5] = count.wide, to[6] = count.traps, to[7] = count.ahead, to[8] = count.taken; }
 
 // ---------------------------------------------------------------- what Z3 asks the system for
 
@@ -637,12 +748,14 @@ int64_t sdz_write(int32_t fd, const uint8_t *s, size_t n) {
 }
 int64_t sdz_read(int32_t fd, uint8_t *to, size_t n) { return read(fd, to, n); }
 /// The first Z3 has noticed that it cannot answer: then nothing else that it does counts.
-static void lost(void) { if (!now->wide && word(now, LOST)) longjmp(now->in, 1); }
-/// Whether there is something to look at. LOST counts, too: there the first Z3 has noticed that it cannot answer.
-bool sdz_late(void) { Solver *z = now; return atomic_load_explicit(&z->late, memory_order_relaxed) || z->mem[LOST]; }
+static void lost(void) { if (!now->wide && isLost(now)) longjmp(now->in, 1); }
+/// Whether there is something to look at. LOST counts, too: there the first Z3 has noticed that it cannot answer, or that its memory is filling up.
+bool sdz_late(void) { Solver *z = now; return atomic_load_explicit(&z->late, memory_order_relaxed) || *z->full; }
 /// There was something: Z3 looks.
 void sdz_asked(void) {
   lost();
+  if (!now->wide && word(now, LOST)) { put(now->mem, LOST, 0); if (!now->ahead) soon(now); }
+  if (atomic_load(&now->quit)) longjmp(now->out, 1);
   pthread_mutex_lock(&gate); bool over = now->ended && nanos() >= now->end; pthread_mutex_unlock(&gate);
   if (over) { now->gone = true; longjmp(now->out, 1); }
 }
@@ -650,6 +763,8 @@ void sdz_asked(void) {
 void sdz_alarm(int64_t at) {
   pthread_mutex_lock(&gate);
   now->alarm = at, atomic_store(&now->late, false);
+  // Somebody may have wanted its end just before that.
+  if (atomic_load(&now->quit)) atomic_store(&now->late, true);
   watched(now);
   pthread_mutex_unlock(&gate);
 }
