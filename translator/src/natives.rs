@@ -111,7 +111,8 @@ static MAKES: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn makes() -> Vec<Ty> {
     let one = |n: &str| {
         let (e, array) = n.strip_suffix("[]").map_or((n, false), |e| (e, true));
-        let t = library_class(e).own();
+        // One of another library has the name of that in front.
+        let t = e.split_once(' ').map_or_else(|| library_class(e).own(), |(a, c)| written(assembly(a).unwrap(), c).unwrap());
         if array { Ty::array(t) } else { t }
     };
     MAKES.lock().unwrap().iter().map(|n| one(n)).collect()
@@ -123,6 +124,14 @@ pub fn by_name() -> Vec<Ty> {
 }
 /// A type as .NET writes it, with arguments between brackets: ``System.Collections.Generic.List`1[System.String]``, and with `[]` behind an array. The first name is looked up in the assembly, and those of the arguments where they can be found.
 fn written(m: &'static Mod, name: &str) -> Option<Ty> {
+    // An argument of the type that a line is about.
+    if let Some(n) = name.strip_prefix('!') {
+        return Some(Ty::var(n.parse().unwrap()));
+    }
+    // One of another library can have the name of that in front.
+    if let Some((a, n)) = name.split_once(' ').filter(|(a, _)| !a.contains('[')) {
+        return written(assembly(a)?, n);
+    }
     if let Some(e) = name.strip_suffix("[]") {
         return Some(Ty::array(written(m, e)?));
     }
@@ -182,10 +191,10 @@ pub fn reflected_all() -> Vec<Ty> {
 /// Generic types and methods that the program makes for the arguments of other generic types: for each `IRequestHandler<P, R>` a `RequestHandler<P, R>`.
 static REFLECTED_WITH: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
 pub enum With {
-    Type(&'static TDef),
-    Method(&'static MDef, Ty),
+    Type(Ty),
+    Method(&'static MDef, Ty, Vec<Ty>),
 }
-/// Each one with the definition whose arguments it gets.
+/// Each one with the definition whose arguments stand for `!0` and `!1` in it. Without any, it gets all of them as they are.
 pub fn reflected_with() -> Vec<(With, &'static TDef)> {
     let l = REFLECTED_WITH.lock().unwrap().clone();
     let find = |a: &str, c: &str| Some(*assembly(a)?.types().iter().find(|t| t.full() == *c).unwrap_or_else(|| panic!("{a} has no {c}")));
@@ -193,13 +202,30 @@ pub fn reflected_with() -> Vec<(With, &'static TDef)> {
         .filter_map(|(what, by)| {
             let ((a, c), (b, d)) = (what.split_once(' ').unwrap(), by.split_once(' ').unwrap());
             let by = find(b, d)?;
-            if let Some(t) = assembly(a)?.types().iter().find(|t| t.full() == c) {
-                return Some((With::Type(t), by));
+            let m = assembly(a)?;
+            let same = |n: u32| (0..n).map(Ty::var).collect::<Vec<_>>();
+            let of = |c: &str| {
+                let t = written(m, c).unwrap();
+                match t.0.k {
+                    Kind::Def(d, []) if d.params > 0 => Ty::def(d, &same(d.params)),
+                    _ => t,
+                }
+            };
+            if c.ends_with(']') || m.types().iter().any(|t| t.full() == c) {
+                return Some((With::Type(of(c)), by));
             }
+            let (c, args) = c.split_once('<').map_or((c, None), |(c, l)| (c, Some(l.strip_suffix('>').unwrap())));
             let (c, n) = c.rsplit_once('.').unwrap();
-            let t = written(assembly(a)?, c).unwrap();
-            let m = t.tdef().unwrap().methods.iter().find(|m| m.name == n && m.sig().generic == by.params).unwrap_or_else(|| panic!("{c} has no {n} for {d}"));
-            Some((With::Method(m, t), by))
+            let t = of(c);
+            let all = &t.tdef().unwrap().methods;
+            let found = if let Some(l) = args {
+                let l: Vec<Ty> = pieces(l).into_iter().map(|t| written(m, t).unwrap()).collect();
+                all.iter().find(|m| m.name == n && m.sig().generic as usize == l.len()).map(|m| (*m, l))
+            } else {
+                all.iter().find(|m| m.name == n && (m.sig().generic == by.params || m.sig().generic == 0)).map(|m| (*m, same(m.sig().generic)))
+            };
+            let (m, l) = found.unwrap_or_else(|| panic!("{c} has no {n} for {d}"));
+            Some((With::Method(m, t, l), by))
         })
         .collect()
 }
@@ -332,8 +358,9 @@ pub fn places() -> Vec<(String, u32)> {
     l.iter()
         .map(|(n, c, f)| {
             // Behind the class there can be a field that is a struct, and the last one is a field of that.
-            let (c, through) = c.split_once(' ').map_or((c.as_str(), None), |(c, f)| (c, Some(f)));
-            let t = library_class(c);
+            let (from, c) = c.split_once(' ').filter(|(a, _)| assembly(a).is_some()).map_or((None, c.as_str()), |(a, c)| (Some(a), c));
+            let (c, through) = c.split_once(' ').map_or((c, None), |(c, f)| (c, Some(f)));
+            let t = from.map_or_else(|| library_class(c), |a| written(assembly(a).unwrap(), c).unwrap().tdef().unwrap());
             let Some(s) = through else { return (n.clone(), crate::layout::offset(t.own(), t.field(f))) };
             let s = Step(t.own(), t.field(s));
             (n.clone(), crate::layout::offset(s.0, s.1) + crate::layout::offset(s.ty(), s.ty().tdef().unwrap().field(f)))

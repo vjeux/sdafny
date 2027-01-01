@@ -255,11 +255,14 @@ pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { 
 // makes: System.Reflection.AssemblyInformationalVersionAttribute[]
 // makes: System.Object[]
 // uses: System.Reflection.AssemblyInformationalVersionAttribute..ctor(System.String)
-/// The attributes of an assembly. There is only `[AssemblyInformationalVersion]`, which command lines ask for.
+// uses: System.Reflection.CustomAttribute.GetCustomAttributes(System.Reflection.RuntimeAssembly,System.RuntimeType)
+/// The attributes of an assembly. Without its tables there is only `[AssemblyInformationalVersion]`, which command lines ask for.
 /// .NET: System.Reflection.RuntimeAssembly.GetCustomAttributes(System.Type,System.Boolean)
 pub fn assemblyAttributes(a: RuntimeAssembly, t: Type, inherit: bool, vm: VM, mut th: Th) -> Arr needs { Os } fails { Ex } {
     if t.r == 0 { fail nullLock(vm, mut th) }
     let c = classIn(t.r)
+    let of: [u32] = MEMBERS_OF
+    if of[numberOf(a.r, vm).to_u64()] != NOWHERE_K && c != C_AssemblyInformationalVersionAttribute { return CustomAttribute.GetCustomAttributes_RuntimeAssembly_RuntimeType(a, RuntimeType { r: t.r }, vm, mut th)? }
     if c != C_AssemblyInformationalVersionAttribute { missingClass("the attributes of an assembly of the class ", c) }
     let l: [u32] = WHOLE_VERSIONS
     let d: [u8] = WHOLE_VERSION_TEXT

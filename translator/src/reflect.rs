@@ -17,7 +17,7 @@ pub struct Members {
     pub made: Vec<Ty>,
     /// Methods that the program can call.
     pub called: Vec<Meth>,
-    /// Fields of objects that it can read and write by their names.
+    /// Fields that it can read and write by their names.
     pub fields: Vec<crate::ir::Step>,
     /// The assemblies whose tables it looks into.
     pub assemblies: Vec<&'static str>,
@@ -41,9 +41,13 @@ pub fn members() -> &'static Members {
         // Every type of an assembly that the program looks through has a number, and so has the definition of each type that stands in it.
         for a in natives::reads() {
             w.modules.insert(a);
-            for d in assembly(a).unwrap().types() {
+            let m = assembly(a).unwrap();
+            w.attributes(m, 0x20000001);
+            for d in m.types() {
                 w.names.insert(Ty::def(d, &[]));
                 w.named.push(Ty::def(d, &[]));
+                // The program can ask each of them for its attributes, without naming it.
+                w.attributes(m, (TYPE_DEF as u32) << 24 | d.row);
             }
         }
         let mut assemblies: Vec<&'static str> = w.modules.into_iter().collect();
@@ -147,9 +151,9 @@ impl Work {
             if a.is_empty() || i.0.open || !self.withs.insert(i) {
                 continue;
             }
-            let all: Vec<(Option<Ty>, Option<Meth>)> = self.with.iter().filter(|w| w.1 == d).map(|w| match w.0 {
-                natives::With::Type(x) => (Some(Ty::def(x, a)), None),
-                natives::With::Method(m, t) => (None, Some(Meth::new(m, t, a))),
+            let all: Vec<(Option<Ty>, Option<Meth>)> = self.with.iter().filter(|w| w.1 == d).map(|w| match &w.0 {
+                natives::With::Type(x) => (Some(x.with(a, &[])), None),
+                natives::With::Method(m, t, l) => (None, Some(Meth::new(m, t.with(a, &[]), &l.iter().map(|t| t.with(a, &[])).collect::<Vec<_>>()))),
             }).collect();
             if !all.is_empty() {
                 a.iter().for_each(|t| self.holds(*t));
@@ -169,7 +173,7 @@ impl Work {
     fn call(&mut self, m: Meth) {
         // Whoever wants an address or a pointer does not call it this way, and a generic method that is virtual has no number.
         let odd = |t: &Ty| matches!(t.0.k, Kind::Ptr(_) | Kind::ByRef(_) | Kind::Fn(_)) || t.tdef().is_some_and(|d| !d.attributes("IsByRefLikeAttribute").is_empty());
-        if m.0.owner.0.open || m.sig().params.iter().chain([&m.sig().ret]).any(odd) || virt(m) && !m.0.args.is_empty() || m.0.def.is_abstract() && m.0.def.is_static() || !self.calls.insert(m) {
+        if m.0.owner.0.open || m.0.owner.args().is_empty() && m.0.def.owner().params > 0 || m.sig().params.iter().chain([&m.sig().ret]).any(odd) || virt(m) && !m.0.args.is_empty() || m.0.def.is_abstract() && m.0.def.is_static() || !self.calls.insert(m) {
             return;
         }
         self.name(m.0.owner);
@@ -201,11 +205,15 @@ impl Work {
             self.call(Meth::new(m, t, &[]));
         }
     }
-    /// The fields of its objects.
+    /// Its fields, without constants.
     fn fields(&mut self, t: Ty) {
-        for f in t.tdef().into_iter().flat_map(|d| d.fields.iter()).filter(|f| !f.is_static()) {
+        if t.0.open || t.args().is_empty() && t.tdef().is_some_and(|d| d.params > 0) {
+            return;
+        }
+        for f in t.tdef().into_iter().flat_map(|d| d.fields.iter()).filter(|f| !f.literal() && f.rva.is_none()) {
             let s = crate::ir::Step(t, f);
-            if matches!(s.ty().0.k, Kind::Ptr(_) | Kind::ByRef(_) | Kind::Fn(_)) {
+            // Those of a thread lie elsewhere.
+            if matches!(s.ty().0.k, Kind::Ptr(_) | Kind::ByRef(_) | Kind::Fn(_)) || f.is_static() && crate::program::own(f) {
                 continue;
             }
             self.name(s.ty());
@@ -219,10 +227,6 @@ impl Work {
     fn attributes(&mut self, m: &'static Mod, token: u32) {
         for (c, v) in m.attribute_values(token) {
             let Some(d) = c.0.owner.tdef() else { continue };
-            // What only the compiler and debuggers read. An attribute that looks into its arguments by name needs them, too.
-            if matches!(d.name, "NullableAttribute" | "NullableContextAttribute" | "DebuggerBrowsableAttribute" | "DebuggerDisplayAttribute" | "AsyncStateMachineAttribute" | "IteratorStateMachineAttribute" | "DebuggerHiddenAttribute" | "DebuggerStepThroughAttribute") {
-                continue;
-            }
             self.call(c);
             self.typed(m, c, v);
             // Properties behind the arguments of the constructor.
@@ -315,6 +319,12 @@ pub fn uses() -> Vec<Use> {
     }
     let mut v: Vec<Use> = m.named.iter().map(|t| Use::Named(*t)).collect();
     v.extend(m.made.iter().filter(|t| !t.tdef().is_some_and(|d| d.is_abstract())).map(|t| Use::Make(*t)));
+    for s in m.fields.iter().filter(|s| s.1.is_static()) {
+        v.push(Use::Static(*s));
+        if crate::build::starts(s.0) {
+            v.push(Use::Start(s.0));
+        }
+    }
     for c in &m.called {
         v.push(if virt(*c) { Use::Virtual(*c) } else { Use::Fun(Fun::Code(*c, 0)) });
         if !virt(*c) && crate::build::starts(c.0.owner) && (c.0.def.is_static() || c.name() == ".ctor") {
@@ -364,7 +374,7 @@ pub struct Tables {
     pub lists: Vec<u32>,
     /// Class, row of the method, list of arguments: sorted.
     pub calls: Vec<([u32; 3], Meth)>,
-    /// Class, row of the field, its place in an object, and the class of what it holds: sorted.
+    /// Class, row of the field, its place in an object or that of a static one, and the class of what it holds: sorted.
     pub fields: Vec<[u32; 4]>,
     /// Each generic definition with the classes made of it.
     pub instances: Vec<u32>,
@@ -452,6 +462,11 @@ pub fn tables(p: &Program) -> Tables {
     }
     t.calls.sort_by_key(|x| x.0);
     for s in &all.fields {
+        if s.1.is_static() {
+            let Some(x) = p.statics.get(&s.0).and_then(|x| Some((x.at, *x.fields.get(&s.1)?))) else { continue };
+            t.fields.push([p.id(s.0), s.1.row, x.0 * 4 + x.1, p.id(s.ty())]);
+            continue;
+        }
         // In the box of a struct its fields stand behind the head.
         let at = crate::layout::offset(s.0, s.1) + if s.0.is_value() { crate::layout::HEAD } else { 0 };
         t.fields.push([p.id(s.0), s.1.row, at, p.id(s.ty())]);

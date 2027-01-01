@@ -12,5 +12,6 @@ namespace sdafny
 // reflects: members Handler
 // reflects: members Box`1[System.String]
 // reflects method: members Derived.Say
+// reflects method: members Derived.Many
 // reflects method: members Derived.Fail
 // reflects method: members Derived.Pair<System.String,System.Int32>

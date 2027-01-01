@@ -129,9 +129,17 @@ namespace sdafny
 // reflects with: OmniSharp.Extensions.LanguageServer OmniSharp.Extensions.LanguageServer.Server.Pipelines.SemanticTokensDeltaPipeline`2 for MediatR MediatR.IRequestHandler`2
 // reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RequestRouterBase`1[OmniSharp.Extensions.LanguageServer.Protocol.Shared.ILspHandlerDescriptor].SendRequest for MediatR MediatR.IRequestHandler`1
 // reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RequestRouterBase`1[OmniSharp.Extensions.LanguageServer.Protocol.Shared.ILspHandlerDescriptor].SendRequest for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.JsonRpc DryIoc.LazyEnumerable`1[MediatR MediatR.IPipelineBehavior`2[!0,!1]] for MediatR MediatR.IRequestHandler`2
+// reflects with: System.Linq System.Linq.Enumerable.Cast<MediatR MediatR.IPipelineBehavior`2[!0,!1]> for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.JsonRpc DryIoc.LazyEnumerable`1[MediatR MediatR.Pipeline.IRequestPostProcessor`2[!0,!1]] for MediatR MediatR.IRequestHandler`2
+// reflects with: System.Linq System.Linq.Enumerable.Cast<MediatR MediatR.Pipeline.IRequestPostProcessor`2[!0,!1]> for MediatR MediatR.IRequestHandler`2
+// reflects with: OmniSharp.Extensions.JsonRpc DryIoc.LazyEnumerable`1[MediatR MediatR.Pipeline.IRequestPreProcessor`1[!0]] for MediatR MediatR.IRequestHandler`2
+// reflects with: System.Linq System.Linq.Enumerable.Cast<MediatR MediatR.Pipeline.IRequestPreProcessor`1[!0]> for MediatR MediatR.IRequestHandler`2
+// reflects with: System.Private.CoreLib System.Threading.Tasks.Task`1[!1].get_Result for MediatR MediatR.IRequestHandler`2
 // reflects with: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1 for Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.ILogger`1
 // reflects with: OmniSharp.Extensions.JsonRpc DryIoc.LazyEnumerable`1 for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
 // reflects with: System.Linq System.Linq.Enumerable.Cast for System.Private.CoreLib System.Collections.Generic.IEnumerable`1
+// reflects with: System.Private.CoreLib System.Lazy`1 for System.Private.CoreLib System.Lazy`1
 // reflects with: OmniSharp.Extensions.JsonRpc DryIoc.Interpreter.ConvertFunc for System.Private.CoreLib System.Lazy`1
 // reflects with: System.Private.CoreLib System.Func`1 for System.Private.CoreLib System.Lazy`1
 
@@ -160,3 +168,30 @@ namespace sdafny
 // reflects with: System.Private.CoreLib System.Collections.Generic.KeyValuePair`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
 // reflects with: Newtonsoft.Json Newtonsoft.Json.Utilities.DictionaryWrapper`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
 // reflects with: Newtonsoft.Json Newtonsoft.Json.Serialization.DefaultContractResolver+EnumerableDictionaryWrapper`2 for System.Private.CoreLib System.Collections.Generic.IDictionary`2
+
+// Methods of .NET's library that OmniSharp and Serilog call by their names.
+// reflects method: System.Private.CoreLib System.Reflection.Assembly.get_DefinedTypes
+// reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.JsonRpc.IJsonRpcHandlerCollection,OmniSharp.Extensions.JsonRpc.IJsonRpcHandlerCollection>
+// reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.LanguageServer.Protocol.Document.TextDocumentIdentifiers,OmniSharp.Extensions.LanguageServer.Protocol.Document.TextDocumentIdentifiers>
+// reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.LanguageServer.Protocol.Server.ILanguageServerConfiguration,OmniSharp.Extensions.LanguageServer.Protocol.Server.ILanguageServerConfiguration>
+// reflects method: OmniSharp.Extensions.JsonRpc DryIoc.Registrator.Initializer<OmniSharp.Extensions.LanguageServer.Shared.SharedHandlerCollection,OmniSharp.Extensions.LanguageServer.Shared.SharedHandlerCollection>
+
+// Loggers that Dafny asks the container for.
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.CachingParser]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.DafnyLangParser]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.DafnyProgramVerifier]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.LanguageServer]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.IdeStateObserver]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyCore Microsoft.Dafny.Compilation]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.Symbols.LegacySignatureAndCompletionTable]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.ChangeProcessors.Migrator]
+// reflects: Microsoft.Extensions.Logging.Abstractions Microsoft.Extensions.Logging.Logger`1[DafnyLanguageServer Microsoft.Dafny.LanguageServer.Workspace.ProjectManager]
+
+// What `DafnyLanguageServer.appsettings.json` names for the log.
+// reflects method: Serilog.Sinks.File Serilog.FileLoggerConfigurationExtensions.File
+// reflects method: Serilog.Sinks.Debug Serilog.LoggerSinkConfigurationDebugExtensions.Debug
+// reflects method: Serilog.Settings.Configuration Serilog.Settings.Configuration.SurrogateConfigurationMethods.FromLogContext
+
+// Classes of the container whose members it puts into its own expressions.
+// reflects: OmniSharp.Extensions.JsonRpc DryIoc.HiddenDisposable
+// reflects: OmniSharp.Extensions.JsonRpc DryIoc.ResolutionScopeName

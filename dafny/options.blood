@@ -109,11 +109,18 @@ pub fn addDynamic(f: Object, site: Object, d: Object, k: Object, v: Object, vm: 
 pub fn emptyList(t: Type, vm: VM, mut th: Th) -> IList needs { Os } fails { Ex } { IList { r: makeInstance(t, vm, mut th)?.r } }
 
 // names: DafnyCore Microsoft.Dafny.DafnyOptions
-/// Dafny copies its options field by field, those of all classes above, too, whatever they are. That is the object as it is.
+// static field: NO_WRITER System.Private.CoreLib System.IO.TextWriter.Null
+// uses: Boogie.ExecutionEngine Microsoft.Boogie.CommandLineOptionEngine.set_OutputWriter(System.IO.TextWriter)
+/// Dafny copies its options field by field, those of all classes above, too, whatever they are. That is the object as it is. The language server wants the text that goes nowhere in two of them.
 /// .NET: Microsoft.Dafny.DafnyOptions.CopyTo(Microsoft.Dafny.DafnyOptions,System.Boolean)
-@overflow(wrap) pub fn copyOptions(from_: DafnyOptions, to: DafnyOptions, noWriters: bool, vm: VM) needs { Os } fails { Ex } {
+@overflow(wrap) pub fn copyOptions(from_: DafnyOptions, to: DafnyOptions, noWriters: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     if to.r == 0 { fail nullRef() }
-    if noWriters { missing("options for the language server") }
     published()
     vm.moveRefs(ptrTo(to.r, 8), ptrTo(from_.r, 8), fact(C_DafnyOptions, F_SIZE).to_u64() - 2)
+    if noWriters {
+        on_TextWriter(vm, mut th)?
+        let w = TextWriter { r: vm.ldv(NO_WRITER) }
+        to.ErrorWriter_set(w, vm)
+        CommandLineOptionEngine { r: to.r }.OutputWriter_set(w, vm)
+    }
 }

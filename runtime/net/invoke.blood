@@ -255,3 +255,49 @@ pub fn moduleImport(m: RuntimeModule, vm: VM) -> i64 { vm.getJ(m.r, MODULE_NUMBE
     (to[x.to_u64()] >> y) & 1 != 0
 }
 @overflow(wrap) fn numberKind(c: u32, k: u32) -> u32 { if (k & K_ENUM) != 0 { (fact(more(c, M_INNER), F_KIND) >> K_ELEMENT_AT) & 0xff } else { (k >> K_ELEMENT_AT) & 0xff } }
+
+// ---------------------------------------------------------------- calls with many arguments
+
+// fields: System.Private.CoreLib System.Reflection.MethodBaseInvoker
+// uses: System.Reflection.MethodBaseInvoker.CheckArguments(System.ReadOnlySpan`1<System.Object>,System.Span`1<System.Object>,System.Span`1<System.Boolean>,System.Reflection.Binder,System.Globalization.CultureInfo,System.Reflection.BindingFlags)
+// uses: System.Reflection.MethodBaseInvoker.CopyBack(System.Object[],System.Span`1<System.Object>,System.Span`1<System.Boolean>)
+// uses: System.Reflection.TargetInvocationException..ctor(System.Exception)
+// makes: System.Object[]
+// makes: System.Boolean[]
+// makes: System.Int64[]
+/// A call with more than four arguments. .NET has them in memory of the stack, as objects of 8 bytes. Here they are in arrays, which the collector looks into.
+/// .NET: System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(System.Object,System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo)
+@overflow(wrap) pub fn invokeMany(this: MethodBaseInvoker, obj: Object, flags: i32, binder: Binder, given: Arr, culture: CultureInfo, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let sf = th.enter(8, vm)
+    vm.root(sf, this.r)
+    vm.root(sf + 1, obj.r)
+    vm.root(sf + 2, given.r)
+    let n = vm.len(given.r)?
+    let l = newArr(C_Object_s, n.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 3, l)
+    let back = newArr(C_Boolean_s, n.to_i64(), 1, vm, mut th)?
+    vm.root(sf + 4, back)
+    let places = newArr(C_Int64_s, n.to_i64(), 8, vm, mut th)?
+    vm.root(sf + 5, places)
+    let all = Span { v_reference: Loc { o: l, k: 16 }, v_length: n }
+    let which = Span_Boolean { v_reference: Loc { o: back, k: 16 }, v_length: n }
+    MethodBaseInvoker.CheckArguments(this, ReadOnlySpan { v_reference: Loc { o: given.r, k: 16 }, v_length: n }, all, which, binder, culture, flags, vm, mut th)?
+    let i: u32 = 0
+    while i < n.to_u32() {
+        // The lowest bit of the flags of an argument says that it is a number or a struct.
+        let value = (vm.elemI(this._invokerArgFlags_(vm).r, i.to_i64())? & 1) != 0
+        vm.putA(places, 16 + i * 8, if value { Loc { o: vm.ld(l + 4 + i), k: 8 } } else { Loc { o: l, k: (16 + i * 4).to_i32() } })
+        i += 1
+    }
+    let s = this._signature_(vm)
+    let makes = obj.r == 0 && methodMakes(RuntimeMethodHandleInternal { m_handle: vm.getJ(s.r, SIG_METHOD) }, vm)
+    let r = Object.null
+    try { r = methodInvoke(obj, ptrTo(places, 16), s, makes, vm, mut th)? } catch { e => {
+        if (flags & 0x2000000) != 0 { fail e }
+        let x = vm.hold(e, sf + 6, mut th)
+        fail thrown(TargetInvocationException.new_Exception(Exception { r: x.ref() }, vm, mut th)?.r)
+    } }
+    vm.root(sf + 6, r.r)
+    MethodBaseInvoker.CopyBack(this, given, all, which, vm, mut th)?
+    leave(r, sf, mut th)
+}

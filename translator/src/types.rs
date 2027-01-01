@@ -1172,6 +1172,10 @@ impl Ty {
             _ => None,
         })
     }
+    /// The next type above that has no open parameters: a generic definition extends one that has some.
+    pub fn above(self) -> Option<Ty> {
+        self.chain().skip(1).find(|t| !t.0.open)
+    }
     /// The type and those that it extends.
     pub fn chain(self) -> impl Iterator<Item = Ty> {
         std::iter::successors(Some(self), |t| t.parent())

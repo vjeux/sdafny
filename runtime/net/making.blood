@@ -154,7 +154,7 @@ pub fn typeMakeOwn(t: RuntimeType, vm: VM, mut th: Th) -> Object needs { Os } fa
 
 // ---------------------------------------------------------------- fields by their names
 
-/// The place of a field in its object and the class of what it holds. Static ones are not there.
+/// The place of a field and the class of what it holds.
 @overflow(wrap) fn fieldAt(h: i64, vm: VM) -> (u32, u32) needs { Os } {
     let c = classFrom(h)
     let row = rowFrom(h)
@@ -168,19 +168,27 @@ pub fn typeMakeOwn(t: RuntimeType, vm: VM, mut th: Th) -> Object needs { Os } fa
 /// .NET: System.RuntimeFieldHandle.GetValue(System.Reflection.RtFieldInfo,System.Object,System.RuntimeType,System.RuntimeType,System.Boolean&)
 @overflow(wrap) pub fn fieldRead(f: RtFieldInfo, o: Object, t: RuntimeType, owner: RuntimeType, began: Loc, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
     let (at, c) = fieldAt(vm.getJ(f.r, FIELD_HANDLE), vm)
-    if (fact(c, F_KIND) & K_VALUE) == 0 { return Object { r: vm.getL(o.r, at) } }
-    let u = if (fact(c, F_KIND) & K_NULLABLE) != 0 { more(c, M_INNER) } else { c }
-    if u != c && !vm.getZ(o.r, at) { return Object.null }
     let sf = th.enter(2, vm)
     vm.root(sf, o.r)
+    let to = Kind { c: c }
+    // A static one has its place from the first word on.
+    if fieldFlags(RuntimeFieldHandleInternal { m_handle: vm.getJ(f.r, FIELD_HANDLE) }, vm) & 0x10 != 0 { vm.root(sf, 0); startClass(classFrom(vm.getJ(f.r, FIELD_HANDLE)), vm, mut th)? }
+    let c = to.c
+    if (fact(c, F_KIND) & K_VALUE) == 0 { return leave(Object { r: vm.getL(vm.ld(sf), at) }, sf, mut th) }
+    let u = if (fact(c, F_KIND) & K_NULLABLE) != 0 { more(c, M_INNER) } else { c }
+    if u != c && !vm.getZ(vm.ld(sf), at) { return leave(Object.null, sf, mut th) }
+    let from = Kind { c: at + (if u != c { innerAt(c) } else { 0 }) }
+    let bytes = more(u, M_BYTES).to_u64()
     let r = alloc(u, fact(u, F_SIZE), vm, mut th)?
-    vm.move_(ptrTo(r, 8), ptrTo(o.r, at + (if u != c { innerAt(c) } else { 0 })), more(u, M_BYTES).to_u64())?
+    vm.move_(ptrTo(r, 8), ptrTo(vm.ld(sf), from.c), bytes)?
     published()
     leave(Object { r: r }, sf, mut th)
 }
 /// .NET: System.RuntimeFieldHandle.SetValue(System.Reflection.RtFieldInfo,System.Object,System.Object,System.RuntimeType,System.Reflection.FieldAttributes,System.RuntimeType,System.Boolean&)
 @overflow(wrap) pub fn fieldWrite(f: RtFieldInfo, o: Object, v: Object, t: RuntimeType, flags: i32, owner: RuntimeType, began: Loc, vm: VM) needs { Os } fails { Ex } {
     let (at, c) = fieldAt(vm.getJ(f.r, FIELD_HANDLE), vm)
+    if flags & 0x10 != 0 { missing("to write a static field by its name") }
+    published()
     if (fact(c, F_KIND) & K_VALUE) == 0 { vm.putL(o.r, at, v.r); return () }
     let n = more(c, M_BYTES).to_u64()
     if v.r == 0 { vm.set_(ptrTo(o.r, at), 0, n)?; return () }
@@ -232,11 +240,6 @@ pub fn framesForget(r: u64) {}
 
 // ---------------------------------------------------------------- what assemblies have
 
-// no gap: System.Reflection.RuntimeAssembly.GetModules(
-// no gap: System.Reflection.RuntimeAssembly.GetModulesInternal(
-// no gap: System.Reflection.RuntimeAssembly.GetExportedTypes(
-// no gap: System.Reflection.RuntimeAssembly.get_ManifestModule(
-// no gap: System.Reflection.RuntimeAssembly.GetNativeHandle(
 // makes: System.Reflection.RuntimeModule[]
 /// .NET: QCall!AssemblyNative_GetModules
 pub fn assemblyModules(a: QCallAssembly, load: i32, files: i32, out: ObjectHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } {
@@ -279,3 +282,5 @@ pub fn typeNamedOr(name: Str, throws: bool, vm: VM, mut th: Th) -> Type needs { 
     fail thrown(TypeLoadException.new_String(newText8(m.view_of(), vm, mut th)?, vm, mut th)?.r)
 }
 // uses: System.TypeLoadException..ctor(System.String)
+/// .NET: System.Reflection.RuntimeAssembly.FCallIsDynamic(System.Reflection.RuntimeAssembly)
+pub fn assemblyIsMade(a: RuntimeAssembly) -> bool { false }

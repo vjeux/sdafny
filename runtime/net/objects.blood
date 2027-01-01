@@ -12,23 +12,24 @@ namespace sdafny
 @overflow(wrap) pub fn tableBase(t: u64) -> u32 { let c = classAt(t.to_i64()); let k = fact(c, F_KIND); if (k & 0xff) == K_PLAIN { fact(c, F_SIZE) * 4 + 8 } else if (k & 0xff) == K_TEXT { 22 } else { 24 + multiHead((k >> K_RANK_AT) & 63) } }
 /// The bits that .NET's library looks at.
 /// .NET: System.Runtime.CompilerServices.MethodTable.Flags
-@overflow(wrap) pub fn tableFlags(t: u64) -> u32 {
+@overflow(wrap) pub fn tableFlags(t: u64, vm: VM) -> u32 needs { Os } {
     let c = classAt(t.to_i64())
-    let k = fact(c, F_KIND)
+    let k = kindOfType(c, vm)
     let r: u32 = 0
-    if (k & 0xff) != K_PLAIN { r = 0x80000000 | (fact(c, F_SIZE) & 0xffff) }
-    if (k & 0xff) == K_ARRAY_OF_REFS || fact(c, F_REFS) != fact(c + 1, F_REFS) { r |= 0x1000000 }
+    if (k & 0xff) != K_PLAIN { r = 0x80000000 | (if isMade(c) { 4 } else { fact(c, F_SIZE) & 0xffff }) }
+    if (k & 0xff) == K_ARRAY_OF_REFS || !isMade(c) && hasRefs(c) { r |= 0x1000000 }
     let e = (k >> K_ELEMENT_AT) & 0xff
     if (k & K_VALUE) != 0 { r |= if (k & K_ENUM) != 0 { 0x60000 } else if e != 0x11 { 0x70000 } else if (k & K_NULLABLE) != 0 { 0x50000 } else { 0x40000 } } else if (k & K_INTERFACE) != 0 { r |= 0xc0000 } else if e == 0x1d || e == 0x14 { r |= 0x80000 }
     if (r & 0x80000000) == 0 { r |= if (k & K_DEFINITION) != 0 { 0x30 } else if (k & K_GENERIC) != 0 { 0x10 } else { 0 }; if (k & K_CONSTRUCTOR) != 0 { r |= 0x200 } }
     r
 }
+fn hasRefs(c: u32) -> bool { let l: [u32] = CLASS_REFS; l[fact(c, F_REFS).to_u64()] != 0 }
 /// .NET: System.Runtime.CompilerServices.MethodTable.ElementType
-pub fn tableElementType(t: u64) -> u64 { handleOf(fact(classAt(t.to_i64()), F_ELEM)).to_u64() }
+pub fn tableElementType(t: u64, vm: VM) -> u64 { handleOf(elementOf(classAt(t.to_i64()), vm)).to_u64() }
 /// .NET: System.Runtime.CompilerServices.MethodTable.GetNumInstanceFieldBytes()
 pub fn tableBytes(t: Loc, vm: VM) -> u32 { more(classAt(t.b().to_i64()), M_BYTES) }
 /// .NET: System.Runtime.CompilerServices.MethodTable.ParentMethodTable
-pub fn tableParent(t: u64) -> u64 { handleOf(fact(classAt(t.to_i64()), F_SUPER)).to_u64() }
+pub fn tableParent(t: u64, vm: VM) -> u64 needs { Os } { handleOf(baseOf(classAt(t.to_i64()), vm)).to_u64() }
 
 /// Whether it could be an object of Windows' COM. .NET looks at the word in front of the object, which here belongs to another one. There is no COM here.
 /// .NET: System.ComAwareWeakReference.PossiblyComObject(System.Object)

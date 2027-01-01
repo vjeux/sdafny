@@ -61,8 +61,10 @@ pub struct Slot {
     /// For each class that can come: what runs.
     pub arms: Vec<(Ty, Meth)>,
     pub fx: u32,
-    /// The exact methods, if they have arguments of their own: the caller has to say which.
+    /// The exact methods, for those where the caller has to say which one it means.
     pub exact: Vec<Meth>,
+    /// Whether it has to: a generic method, or one of an interface that a class has several times, as `IHandler<Open>` and `IHandler<Close>`.
+    pub select: bool,
 }
 
 pub struct Statics {
@@ -345,7 +347,6 @@ impl Program {
         let mut l: Vec<(&Meth, &Vec<(Ty, Meth)>)> = self.r.calls.iter().collect();
         l.sort_by_cached_key(|x| x.0.exact());
         let mut taken = HashSet::new();
-        let mut twice: HashSet<(Meth, Ty)> = HashSet::new();
         let mut has: HashMap<(Meth, Ty), Meth> = HashMap::new();
         for (m, arms) in l {
             let s = m.shape();
@@ -369,18 +370,13 @@ impl Program {
                 while !taken.insert(n.clone()) {
                     n.push('_');
                 }
-                Slot { name: n, arms: vec![], fx: 0, exact: vec![] }
+                Slot { name: n, arms: vec![], fx: 0, exact: vec![], select: !s.0.args.is_empty() }
             });
             if m.0.args.is_empty() {
                 for a in arms {
                     match has.get(&(s, a.0)) {
-                        Some(m) if *m == a.1 || twice.contains(&(s, a.0)) => {}
-                        Some(_) => {
-                            // Only the exact types of the call would say which one it is.
-                            crate::natives::note_missing(&format!("{} has two methods for {s}", a.0));
-                            e.arms.retain(|b| b.0 != a.0);
-                            twice.insert((s, a.0));
-                        }
+                        Some(m) if *m == a.1 => {}
+                        Some(_) => e.select = true,
                         None => {
                             has.insert((s, a.0), a.1);
                             e.arms.push(*a);
@@ -388,10 +384,15 @@ impl Program {
                     }
                 }
             }
-            if s.0.args.iter().any(|t| t.0.any) || !m.0.args.is_empty() {
-                e.exact.push(*m);
-            }
+            e.exact.push(*m);
         }
+        for s in self.slots.values_mut() {
+            if s.select { s.arms.clear() } else { s.exact.clear() }
+        }
+    }
+    /// Whether a call of this virtual method says which exact one it means.
+    pub fn selects(&self, m: Meth) -> bool {
+        self.slots.get(&m.shape()).is_some_and(|s| s.select)
     }
 
     // ------------------------------------------------------------ rows
@@ -420,12 +421,12 @@ impl Program {
                     }
                     if !(*virt && m.0.def.is_virtual()) {
                         self.pass(Fun::Code(*m, 0), &mut v);
-                    } else if m.any() && !m.0.args.is_empty() {
+                    } else if m.any() && self.selects(*m) {
                         v.push(Look::Row(Row::Meth(*m)));
                     }
                 }
                 Op::Call(c) if !c.by_class => self.pass(Fun::Code(c.m, c.lent), &mut v),
-                Op::Call(c) if c.m.any() && !c.m.0.args.is_empty() => v.push(Look::Row(Row::Meth(c.m))),
+                Op::Call(c) if c.m.any() && self.selects(c.m) => v.push(Look::Row(Row::Meth(c.m))),
                 Op::New(m) => self.pass(Fun::New(*m), &mut v),
                 _ => {}
             }
@@ -571,7 +572,7 @@ impl Program {
         let mut all: HashSet<Ty> = HashSet::new();
         let mut add = |t: Ty| {
             fn all_of(t: Ty, all: &mut HashSet<Ty>) {
-                for t in t.chain() {
+                for t in std::iter::successors(Some(t), |t| t.above()) {
                     if !all.insert(t) {
                         break;
                     }
@@ -581,7 +582,7 @@ impl Program {
                             a.iter().for_each(|t| all_of(*t, all));
                             // A generic type can be asked for its definition.
                             if !a.is_empty() {
-                                all.insert(Ty::def(d, &[]));
+                                all_of(Ty::def(d, &[]), all);
                             }
                         }
                         Kind::Array(t) | Kind::Multi(t, _) | Kind::ByRef(t) | Kind::Ptr(t) => all_of(t, all),
@@ -605,7 +606,7 @@ impl Program {
         // A class, then all below it, so that a class and its subclasses are a range.
         let mut below: HashMap<Option<Ty>, Vec<Ty>> = HashMap::new();
         for t in &all {
-            below.entry(t.parent()).or_default().push(*t);
+            below.entry(t.above()).or_default().push(*t);
         }
         below.values_mut().for_each(|v| v.sort_by_cached_key(|t| t.exact()));
         self.classes.push(Ty::object());

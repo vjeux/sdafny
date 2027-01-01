@@ -1,0 +1,35 @@
+namespace sdafny
+
+// DryIoc, the container that puts OmniSharp's server together. It keeps what it has to make as an expression, which it interprets when something is asked for the first time, and turns into code after that. Nothing makes code here while the program runs, so it goes on to interpret it.
+
+// called: MadeExpression OmniSharp.Extensions.JsonRpc FastExpressionCompiler.LightExpression.Expression
+// uses: FastExpressionCompiler.LightExpression.Expression.Constant(System.Object)
+// uses: DryIoc.FactoryDelegateCompiler.CompileToFactoryDelegate(FastExpressionCompiler.LightExpression.Expression,System.Boolean,System.Boolean)
+// uses: DryIoc.Interpreter.TryInterpretAndUnwrapContainerException(DryIoc.IResolverContext,FastExpressionCompiler.LightExpression.Expression,System.Boolean,System.Object&)
+// makes: OmniSharp.Extensions.JsonRpc DryIoc.Interpreter+ParentLambdaArgs
+// names: OmniSharp.Extensions.JsonRpc DryIoc.FactoryDelegate
+// names: OmniSharp.Extensions.JsonRpc FastExpressionCompiler.LightExpression.Expression
+// place: KEPT_EXPRESSION OmniSharp.Extensions.JsonRpc DryIoc.Interpreter+ParentLambdaArgs.ParamExprs
+/// An object with the expression in it, and a delegate that has this object: see `factoryRun`.
+/// .NET: FastExpressionCompiler.LightExpression.ExpressionCompiler.TryCompileBoundToFirstClosureParam(System.Type,FastExpressionCompiler.LightExpression.Expression,System.Collections.Generic.IReadOnlyList`1<FastExpressionCompiler.LightExpression.ParameterExpression>,System.Type[],System.Type)
+pub fn factoryMake(t: Type, e: MadeExpression, parameters: IReadOnlyList, types: Arr, ret: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    if classIn(t.r) != C_FactoryDelegate { missingClass("an expression of the container as code for ", classIn(t.r)) }
+    let sf = th.enter(2, vm)
+    vm.root(sf, e.r)
+    let k = alloc(C_Interpreter_ParentLambdaArgs, fact(C_Interpreter_ParentLambdaArgs, F_SIZE), vm, mut th)?
+    vm.putL(k, KEPT_EXPRESSION, e.r)
+    published()
+    vm.root(sf, k)
+    let c = MadeExpression.Constant_Object(Object { r: k }, vm, mut th)?
+    vm.root(sf, c.r)
+    leave(Object { r: FactoryDelegateCompiler.CompileToFactoryDelegate_Expression_Boolean_Boolean(MadeExpression { r: c.r }, true, false, vm, mut th)?.r }, sf, mut th)
+}
+/// What such a delegate does: it gives its object, or what the expression in it makes.
+/// .NET: DryIoc.Registrator.ToFactoryDelegate(System.Object,DryIoc.IResolverContext)
+pub fn factoryRun(o: Object, r: IResolverContext, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    if o.r == 0 || vm.cls(o.r) != C_Interpreter_ParentLambdaArgs { return o }
+    let sf = th.enter(2, vm)
+    let at = Loc { o: sf, k: 0 }
+    if !Interpreter.TryInterpretAndUnwrapContainerException(r, MadeExpression { r: vm.getL(o.r, KEPT_EXPRESSION) }, true, at, vm, mut th)? { missing("an expression that the container does not interpret") }
+    leave(Object { r: vm.ld(sf) }, sf, mut th)
+}

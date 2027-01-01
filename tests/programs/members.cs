@@ -29,6 +29,7 @@ interface IRequest<out T> { }
   public int? Count { get; set; }
   private int secret = 42;
   public static int Shared { get; private set; } = 11;
+  public static readonly string Words = "some " + Shared; public static int? Maybe = 3, None; internal static Derived.Point Where = new(7, 8); static readonly Base One = new Derived();
 }
 [Note("derived", Kind = typeof(List<string>), Shade = Color.Green, Any = Color.Blue)]
 class Derived : Base, IRequest<string>, IEquatable<Derived> {
@@ -43,6 +44,8 @@ class Derived : Base, IRequest<string>, IEquatable<Derived> {
   [Note("plain")] public string Say(string a, int b, double c) => $"{Title} {a} {b} {c}";
   public void Fail() => throw new InvalidOperationException("it failed");
   public static T Same<T>(T x) where T : class => x;
+  [Note("many")] public static string Many(string a, int b, Point c, object d, int? e, Color f, int g, long h) { return $"{a} {b} {c} {d} {e} {f} {g} {h}"; }
+  public Derived(string a, string b, int c, IEnumerable<string> d, double e, string f) { Title = a + b + c + string.Join("", d) + e + f; }
   public static string Pair<T, U>(T a, U b) => $"{typeof(T).Name} {a}, {typeof(U).Name} {b}";
   public struct Point { public int X { get; set; } public int Y { get; set; } public Point(int x, int y) { X = x; Y = y; } public override string ToString() => $"({X}, {Y})"; }
 }
@@ -78,10 +81,18 @@ static class Program {
     t.GetProperty("Count").SetValue(d, 77);
     Console.WriteLine($"  {d.Count} {t.GetProperty("Count").GetValue(d)} {t.GetProperty("Item").GetValue(d, new object[] { 4 })} {typeof(Base).GetProperty("Shared").GetValue(null)}");
     Console.WriteLine("  " + t.GetMethod("Say").Invoke(d, new object[] { "x", 3, 2.5 }));
+    var many = new object[] { "m", 1, new Derived.Point(5, 6), "obj", null, Color.Green, 40, 8L };
+    Console.WriteLine("  " + t.GetMethod("Many").Invoke(null, many) + " " + many[6]);
+    many[4] = 9; many[3] = null;
+    Console.WriteLine("  " + t.GetMethod("Many").Invoke(null, many) + " " + many[6]);
+    Console.WriteLine("  " + ((Derived)t.GetConstructors().Single(c => c.GetParameters().Length == 6).Invoke(new object[] { "a", "b", 3, new List<string> { "x", "y" }, 1.5, null })).Title);
     try { t.GetMethod("Fail").Invoke(d, null); } catch (TargetInvocationException e) { Console.WriteLine("  " + e.InnerException.GetType() + " " + e.InnerException.Message); }
     try { t.GetMethod("Say").Invoke(d, new object[] { 1, 2, 3 }); } catch (ArgumentException e) { Console.WriteLine("  " + e.Message); }
     try { t.GetMethod("Say").Invoke(d, new object[] { "1" }); } catch (TargetParameterCountException e) { Console.WriteLine("  " + e.Message); }
     try { t.GetMethod("Say").Invoke(null, new object[] { "1", 2, 3.0 }); } catch (TargetException e) { Console.WriteLine("  " + e.Message); }
+    foreach (var f in typeof(Base).GetFields(All)) Console.WriteLine($"  {f.Name} = {f.GetValue(f.IsStatic ? null : d) ?? "null"}");
+    typeof(Base).GetField("secret", All).SetValue(d, 43); t.GetField("<Title>k__BackingField", All).SetValue(d, "new title");
+    Console.WriteLine("  " + typeof(Base).GetField("secret", All).GetValue(d) + " " + d.Title);
     Console.WriteLine("  " + Activator.CreateInstance(typeof(Derived.Point)) + " " + Activator.CreateInstance(typeof(Derived.Point), 3, 4) + " " + ((Derived)Activator.CreateInstance(t)).Title + " " + ((Derived)Activator.CreateInstance(t, "three", 1, Color.Green)).Name);
 
     Console.WriteLine("generic");

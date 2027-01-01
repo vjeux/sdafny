@@ -2061,7 +2061,8 @@ impl Builder {
         if t.is_delegate() {
             let Val::Func(f, virt) = vals[1] else { return self.missing("a delegate for an unknown method") };
             let o = self.to(vals[0].clone(), Ty::object());
-            let o = self.make(t, Op::Delegate(t, f, virt), vec![o]);
+            // Nobody overrides a method of a struct.
+            let o = self.make(t, Op::Delegate(t, f, virt && !f.0.owner.is_value()), vec![o]);
             return self.push(o, t);
         }
         if t == Ty::string() {

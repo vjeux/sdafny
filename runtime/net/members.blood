@@ -8,7 +8,11 @@ namespace sdafny
 pub const MORE_AT: u32 = TYPES_AT + (CLASS_COUNT + MORE_TYPES) * TYPE_WORDS
 const BUCKETS: u32 = 8192
 const RECORDS: u32 = MORE_AT + 256 + BUCKETS
+// A record has its kind, two numbers, how many arguments, up to 16 of them, then the flags and the class above it, which are worked out once, and the next record with the same hash.
 const RECORD: u32 = 24
+// Both are 0 until somebody asks: the flags have a bit more, and the number of the class is one higher.
+const RECORD_FLAGS: u32 = 20
+const RECORD_BASE: u32 = 21
 
 /// A place in the bytes of the tables `k`.
 struct Cursor { at: u64, k: u32 }
@@ -140,7 +144,7 @@ const R_LIST: u32 = 8
         c = vm.ld(r + 23)
     }
     let n = vm.ld(G_MORE)
-    if n >= MORE_TYPES || l.len() > 18 { vm.unspin(G_MORE_LOCK); missing("so many types that only the running program knows") }
+    if n >= MORE_TYPES || l.len() > 16 { vm.unspin(G_MORE_LOCK); missing("so many types that only the running program knows") }
     c = CLASS_COUNT + n
     let r = recordOf(c)
     vm.st(r, kind)
@@ -321,6 +325,14 @@ const R_LIST: u32 = 8
 @overflow(wrap) pub fn kindOfType(c: u32, vm: VM) -> u32 needs { Os } {
     if !isMade(c) { return fact(c, F_KIND) }
     let r = recordOf(c)
+    let has = vm.ldv(r + RECORD_FLAGS)
+    if has != 0 { return has & ~K_MADE }
+    let v = kindOfMade(c, vm)
+    vm.stv(r + RECORD_FLAGS, v | K_MADE)
+    v
+}
+@overflow(wrap) fn kindOfMade(c: u32, vm: VM) -> u32 needs { Os } {
+    let r = recordOf(c)
     let kind = vm.ld(r)
     if kind == R_ARRAY { return K_ARRAY_OF_REFS | (0x1d << K_ELEMENT_AT) }
     if kind == R_MULTI { return K_ARRAY_OF_REFS | (0x14 << K_ELEMENT_AT) | (vm.ld(r + 2) << K_RANK_AT) }
@@ -341,6 +353,14 @@ const R_LIST: u32 = 8
 /// The class that a type extends, 0 if there is none.
 @overflow(wrap) pub fn baseOf(c: u32, vm: VM) -> u32 needs { Os } {
     if !byTables(c, vm) { return fact(c, F_SUPER) }
+    if !isMade(c) { return baseIn(c, vm) }
+    let has = vm.ldv(recordOf(c) + RECORD_BASE)
+    if has != 0 { return has - 1 }
+    let b = baseIn(c, vm)
+    vm.stv(recordOf(c) + RECORD_BASE, b + 1)
+    b
+}
+@overflow(wrap) fn baseIn(c: u32, vm: VM) -> u32 needs { Os } {
     let kind = recordKind(c, vm)
     if kind == R_ARRAY || kind == R_MULTI { return C_Array }
     if kind >= R_BYREF { return 0 }

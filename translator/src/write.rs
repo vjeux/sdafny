@@ -258,7 +258,7 @@ fn dispatch(p: &Program) -> String {
         let ret = m.sig().ret;
         let (mut define, args) = passed(p, &takes[1..]);
         define.insert(0, format!("this: {}", p.names.ty(m.0.owner)));
-        if !m.0.args.is_empty() {
+        if slot.select {
             define.push("sel: u32".into());
         }
         define.extend(ends(slot.fx, true));
@@ -311,10 +311,10 @@ fn dispatch(p: &Program) -> String {
             writeln!(s, "{pad}    _ => fail noMethod(k),").unwrap();
             writeln!(s, "{pad}}}").unwrap();
         };
-        if m.0.args.is_empty() {
+        if !slot.select {
             arms(&slot.arms, "    ", &mut s);
         } else {
-            // A generic method: the types of the call, the class, which function runs, and its row. LINQ has thousands of such pairs.
+            // The exact method of the call, the class, which function runs, and its row. LINQ has thousands of such pairs.
             let mut code: Vec<String> = vec![];
             let mut at: HashMap<String, u32> = HashMap::new();
             let mut lists: Vec<(u32, Vec<[u32; 3]>)> = vec![];
@@ -388,7 +388,7 @@ fn delegates(p: &Program) -> String {
         define.insert(0, format!("this: {name}"));
         let mut all = define.clone();
         all.extend(ends(fx, true));
-        let row = l.iter().any(|x| if x.virt { !x.m.0.args.is_empty() } else { p.context(Fun::Code(x.m, 0)) == Context::Given });
+        let row = l.iter().any(|x| if x.virt { p.selects(x.m) } else { p.context(Fun::Code(x.m, 0)) == Context::Given });
         writeln!(s, "// {t}\n@overflow(wrap) pub fn {name}.Invoke_v({}){} {{", all.join(", "), head(fx, &p.names.ty(ret))).unwrap();
         writeln!(s, "    if this.r == 0 {{ fail nullRef() }}\n    let o = vm.getL(this.r, {tgt})").unwrap();
         if row {
@@ -400,7 +400,7 @@ fn delegates(p: &Program) -> String {
                 let slot = &p.slots[&x.m];
                 let mut v = vec![format!("{} {{ r: o }}", p.names.ty(x.m.0.owner))];
                 v.extend(args.iter().zip(x.m.takes().iter().skip(1)).map(|(a, t)| fit(p, a, *t)));
-                if !x.m.0.args.is_empty() {
+                if slot.select {
                     v.push("cx".into());
                 }
                 v.extend(ends(slot.fx, false));
@@ -448,7 +448,7 @@ fn delegates(p: &Program) -> String {
     s
 }
 
-/// Runs the initializer of each class when it is first used.
+/// Runs the initializer of each class when it is first used. Those whose static fields the program reads by their names are found by their number, too.
 fn starts(p: &Program) -> String {
     let mut s = String::from("// The initializers of classes. Each one runs when the class is first used, once.\n\n");
     let mut all: Vec<Ty> = p.r.started.iter().copied().collect();
@@ -466,6 +466,11 @@ fn starts(p: &Program) -> String {
     s.push_str("\n/// The same for a class that the row of shared code names, by the place of its static fields.\npub fn startAt(at: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {\n    if vm.started(at) { return }\n    match at {\n");
     for t in all.iter().filter(|t| !t.args().is_empty()) {
         writeln!(s, "        {} => {}(vm, mut th)?,", p.statics[t].at, p.starter(*t)).unwrap();
+    }
+    s.push_str("        _ => {},\n    }\n}\n/// The same for a class whose static fields the program finds by their names.\npub fn startClass(c: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {\n    match c {\n");
+    let read: std::collections::HashSet<Ty> = crate::reflect::members().fields.iter().filter(|f| f.1.is_static()).map(|f| f.0).collect();
+    for t in all.iter().filter(|t| read.contains(t)) {
+        writeln!(s, "        {} => {}(vm, mut th)?,", p.id(*t), p.starter(*t)).unwrap();
     }
     s.push_str("        _ => {},\n    }\n}\n");
     s
@@ -650,6 +655,17 @@ fn tables(p: &Program) -> String {
         }
         v
     });
+    // Where the references of an object are: how many, and the word of each. Classes with the same ones share a list.
+    let mut lists: HashMap<Vec<u32>, u32> = HashMap::from([(vec![], 0)]);
+    refs.push(0);
+    let mut refs_at = |l: Vec<u32>| {
+        *lists.entry(l).or_insert_with_key(|l| {
+            let at = refs.len() as u32;
+            refs.push(l.len() as u32);
+            refs.extend(l);
+            at
+        })
+    };
     for (i, t) in p.classes.iter().enumerate() {
         let id = i as u32;
         let object = i > 0 && !t.0.open && !t.is_interface() && !matches!(t.0.k, Kind::ByRef(_) | Kind::Ptr(_) | Kind::Missing(_)) && !t.is_void() && !(t.args().is_empty() && t.tdef().is_some_and(|d| d.params > 0));
@@ -671,7 +687,7 @@ fn tables(p: &Program) -> String {
                 }
             }
         }
-        let parent = t.parent().and_then(|x| p.ids.get(&x)).copied().unwrap_or(0);
+        let parent = t.above().and_then(|x| p.ids.get(&x)).copied().unwrap_or(0);
         let elem = match t.0.k {
             Kind::Array(e) | Kind::Multi(e, _) => p.ids.get(&e).copied().unwrap_or(0),
             _ => 0,
@@ -699,8 +715,7 @@ fn tables(p: &Program) -> String {
             }
         }
         let flags = (bits as u32) << 31 | (p.r.is_made(*t) as u32) << 30 | more | (class as u32) << 8 | (t.is_value() as u32) << 9 | (t.is_interface() as u32) << 10 | (t.underlying().is_some() as u32) << 11 | element_kind(*t) << 16 | rank << 24;
-        facts.extend([if i > 0 { parent } else { 0 }, p.last[i], size, if i > 0 { kind | flags } else { 0 }, refs.len() as u32, rows_of.len() as u32, fits.len() as u32, elem]);
-        refs.extend(l);
+        facts.extend([if i > 0 { parent } else { 0 }, p.last[i], size, if i > 0 { kind | flags } else { 0 }, refs_at(l), rows_of.len() as u32, fits.len() as u32, elem]);
         let inner = t.nullable_of().or(t.underlying().map(Ty::prim));
         let whole = match t.0.k {
             Kind::Def(d, [_, ..]) => Some(Ty::def(d, &[])),
@@ -716,7 +731,8 @@ fn tables(p: &Program) -> String {
             rows_of.extend(up);
         }
     }
-    facts.extend([0, 0, 0, 0, refs.len() as u32, rows_of.len() as u32, fits.len() as u32, 0]);
+    facts.extend([0, 0, 0, 0, 0, rows_of.len() as u32, fits.len() as u32, 0]);
+    drop(refs_at);
     for (n, at) in natives::places().into_iter().chain(natives::added_places()).chain(p.own_places.iter().cloned()) {
         writeln!(s, "pub const {n}: u32 = {at}").unwrap();
     }
@@ -980,6 +996,9 @@ fn members(p: &Program) -> String {
                 };
                 let mut v = vec![format!("{} {{ r: o }}", p.names.ty(m.shape().0.owner))];
                 v.extend(args.iter().zip(m.shape().takes().iter().skip(1)).map(|(a, t)| fit(p, a, *t)));
+                if slot.select {
+                    v.push(p.rows.get(&Row::Meth(m)).copied().unwrap_or(0).to_string());
+                }
                 v.extend(ends(slot.fx, false));
                 format!("{}({}){}", slot.name, v.join(", "), q(slot.fx))
             } else {

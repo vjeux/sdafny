@@ -563,7 +563,7 @@ impl Emit<'_> {
                 let virt = *virt && m.0.def.is_virtual();
                 let f = Fun::Code(*m, 0);
                 let (code, row) = if virt {
-                    let row = if m.0.args.is_empty() { None } else if m.any() { Some(self.row(Look::Row(Row::Meth(*m)))) } else { Some(self.p.rows[&Row::Meth(*m)].to_string()) };
+                    let row = if !self.p.selects(*m) { None } else if m.any() { Some(self.row(Look::Row(Row::Meth(*m)))) } else { Some(self.p.rows.get(&Row::Meth(*m)).copied().unwrap_or(0).to_string()) };
                     (Fun::Code(m.shape(), 0), row)
                 } else {
                     (self.p.code(f), self.given(f))
@@ -655,10 +655,10 @@ impl Emit<'_> {
         if c.by_class {
             let s = c.m.shape();
             let Some(slot) = self.p.slots.get(&s) else { return self.absent(&c.m.to_string(), ret) };
-            let (name, fx) = (slot.name.clone(), slot.fx);
+            let (name, fx, select) = (slot.name.clone(), slot.fx, slot.select);
             let want: Vec<Option<Ty>> = s.takes().iter().map(|t| Some(*t)).collect();
             let mut v = self.texts(args, &want);
-            if !c.m.0.args.is_empty() {
+            if select {
                 v.push(if c.m.any() { self.row(Look::Row(Row::Meth(c.m))) } else { self.p.rows.get(&Row::Meth(c.m)).copied().unwrap_or(0).to_string() });
             }
             self.args_end(fx, &mut v);

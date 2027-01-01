@@ -516,8 +516,8 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
 @inline(always) @overflow(wrap) fn children(o: u32, c: u32, color: u32, vm: VM, mut work: Vec<u32>) {
     let l: [u32] = CLASS_REFS
     let k = fact(c, F_REFS)
-    let end = fact(c + 1, F_REFS)
-    while k < end { reach(vm.ld(o + l[k.to_u64()]), color, vm, mut work); k += 1 }
+    let end = k + l[k.to_u64()]
+    while k < end { k += 1; reach(vm.ld(o + l[k.to_u64()]), color, vm, mut work) }
 }
 @overflow(wrap) fn trace(color: u32, vm: VM, mut work: Vec<u32>) -> u64 {
     let words: u64 = 0
