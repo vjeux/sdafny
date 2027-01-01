@@ -1,0 +1,8 @@
+namespace sdafny
+
+// The object that .NET keeps a hash in, see hashes.blood. The array with the bytes stands in the place of the object for the handle of Windows' library.
+
+// called: HashKeeper System.Security.Cryptography System.Security.Cryptography.HashProviderCng
+// makes: System.Security.Cryptography.HashProviderCng
+// place: HASH_BYTES System.Security.Cryptography.HashProviderCng._hHash
+// place: HASH_SIZE System.Security.Cryptography.HashProviderCng._hashSize

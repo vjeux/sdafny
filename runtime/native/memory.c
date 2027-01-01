@@ -1,6 +1,10 @@
 // The memory of the heap, and what Blood cannot say about it: large pieces at once, and parts of words. All numbers are
 // positions in the heap. The Blood side is in memory.blood.
 #define _GNU_SOURCE
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0A00 // Windows 10
+#endif
 // What .NET's C sources get instead, see below: these names stand for others in all files. On a Mac dotnet/macos/names.h does that, without `strerror_r` and `aligned_alloc`: there .NET gives the first one a place for its answer and doesn't use the second one.
 #undef malloc
 #undef calloc
@@ -264,7 +268,153 @@ int sd_commit(size_t bytes) { return mprotect(heap, bytes, PROT_READ | PROT_WRIT
 int sd_shield(void) { return mprotect(heap, 16384, PROT_READ); }
 
 #else
-#error "The version for Windows is not written yet."
+// The version for Windows. .NET's library calls the system by itself there, so there are no C sources of it that need memory of their own.
+#include <windows.h>
+
+// Windows counts memory as soon as somebody may use it, and gives no more than there is, together with its page file. So nothing has memory at the start. A thread that touches a place without it gets here (`touched`), and goes on when it has some:
+// that is what Linux and macOS do by themselves. Places that nobody may use, because `sd_commit` and `sd_extend` have not named them, stay an error, as there. The system itself does not come here when it writes to such a place, see `sd_ready`.
+enum { PIECE = 1 << 20, UNIT = 1 << 15 }; // how much comes at once, and the unit of `named`: a block of the collector
+static size_t rounded(size_t n, size_t to) { return (n + to - 1) & -to; }
+static unsigned char *named; // a bit for each unit of the heap
+static int may(size_t at) { return __atomic_load_n(&named[at / UNIT / 8], __ATOMIC_ACQUIRE) >> (at / UNIT % 8) & 1; }
+static void say(const char *m) { DWORD w; WriteFile(GetStdHandle(STD_ERROR_HANDLE), m, (DWORD) strlen(m), &w, 0); }
+/// Gives the piece around a place memory. False if nobody may use that place.
+static int come(size_t at) {
+  if (at >= whole || !may(at)) return 0;
+  size_t from, n;
+  for (from = at & -(size_t) UNIT; from % PIECE != 0 && may(from - UNIT); from -= UNIT);
+  for (n = UNIT; (from + n) % PIECE != 0 && from + n < whole && may(from + n); n += UNIT);
+  if (!VirtualAlloc(heap + from, n, MEM_COMMIT, PAGE_READWRITE)) { say("Out of memory.\n"); TerminateProcess(GetCurrentProcess(), 134); }
+  return 1;
+}
+static LONG CALLBACK touched(EXCEPTION_POINTERS *e) {
+  const EXCEPTION_RECORD *r = e->ExceptionRecord;
+  if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2 || r->ExceptionInformation[0] > 1) return EXCEPTION_CONTINUE_SEARCH;
+  return come(r->ExceptionInformation[1] - (size_t) heap) ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
+}
+/// Before the system writes to the heap: these bytes need memory now. Only reads, so that nobody else's writes are lost.
+void sd_ready(const volatile char *p, size_t n) {
+  if (!n || p < heap || p >= heap + whole) return;
+  for (const volatile char *q = p; q < p + n; q += 4096) (void) *q;
+  (void) p[n - 1];
+}
+
+int sd_reserve(size_t most, size_t bytes) {
+  // In the place where it is on all systems. Without that the numbers of pointers would be others.
+  heap = VirtualAlloc(BASE, whole = most, MEM_RESERVE, PAGE_READWRITE);
+  if (!heap) heap = VirtualAlloc(BASE, whole = rounded(bytes, PAGE), MEM_RESERVE, PAGE_READWRITE);
+  named = heap ? VirtualAlloc(0, whole / UNIT / 8 + 1, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) : 0;
+  return named && AddVectoredExceptionHandler(1, touched) ? 0 : -1;
+}
+/// Names a part of the heap that may be used from now on.
+int sd_extend(size_t at, size_t bytes) {
+  if (at + bytes > whole) return -1;
+  for (size_t u = at / UNIT, z = rounded(at + bytes, UNIT) / UNIT; u < z; u++) __atomic_fetch_or(&named[u / 8], (unsigned char) (1 << u % 8), __ATOMIC_RELEASE);
+  return 0;
+}
+int sd_commit(size_t bytes) { return sd_extend(0, bytes); }
+int sd_shield(void) { DWORD old; return VirtualProtect(heap, 16384, PAGE_READONLY, &old) ? 0 : -1; }
+/// The next one who touches it gets new memory, with zeros.
+void sd_give_back(size_t at, size_t bytes) { VirtualFree(heap + at, bytes, MEM_DECOMMIT); }
+size_t sd_limit(void) { return 0; }
+
+/// The native stack of threads that start from now on: addresses, which get memory when the stack grows. Blood asks this function for 8 MiB for each, because it stands in front of the one of the system.
+static size_t stacks;
+void sd_stacks(size_t bytes) { stacks = bytes; }
+HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, void *x, DWORD flags, DWORD *id) __asm__("CreateThread");
+HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, void *x, DWORD flags, DWORD *id) {
+  return CreateRemoteThread(GetCurrentProcess(), a, stack < stacks ? rounded(stacks, PAGE) : stack, f, x, flags | STACK_SIZE_PARAM_IS_A_RESERVATION, id);
+}
+
+/// Here this is the last error of the system, which .NET's library asks for.
+int sd_errno(void) { return (int) GetLastError(); }
+void sd_errno_set(int e) { SetLastError((DWORD) e); }
+int sd_processors(void) { DWORD_PTR own, all; DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS); if (GetActiveProcessorGroupCount() == 1 && GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) n = (DWORD) __builtin_popcountll(own); return n > 0 ? (int) n : 1; }
+
+/// Memory that the collector does not know, in the heap's block: see the version for the other systems. Sizes are powers of two, and what is freed is kept for the next one.
+enum { SIZES = 30, HEAD = 16, NATIVE = 1 << 29 };
+#define NATIVE_AT ((size_t) 0xf6000000ull * 4)
+typedef struct Free { struct Free *next; } Free;
+static SRWLOCK native = SRWLOCK_INIT;
+static Free *given[SIZES];
+static size_t used;
+void *sd_malloc(size_t n) {
+  int k = 5;
+  while (k < SIZES && (size_t) 1 << k < n + HEAD) k++;
+  if (k == SIZES) return 0;
+  size_t bytes = (size_t) 1 << k;
+  AcquireSRWLockExclusive(&native);
+  char *p = (char *) given[k];
+  if (p) given[k] = given[k]->next;
+  else if (used + bytes <= NATIVE && !sd_extend(NATIVE_AT + used, bytes)) p = heap + NATIVE_AT + used, used += bytes;
+  ReleaseSRWLockExclusive(&native);
+  if (!p) return 0;
+  *(size_t *) p = (size_t) k;
+  // Whoever gets it may give it to the system.
+  sd_ready(p, bytes < 1 << 16 ? bytes : 1 << 16);
+  return p + HEAD;
+}
+void sd_free(void *p) {
+  if (!p) return;
+  Free *f = (Free *) ((char *) p - HEAD);
+  size_t k = *(size_t *) f;
+  AcquireSRWLockExclusive(&native);
+  f->next = given[k];
+  given[k] = f;
+  ReleaseSRWLockExclusive(&native);
+}
+
+/// Calls from the system, as on the other systems. Here there is one kind: Ctrl+C and its like, with a thread of the system for each.
+static SRWLOCK one_call = SRWLOCK_INIT, calls = SRWLOCK_INIT;
+static CONDITION_VARIABLE called = CONDITION_VARIABLE_INIT, answered = CONDITION_VARIABLE_INIT;
+static int call[3], reply, state; // 0: nothing, 1: there is a call, 2: there is a reply
+static BOOL WINAPI on_control(DWORD what) {
+  AcquireSRWLockExclusive(&one_call);
+  AcquireSRWLockExclusive(&calls);
+  call[0] = 3; call[1] = (int) what; call[2] = 0;
+  state = 1;
+  WakeConditionVariable(&called);
+  while (state != 2) SleepConditionVariableSRW(&answered, &calls, INFINITE, 0);
+  int r = reply;
+  state = 0;
+  ReleaseSRWLockExclusive(&calls);
+  ReleaseSRWLockExclusive(&one_call);
+  return r != 0;
+}
+void sd_next_call(int *to) {
+  AcquireSRWLockExclusive(&calls);
+  while (state != 1) SleepConditionVariableSRW(&called, &calls, INFINITE, 0);
+  int c[3] = {call[0], call[1], call[2]};
+  state = 3;
+  ReleaseSRWLockExclusive(&calls);
+  memcpy(to, c, sizeof c);
+}
+void sd_answer(int r) {
+  AcquireSRWLockExclusive(&calls);
+  reply = r;
+  state = 2;
+  WakeConditionVariable(&answered);
+  ReleaseSRWLockExclusive(&calls);
+}
+/// -1 takes the function away again.
+int sd_control(int add) { return SetConsoleCtrlHandler(on_control, add); }
+void sd_listen(int kind) { (void) kind; }
+
+int64_t sd_write(int fd, const void *b, size_t n) { DWORD w = 0; return WriteFile(GetStdHandle(fd == 2 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE), b, (DWORD) n, &w, 0) ? (int64_t) w : -1; }
+const void *sd_memchr(const void *b, int c, size_t n) { return memchr(b, c, n); }
+int64_t sd_clock(int id) {
+  if (!id) { FILETIME t; GetSystemTimePreciseAsFileTime(&t); return ((int64_t) ((uint64_t) t.dwHighDateTime << 32 | t.dwLowDateTime) - 116444736000000000ll) * 100; }
+  static int64_t each;
+  LARGE_INTEGER c, f;
+  if (!each) { QueryPerformanceFrequency(&f); each = f.QuadPart; }
+  QueryPerformanceCounter(&c);
+  return c.QuadPart / each * 1000000000ll + c.QuadPart % each * 1000000000ll / each;
+}
+void sd_yield(void) { SwitchToThread(); }
+uint64_t sd_physical(void) { MEMORYSTATUSEX m = {.dwLength = sizeof m}; return GlobalMemoryStatusEx(&m) ? m.ullTotalPhys : 1ull << 32; }
+void sd_exit(int code) { ExitProcess((UINT) code); }
+/// As .NET ends a program there when nobody catches an exception.
+void sd_abort(void) { TerminateProcess(GetCurrentProcess(), 0xE0434352); }
 #endif
 
 /// A view of the heap, as Blood has it: the address and `n` elements.
@@ -310,6 +460,7 @@ MOVE(32) MOVE(16) MOVE(8) COPY(sd_words_at)
 /// Copies references: `n` counts them. The ranges may overlap.
 void sd_move_refs(void *to, const void *from, size_t n) { sd_words_at(to, from, n); }
 
+#if !defined(_WIN32)
 /// What the runtime says by itself.
 int64_t sd_write(int fd, const void *b, size_t n) { return write(fd, b, n); }
 const void *sd_memchr(const void *b, int c, size_t n) { return memchr(b, c, n); }
@@ -352,6 +503,8 @@ void sd_abort(void) {
 #endif
   abort();
 }
+
+#endif
 
 // ---------------------------------------------------------------- the processor
 

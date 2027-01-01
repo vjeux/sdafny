@@ -759,6 +759,9 @@ pub fn constant(m: Meth) -> Option<Opd> {
         ("System.Runtime.InteropServices", "Marshal", "get_SystemDefaultCharSize") => int(1),
         // A setting for programs that call Apple's own libraries.
         ("System.Threading", "AutoreleasePool", "get_EnableAutoreleasePool") => no,
+        // Settings on Windows: whether its own pool of threads does the work, and its own library for languages compares texts. Both are off.
+        ("System.Threading", "ThreadPool", "get_UseWindowsThreadPool") => no,
+        ("System.Globalization", "GlobalizationMode", "get_UseNls") => no,
         ("System", "OperatingSystem", "IsBrowser" | "IsAndroid" | "IsIOS" | "IsTvOS" | "IsMacCatalyst" | "IsWasi" | "IsFreeBSD" | "IsWatchOS") if m.0.def.sig().params.is_empty() => no,
         ("System", "OperatingSystem", "IsWindows") if target() != System::Windows => no,
         ("System", "OperatingSystem", "IsMacOS") if target() != System::Mac => no,

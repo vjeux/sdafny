@@ -1,0 +1,6 @@
+namespace sdafny
+
+// What is only so on Windows.
+
+/// Whether the system asks for no language in particular.
+pub fn speaksPlainly(vm: VM) -> bool { false }

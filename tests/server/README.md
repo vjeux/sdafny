@@ -40,3 +40,5 @@ A third of Dafny's integration tests, 643 files, gave 69,969 answers.
 ```
 editor --files LIST --out OUT --par 40 --again -- dafny server OPTIONS -- sdafny server OPTIONS
 ```
+
+With `--update-throttling 0` among the options a server says each state. Otherwise it looks at its state every 100 milliseconds and says nothing if that is what it said last, so how fast it is decides which version of a file stands in the last message. On `triggers/matrix-accesses-are-triggers.dfy` Dafny mostly says that proof results are for version 4, and sDafny sometimes for version 2, with the same results.
