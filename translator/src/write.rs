@@ -159,9 +159,10 @@ pub fn program(p: &Program, starts_with: &[Vec<Meth>], one: bool, out: &Path) {
     println!("{n} functions, {} classes, {} rows, {} virtual methods", p.classes.len() - 1, p.rows.len(), p.slots.len());
 }
 
-/// A file of Blood has at most 16 MiB. A larger one becomes several, cut in front of a definition.
+/// A file of Blood has at most 16 MiB. And for each method of a type Blood looks through all others in the file: 20,000 of them take 77 seconds, and in files with 500 each 0.5 seconds. So a large file becomes several, cut in front of a definition.
 fn split(s: &str) -> Vec<String> {
-    const MOST: usize = 12 << 20;
+    const MOST: usize = 1 << 20;
+    const MANY: usize = 1000;
     // Where definitions begin.
     let (mut starts, mut at, mut before) = (vec![], 0, "");
     for l in s.split_inclusive('\n') {
@@ -173,13 +174,15 @@ fn split(s: &str) -> Vec<String> {
     }
     starts.push(s.len());
     let mut out = vec![];
-    let mut now = String::from(&s[..starts[0]]);
+    let (mut now, mut count) = (String::from(&s[..starts[0]]), 0);
     for w in starts.windows(2) {
         // A single definition can be larger than what is usual for a file.
-        if now.len() + w[1] - w[0] > MOST && now.len() > 1 << 20 {
+        if count > 0 && (now.len() + w[1] - w[0] > MOST || count == MANY) {
             out.push(std::mem::replace(&mut now, String::from("namespace sdafny\n\n")));
+            count = 0;
         }
         now.push_str(&s[w[0]..w[1]]);
+        count += 1;
     }
     out.push(now);
     out.iter().for_each(|f| assert!(f.len() < 16 << 20, "a definition is too large for a file"));
@@ -253,8 +256,8 @@ fn exact_row(p: &Program, m: Meth) -> Option<String> {
     p.rows.get(&row_for(m)?).map(|r| r.to_string())
 }
 
-/// Blood goes over functions that call each other again and again, until it knows what each of them changes. One with thousands of calls is looked at nearly every time, and all of them with it: that took most of the time of a build. So a `match` with more arms than this becomes several functions, and one that chooses between them.
-const ARMS: usize = 200;
+/// Blood goes over functions that call each other again and again, until it knows what each of them changes. One with thousands of calls is looked at nearly every time, and all of them with it: that took most of the time of a build. So a `match` with more arms than this becomes several functions, and one that chooses between them. Blood could put them together again, but then Clang takes ten times as long.
+const ARMS: usize = 256;
 /// The arms of a `match` on `i`, which begin with the number `first` and have no gaps, and what happens to any other number. Returns the text, and the functions for the parts. `define` and `pass` are what those take besides `i`.
 fn match_on(name: &str, head: &str, tail: &str, define: &[String], pass: &[String], first: usize, arms: &[String], other: &str, pad: &str) -> (String, String) {
     let list = |from: usize, l: &[String], pad: &str| {
@@ -266,7 +269,7 @@ fn match_on(name: &str, head: &str, tail: &str, define: &[String], pass: &[Strin
     if arms.len() <= ARMS {
         return (list(first, arms, pad), String::new());
     }
-    let (mut s, mut parts) = (format!("{pad}match (i - {first}) / {ARMS} {{\n"), String::new());
+    let (mut s, mut parts) = (format!("{pad}match (i - {first}) >> {} {{\n", ARMS.trailing_zeros()), String::new());
     for (k, l) in arms.chunks(ARMS).enumerate() {
         writeln!(s, "{pad}    {k} => {name}_part{k}({}){tail},", pass.join(", ")).unwrap();
         writeln!(parts, "@overflow(wrap) pub fn {name}_part{k}({}){head} {{\n{}}}", define.join(", "), list(first + k * ARMS, l, "    ")).unwrap();

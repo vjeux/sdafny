@@ -42,7 +42,10 @@ pub fn typeText(t: RuntimeType, kind: i32, vm: VM, mut th: Th) -> Str needs { Os
     let b: Vec<u8> = Vec.new()
     let c = classIn(t.r)
     if !anyName(c, kind, vm, mut b) { return Str.null }
-    if nameIsBlurred(c) { missingClass("the name of a class of LINQ: ", c) }
+    // A generic type without arguments has the names of its parameters there, which only the tables of its assembly have.
+    if kind == 1 && !isMade(c) && (fact(c, F_KIND) & K_DEFINITION) != 0 { let _ = homeWith(c, vm) }
+    // The short name has no arguments in it.
+    if kind != 0 && nameIsBlurred(c) { missingClass("the name of a class of LINQ: ", c) }
     newText8(b.view_of(), vm, mut th)?
 }
 @overflow(wrap) fn shortName(c: u32, mut out: Vec<u8>) {
@@ -87,7 +90,9 @@ fn VM.give(vm: VM, to: ObjectHandleOnStack, r: u32) { vm.putLat(locOf(to.v_ptr),
 // makes: System.RuntimeType[]
 /// .NET: QCall!RuntimeTypeHandle_GetInstantiation
 @overflow(wrap) pub fn typeArguments(t: QCallTypeHandle, out: ObjectHandleOnStack, exact: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
-    let l = argumentsOf(classAt(t.v_handle), vm)
+    let c = classAt(t.v_handle)
+    if nameIsBlurred(c) { missingClass("the arguments of a class of LINQ: ", c) }
+    let l = argumentsOf(c, vm)
     if l.len() != 0 { vm.give(out, typeArray(if exact != 0 { C_RuntimeType_s } else { C_Type_s }, l.view_of(), vm, mut th)?.r) }
 }
 

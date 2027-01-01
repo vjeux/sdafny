@@ -62,6 +62,7 @@ static class Program {
     try { Show("throws", new[] { "a", null }.Select(x => x.Length)); } catch (NullReferenceException e) { Console.WriteLine(e.Message); }
     var it = new List<string> { "1", "2" }.Select(x => int.Parse(x)); using (var e1 = it.GetEnumerator()) using (var e2 = it.GetEnumerator()) { e1.MoveNext(); e2.MoveNext(); e2.MoveNext(); Console.WriteLine(e1.Current + " " + e2.Current + " " + ReferenceEquals(e1, it) + " " + ReferenceEquals(e2, it)); }
     Console.WriteLine(Enumerable.Range(3, 4).Select(i => "r" + i).Skip(1).ToArray().Length + " " + Enumerable.Repeat("z", 3).Select(s => s + s).Last() + " " + (new[] { "a" }.Select(x => x) is ICollection<string>) + " " + (new[] { "a" }.Select(x => x) is IEnumerable<object>) + " " + new[] { "a" }.Select(x => x).Equals(null));
+    var made = new[] { 1, 2 }.Select(x => "s" + x).GetType(); Console.WriteLine(made.GetGenericTypeDefinition().FullName + " " + made.Name + " " + made.IsGenericType + " " + typeof(IEnumerable<string>).IsAssignableFrom(made) + " " + typeof(IEnumerable<int>).IsAssignableFrom(made));
     Console.WriteLine(new[] { "b", "a" }.Select(x => x + "1").OrderBy(x => x).Select(x => x.Length + x).Aggregate((a, b) => a + b) + " " + new[] { 1.5, 2.5 }.Select(x => x * 2).Sum() + " " + new[] { "1", "22" }.Select(x => (long)x.Length).Max());
   }
 }

@@ -23,8 +23,16 @@ pub fn Str.utf8(s: Str, vm: VM, mut out: Vec<u8>) { let u: Vec<u16> = Vec.new();
 
 // ---------------------------------------------------------------- names of types
 
-/// Whether it is a class of LINQ that has an `object` for what its source is, so that its name is not that of .NET.
-pub fn nameIsBlurred(c: u32) -> bool { if c >= CLASS_COUNT { return false }; let d: [u32] = CLASS_DEFS; let l: [u32] = BLURRED_DEFS; for b in l { if d[c.to_u64() * 2] == b { return true } }; false }
+/// Whether it is a class of LINQ that has an `object` for what its source is, so that its arguments are not those of .NET, and its name neither. That of the generic class has none.
+@overflow(wrap) pub fn nameIsBlurred(c: u32) -> bool {
+    if c >= CLASS_COUNT { return false }
+    let d: [u32] = CLASS_DEFS
+    let k = c.to_u64() * 2
+    if d[k + 3] == d[k + 1] { return false }
+    let l: [u32] = BLURRED_DEFS
+    for b in l { if d[k] == b { return true } }
+    false
+}
 /// The name of a type as .NET writes it in messages: ``System.Collections.Generic.List`1[System.Int32]``.
 @overflow(wrap) pub fn typeName(c: u32, mut out: Vec<u8>) {
     if c == 0 || c >= CLASS_COUNT { put(mut out, "?"); return () }

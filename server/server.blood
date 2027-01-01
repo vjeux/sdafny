@@ -118,8 +118,19 @@ namespace sdafny
 // reflects: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Handlers.DafnyWorkspaceSymbolHandler
 
 // Everything that the editor and the server send each other: what goes to a handler, what comes back from it, and what the server sends by itself.
+// reflects all: OmniSharp.Extensions.JsonRpc MediatR MediatR.IBaseRequest
 // reflects all: OmniSharp.Extensions.LanguageProtocol MediatR MediatR.IBaseRequest
 // reflects all: DafnyLanguageServer MediatR MediatR.IBaseRequest
+
+// What the log can have in it with all its properties: `{@Request}` in a message. A `JToken` is a list for it.
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Server.Request
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Server.Notification
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Server.Renor
+// reflects all: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Server.ResponseBase
+// reflects all: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.RpcError
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Client.OutgoingRequest
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Client.OutgoingNotification
+// reflects: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.Client.OutgoingResponse
 
 // What it makes for the arguments of an interface: each request goes through this chain.
 // reflects with: OmniSharp.Extensions.JsonRpc OmniSharp.Extensions.JsonRpc.JsonRpcServerServiceCollectionExtensions+RequestHandler`2 for MediatR MediatR.IRequestHandler`2
