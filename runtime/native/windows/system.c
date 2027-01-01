@@ -48,6 +48,19 @@ int32_t sd_wait(const int64_t *list, uint32_t n, uint32_t all, int32_t ms) {
 }
 int32_t sd_signal(int64_t h, int64_t other, int32_t ms) { return (int32_t) SignalObjectAndWait((HANDLE) h, (HANDLE) other, ms < 0 ? INFINITE : (DWORD) ms, FALSE); }
 
+/// The time in units of 100 nanoseconds since the year 1, as .NET has it. What the system counts can have leap seconds in it, so the date and the time of day come from the system, too. In a leap second .NET stays at the end of the one before.
+int64_t sd_utc(void) {
+  enum { SECOND = 10000000 };
+  FILETIME f;
+  SYSTEMTIME s;
+  GetSystemTimePreciseAsFileTime(&f);
+  int64_t t = (int64_t) f.dwHighDateTime << 32 | f.dwLowDateTime;
+  if (!FileTimeToSystemTime(&f, &s)) return t + 504911232000000000;
+  // Days since the year 1, with the year beginning in March.
+  int64_t y = s.wMonth > 2 ? s.wYear : s.wYear - 1, m = s.wMonth > 2 ? s.wMonth - 3 : s.wMonth + 9, d = y * 365 + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + s.wDay - 307;
+  int64_t minute = (d * 1440 + s.wHour * 60 + s.wMinute) * 60 * SECOND;
+  return s.wSecond > 59 ? minute + 60ll * SECOND - 1 : minute + (int64_t) s.wSecond * SECOND + s.wMilliseconds * 10000 + t % 10000;
+}
 /// Where files for a short time go. Since Windows 11 there is a better function for it.
 uint32_t sd_temp(uint32_t n, wchar_t *to) {
   typedef DWORD (WINAPI *Ask)(DWORD, LPWSTR);

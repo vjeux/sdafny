@@ -124,10 +124,10 @@ fn build(work: &Path, kind: &str, target: Option<&str>) {
     let dir = work.join(kind);
     let profile = fs::canonicalize(format!("z3/{kind}/z3.profdata")).unwrap();
     if let Some(t) = target {
-        if !t.starts_with("macos") {
-            die("other systems than this one: only `macos-arm64` and `macos-x64`");
+        if !["macos-arm64", "macos-x64", "windows-x64"].contains(&t) {
+            die("other systems than this one: only `macos-arm64`, `macos-x64` and `windows-x64`");
         }
-        return build_mac(work, kind, t, &profile);
+        return build_other(work, kind, t, &profile);
     }
     let mut c = Command::new("blood");
     c.current_dir(&dir).args(["build", "--emit", "staticlib", "--rt-prefix", &format!("z3{kind}"), "--lto", "thin", "--pgo"]).arg(format!("use={}", profile.display())).args(["-o", "whole.a"]);
@@ -145,13 +145,13 @@ fn build(work: &Path, kind: &str, target: Option<&str>) {
     }
 }
 
-/// For a Mac. To make a library with everything in it, Blood needs Apple's own linker there. So this takes a shared one, and keeps the pieces that the linker has put together for it, after it has looked at the whole program. Both libraries and sDafny have functions with the same names, so here they get one of their own.
-fn build_mac(work: &Path, kind: &str, target: &str, profile: &Path) {
+/// For a Mac or for Windows. To make a library with everything in it, Blood needs Apple's own linker for the first one, and it does not do that for the second one at all. So this takes a shared one, and keeps the pieces that the linker has put together for it, after it has looked at the whole program. Both libraries and sDafny have functions with the same names, so here they get one of their own.
+fn build_other(work: &Path, kind: &str, target: &str, profile: &Path) {
     let to = place(work, kind, Some(target));
     let _ = fs::remove_dir_all(&to);
     fs::create_dir_all(to.join("pieces")).unwrap();
     let to = fs::canonicalize(to).unwrap();
-    let (pieces, whole) = (to.join("pieces"), to.join("whole.dylib"));
+    let (pieces, whole) = (to.join("pieces"), to.join(if target == "windows-x64" { "whole.dll" } else { "whole.dylib" }));
     // Blood calls this program instead of Clang: see `linker`.
     let cc = to.join("clang");
     std::os::unix::fs::symlink(env::current_exe().unwrap(), &cc).unwrap();
@@ -166,20 +166,155 @@ fn build_mac(work: &Path, kind: &str, target: &str, profile: &Path) {
     for (f, o) in all.iter().zip(&objects) {
         fs::write(f, renamed(o, &own, kind)).unwrap();
     }
-    let lib = to.join(format!("libz3{kind}.a"));
+    let lib = to.join(library(kind, Some(target)));
     run(Command::new(beside("llvm-ar")).arg("crs").arg(&lib).args(&all));
     fs::remove_dir_all(&pieces).unwrap();
-    for f in [cc, whole] {
+    for f in [cc, whole.clone()] {
         fs::remove_file(f).unwrap();
     }
+    // What a program for Windows would need to call the shared one.
+    let _ = fs::remove_file(whole.with_extension("lib"));
+}
+/// What the library is called where the linker for this system looks for it.
+fn library(kind: &str, target: Option<&str>) -> String {
+    if target == Some("windows-x64") { format!("z3{kind}.lib") } else { format!("libz3{kind}.a") }
 }
 /// What Blood gets as Clang for that. When it links, the linker keeps the pieces, and leaves open what the bridge has.
 fn linker() -> ! {
     let mut a: Vec<String> = env::args().skip(1).collect();
-    if !a.iter().any(|x| x == "-c" || x == "--version" || x.starts_with("-print") || x.starts_with("--print")) {
-        a.extend([format!("-Wl,-object_path_lto,{}", env::var("Z3_PIECES").unwrap()), "-Wl,-undefined,dynamic_lookup".into()]);
+    let links = !a.iter().any(|x| x == "-c" || x == "-v" || x == "--version" || x.starts_with("-print") || x.starts_with("--print"));
+    let windows = a.iter().any(|x| x == "--target=x86_64-pc-windows-msvc");
+    let clang = |a: &[String]| Command::new(env::var("Z3_CLANG").unwrap()).args(a).status().map_or(1, |s| s.code().unwrap_or(1));
+    if !links {
+        exit(clang(&a))
     }
-    exit(Command::new(env::var("Z3_CLANG").unwrap()).args(a).status().map_or(1, |s| s.code().unwrap_or(1)))
+    let pieces = PathBuf::from(env::var("Z3_PIECES").unwrap());
+    if !windows {
+        a.extend([format!("-Wl,-object_path_lto,{}", pieces.display()), "-Wl,-undefined,dynamic_lookup".into()]);
+        exit(clang(&a))
+    }
+    // LLVM's linker for Windows puts each piece beside the file that it was made of, so these come along. It has nothing to put there if it finds the piece among earlier ones.
+    let mut r: Vec<String> = vec![];
+    for x in a {
+        if let Some(list) = x.strip_prefix('@') {
+            let all = fs::read_to_string(list).unwrap().lines().map(|f| if f.ends_with(".o") { let t = pieces.join(Path::new(f).file_name().unwrap()); fs::copy(f, &t).unwrap(); t.display().to_string() } else { f.to_string() }).collect::<Vec<_>>().join("\n");
+            fs::write(pieces.join("list"), all + "\n").unwrap();
+            r.push(format!("@{}", pieces.join("list").display()));
+        } else if x.starts_with("/lldltocache") {
+            r.pop();
+        } else {
+            r.push(x);
+        }
+    }
+    let out = r.iter().position(|x| x == "-o").map(|i| PathBuf::from(&r[i + 1])).unwrap_or_else(|| die("the linker has no name for the library"));
+    r.extend(["-Wl,/force:unresolved", "-Wl,/noentry", "-Wl,/lldsavetemps"].map(|s| s.into()));
+    let code = clang(&r);
+    for e in fs::read_dir(&pieces).unwrap() {
+        let f = e.unwrap().path();
+        if f.extension().is_none_or(|e| e != "obj") {
+            fs::remove_file(f).unwrap();
+        }
+    }
+    // What the files have in common.
+    for e in fs::read_dir(out.parent().unwrap()).unwrap() {
+        let f = e.unwrap().path();
+        if f.extension().is_some_and(|e| e == "obj") {
+            fs::copy(&f, pieces.join(f.file_name().unwrap())).unwrap();
+        }
+    }
+    exit(code)
+}
+
+// An object file for Windows (COFF): 20 bytes, then 40 for each section, and somewhere 18 for each name. A name with more than 8 letters stands behind all of those, where sections have long names, too.
+struct Coff {
+    sections: usize,
+    table: usize,
+    n: usize,
+    strings: usize,
+}
+fn is_coff(o: &[u8]) -> bool {
+    o.starts_with(&[0x64, 0x86])
+}
+fn half(o: &[u8], at: usize) -> usize {
+    u16::from_le_bytes(o[at..at + 2].try_into().unwrap()) as usize
+}
+fn coff(o: &[u8]) -> Coff {
+    let (table, n) = (word(o, 8), word(o, 12));
+    Coff { sections: half(o, 2), table, n, strings: table + 18 * n }
+}
+/// The places of its names.
+fn coff_symbols(o: &[u8]) -> Vec<usize> {
+    let c = coff(o);
+    let (mut r, mut i) = (vec![], 0);
+    while i < c.n {
+        let e = c.table + 18 * i;
+        r.push(e);
+        // More about the same one.
+        i += 1 + o[e + 17] as usize;
+    }
+    r
+}
+fn coff_name(o: &[u8], e: usize) -> String {
+    let n = if word(o, e) == 0 { &o[coff(o).strings + word(o, e + 4)..] } else { &o[e..e + 8] };
+    String::from_utf8(n[..n.iter().position(|b| *b == 0).unwrap_or(n.len())].to_vec()).unwrap()
+}
+/// Shared with others: 2, or 105 if it may be missing.
+fn coff_shared(o: &[u8], e: usize) -> bool {
+    [2, 105].contains(&o[e + 16])
+}
+/// What the file wants from the linker: where that stands in the list of sections, and the words.
+fn coff_wants(o: &[u8]) -> Vec<(usize, Vec<String>)> {
+    (0..coff(o).sections).map(|i| 20 + 40 * i).filter(|s| o[*s..].starts_with(b".drectve")).map(|s| (s, String::from_utf8_lossy(&o[word(o, s + 20)..word(o, s + 20) + word(o, s + 16)]).split(' ').filter(|w| !w.is_empty()).map(|w| w.to_string()).collect())).collect()
+}
+/// Names that stand for another one if nobody has them.
+fn instead(w: &str) -> Option<(&str, &str)> {
+    w.strip_prefix("/alternatename:")?.split_once('=')
+}
+fn coff_names(o: &[u8]) -> Vec<(String, bool)> {
+    let mut r: Vec<(String, bool)> = coff_symbols(o).into_iter().filter(|e| coff_shared(o, *e)).map(|e| (coff_name(o, e), half(o, e + 12) != 0 || word(o, e + 8) != 0)).collect();
+    r.extend(coff_wants(o).iter().flat_map(|w| &w.1).filter_map(|w| instead(w)).map(|(a, _)| (a.to_string(), true)));
+    r
+}
+fn coff_renamed(o: &[u8], own: &HashSet<String>, kind: &str) -> Vec<u8> {
+    let c = coff(o);
+    if c.strings + word(o, c.strings) != o.len() {
+        die("something stands behind the names of an object file");
+    }
+    let new = |s: &str| if own.contains(s) { own_name(s, kind) } else { s.to_string() };
+    let mut r = o.to_vec();
+    for e in coff_symbols(o) {
+        let s = coff_name(o, e);
+        if coff_shared(o, e) && own.contains(&s) {
+            let at = (r.len() - c.strings) as u32;
+            r[e..e + 4].fill(0);
+            r[e + 4..e + 8].copy_from_slice(&at.to_le_bytes());
+            r.extend(new(&s).as_bytes());
+            r.push(0);
+        }
+    }
+    let size = (r.len() - c.strings) as u32;
+    r[c.strings..c.strings + 4].copy_from_slice(&size.to_le_bytes());
+    // The program does not give away what the library has.
+    for (s, words) in coff_wants(o) {
+        let t = words.iter().filter(|w| !w.starts_with("/EXPORT:")).map(|w| instead(w).map_or(w.clone(), |(a, b)| format!("/alternatename:{}={}", new(a), new(b)))).collect::<Vec<_>>().join(" ");
+        let at = r.len() as u32;
+        r[s + 16..s + 20].copy_from_slice(&(t.len() as u32).to_le_bytes());
+        r[s + 20..s + 24].copy_from_slice(&at.to_le_bytes());
+        r.extend(t.as_bytes());
+    }
+    r
+}
+
+/// What a name of the library is called in the program: there are two libraries, and each one has a runtime of its own, as the program has.
+fn own_name(s: &str, kind: &str) -> String {
+    // Names for a Mac begin with `_`.
+    let (head, n) = s.strip_prefix('_').filter(|n| n.starts_with("blood_") || n.starts_with("sd")).map_or(("", s), |n| ("_", n));
+    match n.strip_prefix("blood_") {
+        // What Blood has for whoever calls a library.
+        Some(x) if ["thread_enter", "thread_leave", "last_trap_code", "last_trap_msg", "cdylib_last_trap"].contains(&x) => format!("{head}z3{kind}_{x}"),
+        _ if n.starts_with("sdz_") || n.starts_with("sdw_") => s.into(),
+        _ => format!("{s}$z3{kind}"),
+    }
 }
 
 // An object file for a Mac (Mach-O). Its names stand at the end, and a table says for each one where: 16 bytes, with the place in the first 4. So a name can change without anything else.
@@ -206,12 +341,18 @@ fn name(o: &[u8], strings: usize, entry: usize) -> String {
 }
 /// The names that an object file shares with others, and whether it has what they stand for.
 fn names(o: &[u8]) -> Vec<(String, bool)> {
+    if is_coff(o) {
+        return coff_names(o);
+    }
     let Some(c) = symbols(o) else { return vec![] };
     let (table, n, strings) = (word(o, c + 8), word(o, c + 12), word(o, c + 16));
     // The next byte says what it is: 1 for a shared one, and 0xe without the others for one that stands somewhere in this file.
     (0..n).map(|i| table + 16 * i).filter(|e| o[e + 4] & 0xe1 == 1).map(|e| (name(o, strings, e), o[e + 4] & 0xe != 0)).collect()
 }
 fn renamed(o: &[u8], own: &HashSet<String>, kind: &str) -> Vec<u8> {
+    if is_coff(o) {
+        return coff_renamed(o, own, kind);
+    }
     let Some(c) = symbols(o) else { return o.to_vec() };
     let (table, n, strings, size) = (word(o, c + 8), word(o, c + 12), word(o, c + 16), word(o, c + 20));
     if strings + size != o.len() {
@@ -222,12 +363,7 @@ fn renamed(o: &[u8], own: &HashSet<String>, kind: &str) -> Vec<u8> {
     for e in (0..n).map(|i| table + 16 * i) {
         let mut s = name(o, strings, e);
         if o[e + 4] & 0xe1 == 1 && own.contains(&s) {
-            s = match s.strip_prefix("_blood_") {
-                // What Blood has for whoever calls a library.
-                Some(x) if ["thread_enter", "thread_leave", "last_trap_code", "last_trap_msg", "cdylib_last_trap"].contains(&x) => format!("_z3{kind}_{x}"),
-                _ if s.starts_with("_sdz_") || s.starts_with("_sdw_") => s,
-                _ => format!("{s}$z3{kind}"),
-            };
+            s = own_name(&s, kind);
         }
         new[e..e + 4].copy_from_slice(&(text.len() as u32).to_le_bytes());
         text.extend(s.as_bytes());
@@ -247,7 +383,7 @@ fn join(work: &Path, out: &Path, target: Option<&str>) {
     copy(Path::new("z3/bridge"), &to);
     fs::create_dir_all(to.join("lib")).unwrap();
     for kind in ["small", "wide"] {
-        let l = format!("libz3{kind}.a");
+        let l = library(kind, target);
         fs::copy(place(work, kind, target).join(&l), to.join("lib").join(&l)).unwrap_or_else(|_| die(&format!("{l} is missing: `z3 build` makes it")));
     }
 }

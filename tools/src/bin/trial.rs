@@ -24,6 +24,10 @@ fn die(why: &str) -> ! {
 fn read(p: &Path) -> String {
     String::from_utf8_lossy(&fs::read(p).unwrap_or_else(|e| die(&format!("{}: {e}", p.display())))).into_owned()
 }
+/// On Windows a line ends with two letters, and `\\` stands between directories. What was written down comes from another system, so the texts are compared without that.
+fn plain(s: String) -> String {
+    if cfg!(windows) { s.replace("\r\n", "\n").replace('\\', "/") } else { s }
+}
 /// The whole path. Windows puts `\\?\` in front of it, which programs would show in their texts.
 fn whole(p: impl AsRef<Path>) -> PathBuf {
     let p = p.as_ref();
@@ -158,8 +162,8 @@ fn run(a: &[String]) -> bool {
                     let to = out.join(&name);
                     let (code, seconds) = one(&program, &j[3..], &files.join(j[2]), &to, limit);
                     times.lock().unwrap().push((seconds, j[0]));
-                    let said = read(&to).replace(files.to_str().unwrap(), "@");
-                    let want = read(&trial.join("expected").join(&name));
+                    let said = plain(read(&to).replace(files.to_str().unwrap(), "@"));
+                    let want = plain(read(&trial.join("expected").join(&name)));
                     if code.to_string() == j[1] && said == want {
                         fs::remove_file(&to).unwrap();
                         continue;

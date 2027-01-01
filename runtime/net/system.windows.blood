@@ -13,9 +13,13 @@ pub fn calendarBack(text: u64, context: i64, vm: VM, mut th: Th) needs { Os } fa
 
 // The next three are calls through pointers in .NET: it asks the system whether it has a newer function, and keeps its address.
 // names: System.DateTime
+// system: fn utcNow() -> i64 = "sd_utc";
 /// The time, as the number of 100 nanoseconds since the year 1, and the bit for UTC.
 /// .NET: System.DateTime.get_UtcNow()
-@overflow(wrap) pub fn utcNow(vm: VM) -> DateTime needs { Os } { DateTime { v_dateData: (Os.clock(0) / 100 + 621355968000000000).to_u64() | 0x4000000000000000 } }
+@overflow(wrap) pub fn utcNow(vm: VM) -> DateTime needs { Os } { DateTime { v_dateData: Os.utcNow().to_u64() | 0x4000000000000000 } }
+/// Nobody else asks for the address of that function.
+/// .NET: System.DateTime.GetGetSystemTimeAsFileTimeFnPtr()
+pub fn utcAddress() -> u64 { 0 }
 // system: fn tempPath(n: i32, to: u64) -> u32 = "sd_temp";
 /// .NET: System.IO.Path.<GetTempPath>g__GetTempPathW|60_0(System.Int32,System.Char&)
 pub fn tempPath(n: i32, to: Loc, vm: VM) -> u32 needs { Os } { Os.tempPath(n, to.ptr()) }

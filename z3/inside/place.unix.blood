@@ -1,0 +1,11 @@
+namespace sdafny
+
+// What the Z3 inside of this program needs on Linux and Macs.
+
+/// Where Dafny looks for its Z3, seen from the program.
+const PLACE_OF_Z3: str = "z3/bin/z3-4.12.1"
+const SEPARATOR: u8 = '/'
+// uses: System.Diagnostics.Process System.Diagnostics.Process.OpenStream(System.Int32,System.IO.Pipes.PipeDirection)
+// names: System.IO.Pipes System.IO.Pipes.AnonymousPipeClientStream
+/// What .NET has for the standard input of another program.
+fn brokenStream(pipe: i64, vm: VM, mut th: Th) -> Stream needs { Os } fails { Ex } { Stream { r: Process_0.OpenStream(pipe.to_i32(), 2, vm, mut th)?.r } }

@@ -7,7 +7,7 @@ namespace sdafny
 // system: fn z3New() -> i32 = "sdz_new";
 // system: fn z3Say(z: i32, s: u64, n: u64) -> i32 = "sdz_say";
 // system: fn z3Wait(z: i32) -> () = "sdz_wait";
-// system: fn z3Broken() -> i32 = "sdz_broken";
+// system: fn z3Broken() -> i64 = "sdz_broken";
 // system: fn z3End(z: i32, ms: i64) -> () = "sdz_end";
 // system: fn z3Step(z: i32) -> i32 = "sdz_step";
 // system: fn z3Line(z: i32, to: u64) -> u64 = "sdz_line";
@@ -22,7 +22,6 @@ namespace sdafny
 // names: System.Threading.Tasks.Task
 // names: System.Text.Encoding
 // names: System.IO.Stream
-// names: System.IO.Pipes System.IO.Pipes.AnonymousPipeClientStream
 // fields: System.Diagnostics.Process System.Diagnostics.Process
 // fields: System.Diagnostics.Process System.Diagnostics.ProcessStartInfo
 // adds: SOLVER_INPUT System.Private.CoreLib System.IO.StreamWriter
@@ -33,7 +32,6 @@ namespace sdafny
 // uses: System.Text.Encoding.get_Default()
 // uses: System.IO.StreamWriter..ctor(System.IO.Stream,System.Text.Encoding,System.Int32)
 // uses: System.IO.StreamWriter.set_AutoFlush(System.Boolean)
-// uses: System.Diagnostics.Process System.Diagnostics.Process.OpenStream(System.Int32,System.IO.Pipes.PipeDirection)
 // uses: System.Diagnostics.Process System.Diagnostics.Process..ctor()
 // uses: System.Diagnostics.Process System.Diagnostics.Process.OutputReadNotifyUser(System.String)
 // uses: System.Diagnostics.Process System.Diagnostics.Process.ErrorReadNotifyUser(System.String)
@@ -53,8 +51,6 @@ namespace sdafny
 // uses virtual: System.IO.TextWriter.Close()
 // uses virtual: System.IO.TextReader.ReadToEnd()
 
-/// Where Dafny looks for its Z3, seen from the program.
-const PLACE_OF_Z3: str = "z3/bin/z3-4.12.1"
 /// Whether that is the path of the Z3 in this program: the one beside it, if no file is there.
 @overflow(wrap) fn ownZ3(s: Str, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
     if s.r == 0 { return false }
@@ -63,7 +59,7 @@ const PLACE_OF_Z3: str = "z3/bin/z3-4.12.1"
     let p: Vec<u8> = Vec.new()
     Environment.get_ProcessPath(vm, mut th)?.utf8(vm, mut p)
     let end = p.len()
-    while end > 0 && p[end - 1] != '/' { end -= 1 }
+    while end > 0 && p[end - 1] != SEPARATOR { end -= 1 }
     let want = p[0..end].to_vec()
     put(mut want, PLACE_OF_Z3)
     let have: Vec<u8> = Vec.new()
@@ -170,11 +166,11 @@ fn solverGone(w: TextWriter, vm: VM, mut th: Th) -> TextWriter needs { Os } fail
     if vm.cls(p) == C_StreamWriter { return TextWriter { r: p } }
     let sf = th.enter(3, vm)
     vm.root(sf, w.r)
-    let s = Process_0.OpenStream(Os.z3Broken(), 2, vm, mut th)?
+    let s = brokenStream(Os.z3Broken(), vm, mut th)?
     vm.root(sf + 1, s.r)
     let e = Encoding.get_Default(vm, mut th)?
     vm.root(sf + 2, e.r)
-    let r = StreamWriter.new_Stream_Encoding_Int32(Stream { r: s.r }, e, 4096, vm, mut th)?
+    let r = StreamWriter.new_Stream_Encoding_Int32(s, e, 4096, vm, mut th)?
     vm.root(sf + 1, r.r)
     StreamWriter.set_AutoFlush(r, true, vm, mut th)?
     vm.putL(w.r, SOLVER_INPUT, r.r)

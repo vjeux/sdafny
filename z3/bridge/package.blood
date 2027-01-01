@@ -1,4 +1,4 @@
 Package {
     name: "z3"
-    ffi: Ffi { symbols: ["sdz_*"], linux: Link { c_sources: ["bridge.c"], lib_dirs: ["lib"], libs: ["z3small", "z3wide", "m"] }, macos: Link { c_sources: ["bridge.c"], lib_dirs: ["lib"], libs: ["z3small", "z3wide"] } }
+    ffi: Ffi { symbols: ["sdz_*"], linux: Link { c_sources: ["bridge.c"], lib_dirs: ["lib"], libs: ["z3small", "z3wide", "m"] }, macos: Link { c_sources: ["bridge.c"], lib_dirs: ["lib"], libs: ["z3small", "z3wide"] }, windows: Link { c_sources: ["bridge.c"], lib_dirs: ["lib"], libs: ["z3small", "z3wide"] } }
 }

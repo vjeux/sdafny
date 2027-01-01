@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -88,23 +89,18 @@ fn copy(from: &Path, to: &Path) {
 fn run(program: &[String], args: &[String], dir: &Path, before: &Files, timeout: f64, scratch: &Path) -> Answer {
     let (o, e) = (scratch.join("out"), scratch.join("err"));
     let t = Instant::now();
-    let mut c = Command::new(&program[0])
-        .args(&program[1..])
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(File::create(&o).unwrap())
-        .stderr(File::create(&e).unwrap())
-        .process_group(0)
-        .spawn()
-        .unwrap_or_else(|x| panic!("{}: {x}", program[0]));
+    let mut c = Command::new(&program[0]);
+    c.args(&program[1..]).args(args).current_dir(dir).stdin(Stdio::null()).stdout(File::create(&o).unwrap()).stderr(File::create(&e).unwrap());
+    #[cfg(unix)]
+    c.process_group(0);
+    let mut c = c.spawn().unwrap_or_else(|x| panic!("{}: {x}", program[0]));
     let exit = loop {
         if let Some(s) = c.try_wait().unwrap() {
             break s.code().unwrap_or(-2);
         }
         if t.elapsed().as_secs_f64() > timeout {
             // With all that it has started.
-            let _ = Command::new("kill").args(["-9", "--", &format!("-{}", c.id())]).status();
+            let _ = if cfg!(windows) { Command::new("taskkill").args(["/F", "/T", "/PID", &c.id().to_string()]).status() } else { Command::new("kill").args(["-9", "--", &format!("-{}", c.id())]).status() };
             let _ = c.wait();
             break -1000;
         }

@@ -1,0 +1,18 @@
+namespace sdafny
+
+// What the Z3 inside of this program needs on Windows.
+
+/// Where Dafny looks for its Z3, seen from the program.
+const PLACE_OF_Z3: str = "z3\\bin\\z3-4.12.1.exe"
+const SEPARATOR: u8 = '\\'
+// names: System.IO.FileStream
+// names: Microsoft.Win32.SafeHandles.SafeFileHandle
+// uses: Microsoft.Win32.SafeHandles.SafeFileHandle..ctor(System.IntPtr,System.Boolean)
+// uses: System.IO.FileStream..ctor(Microsoft.Win32.SafeHandles.SafeFileHandle,System.IO.FileAccess,System.Int32,System.Boolean)
+/// What .NET has for the standard input of another program.
+fn brokenStream(pipe: i64, vm: VM, mut th: Th) -> Stream needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let h = SafeFileHandle.new_IntPtr_Boolean(pipe, true, vm, mut th)?
+    vm.root(sf, h.r)
+    leave(Stream { r: FileStream.new_SafeFileHandle_FileAccess_Int32_Boolean(h, 2, 4096, false, vm, mut th)?.r }, sf, mut th)
+}
