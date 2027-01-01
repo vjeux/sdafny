@@ -50,7 +50,7 @@ Of the 30 programs that lost the most in the first run over the corpus, 13 take 
 - **`changed/`, `changed-small/`** are the files of Z3 that are not translated as they are. The change and its reason stand in each of them.
 - **`library/`** is what `main` does in Z3's program, as functions for another program.
 - **`small/`, `wide/`** say how each build is translated and what other programs can call, and have a profile for the compiler.
-- **`bridge/`** connects both with sDafny: threads, copies, time limits, and the way from one to the other. It is C, because it needs memory from the system, and locks.
+- **`bridge/`** connects both with sDafny: threads, copies, time limits, and the way from one to the other. It is C, because it needs memory from the system, and locks. `system.h` has what is different on Linux, Macs and Windows.
 - **`inside/`** stands for Z3's process in the translated Dafny. Boogie writes to it and reads lines from it as before.
 - **`tests/`:** see below.
 
@@ -78,6 +78,8 @@ tools/target/release/z3 join WORK out
 (cd out && blood build -o ../sdafny)
 ln -s $DAFNY/DafnyPrelude.bpl $DAFNY/*.doo .
 ```
+
+For another system, `z3 build` and `z3 join` take one more word: `macos-arm64`, `macos-x64` or `windows-x64`. Blood can't make a library with everything in it for those on Linux. So the tool makes a shared one, keeps the pieces that the linker has put together for it, and gives their names an ending, so that the two libraries and the program don't get into each other's way.
 
 To make a profile again, compile each library as a shared one with `--pgo generate`, link `tests/library.c` with both, and give it recorded sessions, each in a process of its own (threads would share the counters, which makes them wrong and very slow). For `wide`, set `LOSE=1`. Then `llvm-profdata merge -sparse`.
 

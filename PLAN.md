@@ -7,7 +7,7 @@ Two goals, in this order:
 1. **Correct.** The same as Dafny for every program: the same messages, the same exit code, and the same questions to the solver Z3, letter for letter.
 2. **Much faster.** Only by steps that can't change an answer, each checked against everything that was recorded from Dafny.
 
-**Where it stands:** every command of Dafny and its language server run without .NET. Step 1 of [the steps](#steps) is done, and so are steps 3 to 6 except for what is named there. The first parts of lever 1 are in, and levers 7 to 9 work. The program in the middle of 30,846 from the internet takes 0.10 seconds instead of 1.36, with its proofs. Step 7, trying to break it, is under way and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
+**Where it stands:** every command of Dafny and its language server run without .NET. Step 1 of [the steps](#steps) is done, and so are steps 3 to 6 except for what is named there. The first parts of lever 1 are in, and levers 3 and 7 to 9 work. The program in the middle of 30,846 from the internet takes 0.10 seconds instead of 1.36, with its proofs. Step 7, trying to break it, is under way and comes before the first release. All numbers here were measured, unless they say "goal"; [the end of this page](#how-this-was-measured) says how.
 
 ## What is in the first version
 
@@ -70,8 +70,17 @@ Each step has a test that says when it is done. The third and the fourth can be 
 
    **The first release comes after this step,** as correct as we can show and not yet tuned.
 8. **The parts where the time goes, written anew** (levers 1 to 6), one at a time. *Each is done when* the whole reference is still the same, the new part and the translated one give the same on random programs, and the time is measured. Then the translated one leaves the program and stays as a test.
-9. **Z3** (levers 7 to 10): levers 7 to 9 work, see [z3](z3/README.md). All recorded questions have the same answers. It becomes the default when no proof takes longer with it than with the official Z3.
-10. **Macs, Linux on ARM, and Windows,** with the same reference. Macs and Windows are for the first release, too.
+9. **Z3** (levers 7 to 10): levers 7 to 9 work, see [z3](z3/README.md). All recorded questions have the same answers. It becomes the default when it is as fast as the official Z3, also on hard proofs.
+10. **Macs, Linux on ARM, and Windows,** with the same reference. Macs and Windows are for the first release, too, and sDafny runs on both. What was recorded on Linux is the same there, and so is what Dafny's own release for the same system does when both run side by side: see [the other systems](#the-other-systems).
+
+### The other systems
+
+.NET's library is another one for each system. So the translator takes Dafny's release for that system, and what is translated is what runs there with .NET. On GitHub's machines with macOS 15 on both kinds of processors, Windows Server 2025, and Ubuntu 22.04 and 24.04, each time with Z3 inside:
+
+- **What was recorded on Linux:** 1,904 command lines with Dafny's own tests, and 168 sessions with Z3, all of them the same. On Windows that is without looking at the ends of lines and at which stroke stands between directories.
+- **Side by side with Dafny's own release for a Mac:** 329 translations to seven languages, 160 files formatted, 48 audits, 47 pages of documentation, and 28 programs that are compiled and run print the same and write the same files. The language server gives the same 1,378 answers.
+
+What is not looked at on each system is in the lists for Linux: the 30,846 programs from the internet and the others take days of processor time.
 
 ## The levers
 
@@ -104,7 +113,7 @@ What comes out is the question itself, so every letter can be compared.
 
 **2. Libraries that are resolved already.** AWS runs Dafny once for each file, and parsing and resolving is 41% of Dafny's own time there: 8.9 seconds of processor time for the file in the middle. In a large file, only about 8% of that is parsing. The result can be written to disk once and loaded, found by the content of all files and options that went into it. It is right if the loaded trees are the same as the ones that are resolved again.
 
-**3. All processors.** Dafny translates one module at a time and waits for all proofs of a module before the next one. In 155 whole projects with 16 solvers, no solver works in half of the time that sDafny takes. If the next module is prepared while the last one is proved, they take 14% less time, and in the middle 20%. With more than one module ahead it is 27%, and 34% in the middle. The results have to be printed in the same order as now, and what one module writes must not reach the proofs of another one.
+**3. All processors: done** for modules. Dafny translates one module at a time and waits for all proofs of a module before the next one. So in 155 whole projects with 16 solvers, no solver works in half of the time. sDafny [prepares the next modules](dafny/ahead.blood) while the proofs of the last one run, up to four at once, and begins with their proofs as soon as a solver is free. The same projects take 707 seconds instead of 1,117. What one sees comes in the same order as before. It is only done for `verify`, while there are processors that the solvers don't need, and not with options that show more of how Dafny works.
 
 **4. Type inference.** When one method of a large file is checked, 41% of Dafny's own time is parsing and resolving. A third of resolving goes into solving type constraints, again and again.
 
@@ -124,7 +133,7 @@ What comes out is the question itself, so every letter can be compared.
 - **What goes away.** On 41 typical AWS questions, 89% of Z3's time is over before its search begins. Of that, 22% is reading text, and 18% is starting and ending a process. Half is simplifying the axioms and giving them to the solver, which lever 7 does once.
 - **Copies on every system.** The port keeps all of its memory in one block, so a solver that has read a beginning can be copied without the system's help. Windows has none to give.
 - **Text is still there.** Boogie writes each question as text, and Z3's parser reads it, now without a pipe between them. To go without it, each term has to be made in the order of Z3's parser, because the search depends on that order. Z3's library already makes them in another order than its program: 149 of 11,684 questions took another path. The text then stays as a test: what is built directly has to be the same as what the parser makes of it.
-- **What it costs.** The two ports in sTLA+ take 10 to 25% more time than the originals. This one is about even, because its pointers take 4 bytes. On some hard proofs it is still behind.
+- **What it costs.** The two ports in sTLA+ take 10 to 25% more time than the originals. This one is a bit faster than its original, because its pointers take 4 bytes.
 
 **9. Build Z3 better: done.** Compiled with a profile of Dafny proofs, Z3 4.12.1 took 9% less time on projects that were not in the profile, with the same search. The Z3 inside of sDafny is built that way. Other steps on its machine code (another order of the functions, BOLT) bring 0 to 3% more and are left out.
 

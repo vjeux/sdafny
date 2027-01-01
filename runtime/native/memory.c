@@ -117,16 +117,6 @@ size_t sd_limit(void) { struct rlimit l; return getrlimit(RLIMIT_AS, &l) || l.rl
 int sd_errno(void) { return errno; }
 void sd_errno_set(int e) { errno = e; }
 
-/// Processors that the program may use.
-int sd_processors(void) {
-#if defined(__linux__)
-  cpu_set_t s;
-  if (!sched_getaffinity(0, sizeof s, &s)) return CPU_COUNT(&s);
-#endif
-  long n = sysconf(_SC_NPROCESSORS_ONLN);
-  return n > 0 ? (int) n : 1;
-}
-
 // Memory for .NET's C sources. The program looks at what they give it, so it has to lie in the heap's block: these functions stand there for the ones of the C library with the same names. Sizes are powers of two, and what is freed is kept for the next one of the same size.
 enum { SIZES = 30, HEAD = 16, NATIVE = 1 << 29 };
 #define NATIVE_AT (BASE + 0xf6000000ull * 4)
@@ -330,22 +320,6 @@ HANDLE started(SECURITY_ATTRIBUTES *a, SIZE_T stack, LPTHREAD_START_ROUTINE f, v
 int sd_errno(void) { return (int) GetLastError(); }
 void sd_errno_set(int e) { SetLastError((DWORD) e); }
 
-/// Blood lets as many of its tasks run at once as there are processors, and only on other systems it sees when one of them waits in a function that it does not know. Here the tasks behind such a one would never begin. Each of our threads is a task,
-/// and it is the system that shares the processors among them. So Blood gets a large number: these two stand in front of the functions of the system that it asks.
-BOOL groups(HANDLE p, USHORT *n, USHORT *to) __asm__("GetProcessGroupAffinity");
-BOOL groups(HANDLE p, USHORT *n, USHORT *to) { (void) p, (void) n, (void) to; return FALSE; }
-DWORD tasks(WORD group) __asm__("GetActiveProcessorCount");
-DWORD tasks(WORD group) { (void) group; return 4096; }
-/// How many there are.
-int sd_processors(void) {
-  typedef DWORD (WINAPI *Ask)(WORD);
-  DWORD_PTR own, all;
-  if (GetActiveProcessorGroupCount() == 1 && GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) return __builtin_popcountll(own) > 0 ? __builtin_popcountll(own) : 1;
-  Ask ask = (Ask) (void *) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetActiveProcessorCount");
-  DWORD n = ask ? ask(ALL_PROCESSOR_GROUPS) : 1;
-  return n > 0 ? (int) n : 1;
-}
-
 /// Memory that the collector does not know, in the heap's block: see the version for the other systems. Sizes are powers of two, and what is freed is kept for the next one.
 enum { SIZES = 30, HEAD = 16, NATIVE = 1 << 29 };
 #define NATIVE_AT ((size_t) 0xf6000000ull * 4)
@@ -424,7 +398,6 @@ int64_t sd_clock(int id) {
   return c.QuadPart / each * 1000000000ll + c.QuadPart % each * 1000000000ll / each;
 }
 void sd_yield(void) { SwitchToThread(); }
-uint64_t sd_physical(void) { MEMORYSTATUSEX m = {.dwLength = sizeof m}; return GlobalMemoryStatusEx(&m) ? m.ullTotalPhys : 1ull << 32; }
 void sd_exit(int code) { ExitProcess((UINT) code); }
 /// As .NET ends a program there when nobody catches an exception.
 void sd_abort(void) { TerminateProcess(GetCurrentProcess(), 0xE0434352); }
@@ -485,8 +458,6 @@ int64_t sd_clock(int id) {
 }
 /// Lets another thread run on this processor, if one waits for it.
 void sd_yield(void) { sched_yield(); }
-/// Bytes of the machine's memory.
-uint64_t sd_physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
 /// The version of macOS, such as 15.1 and 26.0: one of its numbers, 0 for the first one.

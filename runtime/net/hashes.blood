@@ -15,6 +15,7 @@ namespace sdafny
 // no gap: System.Security.Cryptography.HashProvider..ctor(
 // no gap: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider.get_HashSizeInBytes(
 // no gap: System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider.get_HashSizeInBytes(
+// no gap: System.Security.Cryptography.HashProviderCng.get_HashSizeInBytes(
 // no gap: System.Security.Cryptography.LiteHash.get_HashSizeInBytes(
 // makes: System.Byte[]
 // names: System.Security.Cryptography System.Security.Cryptography.HashProvider
@@ -73,7 +74,9 @@ pub fn hashEnd(h: HashProvider, vm: VM, mut th: Th) -> Arr needs { Os } fails { 
 }
 /// .NET: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider.Reset()
 /// .NET: System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider.Reset()
+/// .NET: System.Security.Cryptography.HashProviderCng.Reset()
 pub fn hashForget(h: HashProvider, vm: VM) { vm.putL(h.r, HASH_BYTES, 0) }
 /// .NET: System.Security.Cryptography.HashProviderDispenser+EvpHashProvider.Dispose(System.Boolean)
 /// .NET: System.Security.Cryptography.HashProviderDispenser+AppleDigestProvider.Dispose(System.Boolean)
+/// .NET: System.Security.Cryptography.HashProviderCng.Dispose(System.Boolean)
 pub fn hashDispose(h: HashProvider, all: bool, vm: VM) { hashForget(h, vm) }

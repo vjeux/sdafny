@@ -73,7 +73,10 @@ pub shareable extern service Os {
     fn atan2f(a: f32, b: f32) -> f32 = "atan2f";
     fn pow(a: f64, b: f64) -> f64 = "pow";
     fn powf(a: f32, b: f32) -> f32 = "powf";
+    /// What the program may use of them: see machine.c.
     fn processors() -> i32 = "sd_processors";
+    /// Whether the variable BLOOD_THREADS comes from machine.c.
+    fn marked() -> i32 = "sd_marked";
     fn errno() -> i32 = "sd_errno";
     fn errno_set(e: i32) -> () = "sd_errno_set";
     /// Memory that the garbage collector does not know.

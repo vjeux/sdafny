@@ -21,6 +21,9 @@ typedef pthread_t Thread;
 static void start(Thread *t, size_t stack, RUNS (*f)(void *), void *x) { pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, stack); pthread_create(t, &a, f, x); }
 static void join(Thread t) { pthread_join(t, 0); }
 #endif
+/// What the program around it has in runtime/native/machine.c.
+uint64_t sd_physical(void) { return 64ull << 30; }
+int sd_processors(void) { return 64; }
 static char **files; static int many; static const char *dir; static atomic_int next_;
 /// Another thread gives the text, as Boogie does.
 typedef struct Job { char *s; size_t n; int32_t z; } Job;

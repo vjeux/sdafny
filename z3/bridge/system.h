@@ -8,6 +8,9 @@
 #include <string.h>
 
 static _Noreturn void stop(const char *why);
+// What the program may use of the machine: runtime/native/machine.c knows it.
+uint64_t sd_physical(void);
+int sd_processors(void);
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -38,9 +41,6 @@ static int64_t nanos(void) {
   return c.QuadPart / each * 1000000000ll + c.QuadPart % each * 1000000000ll / each;
 }
 static void waitUntil(Cond *c, Lock *l, int64_t t) { int64_t n = t - nanos(); if (n > 0) SleepConditionVariableSRW(c, l, n / 1000000 < 1 << 30 ? (DWORD) (n / 1000000 + 1) : 1 << 30, 0); }
-
-static uint64_t physical(void) { MEMORYSTATUSEX m = {.dwLength = sizeof m}; return GlobalMemoryStatusEx(&m) ? m.ullTotalPhys : 1ull << 32; }
-static long processors(void) { SYSTEM_INFO s; GetSystemInfo(&s); return (long) s.dwNumberOfProcessors; }
 
 // Windows counts memory as soon as somebody may use it, and gives no more than there is, together with its page file. So these addresses have none at first. A thread that touches a place gets to `touched`, which gives the piece around it memory.
 // That is for places which `areas` names. One with the address 0 is free. Whoever looks for a place while others come and go only has to find those that are there all the time.
@@ -165,9 +165,6 @@ static void waitUntil(Cond *c, Lock *l, int64_t t) {
   pthread_cond_timedwait(c, l, &s);
 #endif
 }
-
-static uint64_t physical(void) { return (uint64_t) sysconf(_SC_PHYS_PAGES) * (uint64_t) sysconf(_SC_PAGESIZE); }
-static long processors(void) { return sysconf(_SC_NPROCESSORS_ONLN); }
 
 static void *reserve(size_t n) {
   void *p = mmap(0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);

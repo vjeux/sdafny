@@ -17,4 +17,6 @@ It doesn't build by itself: it names things that the [translator](../translator/
 - `culture.blood` has the answers that ICU 74 gives for English. .NET asks that library of the system, and a program without it would not start.
 - What isn't there yet: finalizers, stack traces, classes made while the program runs, most of reflection. `gaps.blood` names larger parts.
 
-**`native/`: the system.** `memory.c` has what Blood can't say: large pieces of memory, clocks, threads that wait. `dotnet/` has the C part of .NET's own library, unchanged (MIT, see `dotnet/LICENSE.TXT`): files, processes, the terminal. Only Linux is done.
+**`native/`: the system.** `memory.c` has what Blood can't say: large pieces of memory, clocks, threads that wait. `dotnet/` has the C part of .NET's own library for Linux and Macs, unchanged (MIT, see `dotnet/LICENSE.TXT`): files, processes, the terminal. On Windows, .NET's library calls the system itself, and so does the program.
+
+**Linux, Macs and Windows:** .NET's library is another one for each, so the translator takes the files of Dafny's release for the system that the program is for, and sees in them which one that is. A file `NAME.linux.blood`, `.macos.` or `.windows.` only goes into a program for that system, `.unix.` into those for the first two, and the same is so for directories with these names.

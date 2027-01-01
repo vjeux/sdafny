@@ -263,7 +263,7 @@ static bool readSmall(Solver *z, const char *s, size_t n, int line) {
 /// The second one gets its memory, and reads all that the first one has read since it knew nothing.
 static void readAgain(Solver *z) {
   bool stops = z->stops; z->stops = false;
-  z->largeSize = physical() / 4 * 3 / BEGIN * BEGIN;
+  z->largeSize = sd_physical() / 4 * 3 / BEGIN * BEGIN;
   while (!(z->large = reserve(z->largeSize))) if ((z->largeSize = z->largeSize / 2 / BEGIN * BEGIN) < 4 * ROOM) stop("the system gives no addresses");
   guard(z->large, z->largeSize);
   z->wide = true;
@@ -315,7 +315,7 @@ static THREAD reads(void *x) {
 static void soon(Solver *z) {
   uint64_t top = word(z, TOP); int64_t t = nanos(), left = z->alarm && z->alarm - t < 60000000000ll ? z->alarm - t : 60000000000ll;
   double more = (double) (top > z->base ? top - z->base : 0) / (t - z->began + 1) * (left > 0 ? left : 0);
-  static long processors_; static uint64_t memory; if (!processors_) memory = physical(), processors_ = processors();
+  static long processors_; static uint64_t memory; if (!processors_) memory = sd_physical(), processors_ = sd_processors();
   bool free_ = atomic_load(&busy_) < processors_ && memory >= (uint64_t) (12 + 12 * (atomic_load(&count.ahead) - atomic_load(&ahead_))) << 30;
   if (!sdz_ahead && (!free_ || top + more < 3.6 * (1ull << 30))) { put(z->mem, SOON, top + STEP); return; }
   Solver *s = calloc(1, sizeof *s);
@@ -625,7 +625,7 @@ static void watched(Solver *z) {
 
 int32_t sdz_new(void) {
   Solver *z = need(calloc(1, sizeof *z));
-  size_t whole = physical();
+  size_t whole = sd_physical();
   lock(&gate); if (!most) most = whole / 32 < 1ull << 30 ? whole / 32 : 1ull << 30; unlock(&gate);
   z->size = SMALL;
   if (!(z->mem = reserve(z->size))) stop("the system gives no addresses");

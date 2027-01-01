@@ -25,7 +25,12 @@ pub fn main() -> u8 needs { std.sys.Env } {
     let args: Vec<Vec<u8>> = Vec.new()
     for a in std.os.args_bytes() { args.push(a.view_of().to_vec()) }
     let env: Vec<u8> = Vec.new()
-    for e in std.os.environ_bytes() { for c in e.view_of() { env.push(c) }; env.push(0) }
+    let marked = provide { Os } { Os.marked() } != 0
+    for e in std.os.environ_bytes() {
+        if marked && std.bytes.starts_with(e.view_of(), "BLOOD_THREADS=") { continue }
+        for c in e.view_of() { env.push(c) }
+        env.push(0)
+    }
     // For looking for mistakes: collect after so many allocations, say what each collection leaves, and megabytes of the heap.
     let stress = setting(env.view_of(), "SDAFNY_STRESS", 0)
     let count = setting(env.view_of(), "SDAFNY_HEAP", 0) != 0
