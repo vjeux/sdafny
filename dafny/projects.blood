@@ -5,6 +5,10 @@ namespace sdafny
 // reflects: DafnyCore Microsoft.Dafny.DafnyProjectFile
 // reflects: DafnyCore DafnyCore.DooFile+ManifestData
 // reflects: DafnyCore DafnyCore.Options.TranslationRecord
+// What stands in a file without a place in such a class becomes one of these, and Tomlyn asks for their interfaces.
+// reflects: Tomlyn Tomlyn.Model.TomlArray
+// reflects: Tomlyn Tomlyn.Model.TomlTable
+// reflects: Tomlyn Tomlyn.Model.TomlTableArray
 // by name: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Object]
 // by name: System.Private.CoreLib System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.Dictionary`2[System.String,System.Object]]
 // by name: DafnyCore DafnyCore.Options.TranslationRecord

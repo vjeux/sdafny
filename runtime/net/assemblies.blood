@@ -67,6 +67,11 @@ pub fn assemblyLoad(path: Str, vm: VM, mut th: Th) -> Assembly needs { Os } fail
     assemblyObject(k.to_u32(), vm, mut th)?
 }
 
+// uses: System.Reflection.AssemblyName.get_Name()
+/// The same by the name alone, which settings can have in them.
+/// .NET: System.Reflection.Assembly.Load(System.Reflection.AssemblyName)
+pub fn assemblyLoadNamed(name: AssemblyName, vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } { if name.r == 0 { fail nullLock(vm, mut th) }; let n = AssemblyName.get_Name(name, vm); if n.r == 0 { missing("to load a .NET program without a name") }; assemblyLoad(n, vm, mut th)? }
+
 /// Where the file of the assembly would lie: beside the program.
 // uses: System.Environment.get_ProcessPath()
 /// .NET: System.Reflection.RuntimeAssembly.get_Location()
