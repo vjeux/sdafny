@@ -270,7 +270,7 @@ impl Names {
             self.funs.insert(f, name);
         }
     }
-    fn param(&self, t: Ty) -> String {
+    pub fn param(&self, t: Ty) -> String {
         match t.0.k {
             Kind::Def(d, _) => match d.prim {
                 Some(p) => p.name().to_string(),

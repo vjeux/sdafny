@@ -353,8 +353,12 @@ impl Program {
             let name = || {
                 let same = m.0.owner.tdef().unwrap().methods.iter().filter(|x| x.is_virtual() && x.name == m.0.def.name).count() > 1;
                 let mut n = format!("{}.{}_v", self.names.class(s.0.owner), clean(m.0.def.name.rsplit('.').next().unwrap()));
+                // The types of its parameters, as for other functions with a name that several have. Not its number: each system has other ones in .NET's library.
                 if same {
-                    n.push_str(&m.0.def.row.to_string());
+                    for t in &m.0.def.sig().params {
+                        n.push('_');
+                        n.push_str(&self.names.param(*t));
+                    }
                 }
                 for t in s.0.args.iter().filter(|t| !t.is_ref()) {
                     n.push('_');

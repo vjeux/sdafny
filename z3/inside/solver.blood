@@ -192,13 +192,13 @@ pub fn solverSay(w: TextWriter, s: Str, vm: VM, mut th: Th) needs { Os } fails {
     vm.root(sf, s.r)
     let to = if z == 0 { w } else { solverGone(w, vm, mut th)? }
     vm.root(sf + 1, to.r)
-    TextWriter.WriteLine_v30324(to, s, vm, mut th)?
+    TextWriter.WriteLine_v_String(to, s, vm, mut th)?
     th.sp = sf
 }
 /// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.Send: System.IO.TextWriter.Flush()
 pub fn solverFlush(w: TextWriter, vm: VM, mut th: Th) needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.Flush_v(w, vm, mut th)? } else if z < 0 { TextWriter.Flush_v(solverGone(w, vm, mut th)?, vm, mut th)? } }
 /// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess+<GetProverResponse>d__21.MoveNext: System.IO.TextWriter.FlushAsync()
-pub fn solverFlushAsync(w: TextWriter, vm: VM, mut th: Th) -> Task needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.FlushAsync_v30344(w, vm, mut th)? } else if z < 0 { TextWriter.FlushAsync_v30344(solverGone(w, vm, mut th)?, vm, mut th)? } else { Task.get_CompletedTask(vm, mut th)? } }
+pub fn solverFlushAsync(w: TextWriter, vm: VM, mut th: Th) -> Task needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.FlushAsync_v(w, vm, mut th)? } else if z < 0 { TextWriter.FlushAsync_v(solverGone(w, vm, mut th)?, vm, mut th)? } else { Task.get_CompletedTask(vm, mut th)? } }
 /// .NET in Microsoft.Boogie.SMTLib.SMTLibProcess.IndicateEndOfInput: System.IO.TextWriter.Close()
 pub fn solverClose(w: TextWriter, vm: VM, mut th: Th) needs { Os } fails { Ex } { let z = solverBehind(w, vm)?; if z == 0 { TextWriter.Close_v(w, vm, mut th)? } else if z < 0 { TextWriter.Close_v(solverGone(w, vm, mut th)?, vm, mut th)? } else { Os.z3End(z, -1) } }
 /// Boogie gives a Z3 that shall end one second, and then ends it. This one looks at the clock itself, so nobody has to wait for it.

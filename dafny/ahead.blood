@@ -397,7 +397,7 @@ const AHEAD_STACK: u64 = 268435456
             let at = lines
             let k: u32 = 0
             while k < n { at = vm.ld(at + 4); k += 1 }
-            TextWriter.WriteLine_v30324(w, Str { r: vm.ld(at + 5) }, vm, mut th)?
+            TextWriter.WriteLine_v_String(w, Str { r: vm.ld(at + 5) }, vm, mut th)?
         }
     }
     let t = Task_1 { r: vm.moduleAt(p, i, M_TASK) }
@@ -516,7 +516,7 @@ pub fn valuesAhead(this: NativeAbstractInterpretation, b: Program, vm: VM, mut t
     if !some { th.sp = sf; return }
     let out = Str.Concat_String_String(all, text, vm, mut th)?
     vm.root(sf + 4, out.r)
-    if !held(vm.getLv(this.r, PROGRAM_OF), out, vm, mut th)? { TextWriter.WriteLine_v30324(CoreOptions.get_OutputWriter_v(CoreOptions { r: this.libOptions_(vm).r }, vm)?, out, vm, mut th)? }
+    if !held(vm.getLv(this.r, PROGRAM_OF), out, vm, mut th)? { TextWriter.WriteLine_v_String(CoreOptions.get_OutputWriter_v(CoreOptions { r: this.libOptions_(vm).r }, vm)?, out, vm, mut th)? }
     let h = ProverInterface_ErrorHandler { r: vm.getLv(this.r, PROVER_HANDLER) }
     if h.r != 0 { ProverInterface_ErrorHandler.OnProverError_v(h, text, vm)? }
     SMTLibProcessTheoremProver.set_HadErrors(this, true, vm)

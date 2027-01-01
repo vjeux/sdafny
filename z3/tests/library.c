@@ -1,4 +1,4 @@
-// test THREADS OUT-DIRECTORY FILE...: gives each file, all that Boogie has sent to one Z3, to a solver, and writes down what it says
+// test THREADS OUT-DIRECTORY FILE...: gives each file, all that Boogie has sent to one Z3, to a solver, and writes down what it says. With `-` for the directory it only prints what comes on its output.
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -29,7 +29,8 @@ static void *work(void *x) {
     FILE *f = fopen(files[i], "rb"); fseek(f, 0, SEEK_END); size_t n = ftell(f); rewind(f);
     char *s = malloc(n + 1); n = fread(s, 1, n, f); fclose(f);
     char name[4096]; const char *b = strrchr(files[i], '/'); snprintf(name, sizeof name, "%s/%s", dir, b ? b + 1 : files[i]);
-    FILE *o = fopen(name, "wb"); strcat(name, ".err"); FILE *e = fopen(name, "wb"); int32_t z = sdz_new(); Job job = {s, n, z}; pthread_t p; pthread_create(&p, 0, talk, &job);
+    int print = !strcmp(dir, "-");
+    FILE *o = print ? stdout : fopen(name, "wb"); strcat(name, ".err"); FILE *e = fopen(print ? "/dev/null" : name, "wb"); int32_t z = sdz_new(); Job job = {s, n, z}; pthread_t p; pthread_create(&p, 0, talk, &job);
     uint16_t *l = 0; size_t room = 0;
     // What comes on each of the two outputs goes into a file of its own.
     for (int f; (f = sdz_step(z));) {
@@ -40,7 +41,7 @@ static void *work(void *x) {
       fputc('\n', f == 2 ? e : o);
     }
     pthread_join(p, 0); free(l);
-    sdz_free(z); fclose(o); fclose(e); free(s);
+    sdz_free(z); fclose(e); if (!print) fclose(o); free(s);
   }
   return x;
 }
@@ -56,5 +57,6 @@ int main(int n, char **v) {
   pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 1 << 30);
   pthread_t p[256]; for (int i = 0; i < t; i++) pthread_create(p + i, &a, work, 0);
   for (int i = 0; i < t; i++) pthread_join(p[i], 0);
+  if (!strcmp(dir, "-")) return 0;
   size_t c[10]; sdz_counts(c); fprintf(stderr, "%zu copies used, %zu starts, %zu from nothing; %zu saved, %zu MB at the end; %zu times the second one, %zu of them after a trap; %zu began before, and %zu of these were needed; %zu questions ended in the middle\n", c[0], c[1], c[2], c[3], c[4] >> 20, c[5], c[6], c[7], c[8], c[9]);
 }

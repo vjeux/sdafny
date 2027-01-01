@@ -28,7 +28,7 @@ pub fn VM.place(vm: VM, at: u32, l: [u32]) needs { Os } { Os.words(at.to_u64(), 
 @inline(always) pub fn VM.move_(vm: VM, to: u64, from: u64, n: u64) needs { Os } fails { Ex } { if n != 0 { if to < NOWHERE || from < NOWHERE { fail nullRef() }; Os.move_(to, from, n) } }
 @inline(always) pub fn VM.set_(vm: VM, to: u64, v: u8, n: u64) needs { Os } fails { Ex } { if n != 0 { if to < NOWHERE { fail nullRef() }; Os.set_(to, v.to_u32(), n) } }
 /// The same for references: no thread ever sees half of one. Counts words.
-@inline(always) pub fn VM.moveRefs(vm: VM, to: u64, from: u64, n: u64) needs { Os } { if n != 0 { Os.moveRefs(to, from, n) } }
+@inline(always) pub fn VM.moveRefs(vm: VM, to: u64, from: u64, n: u64) needs { Os } { if n != 0 { published(); Os.moveRefs(to, from, n) } }
 /// Bytes of the heap for something outside of it, and back.
 pub fn VM.bytes(vm: VM, at: u64, n: u64) -> Vec<u8> { let r: Vec<u8> = Vec.new(); let m: [std.sync.Atomic<u8>] = vm.byte.view_of(); let i: u64 = 0; while i < n { r.push(m[at + i].load(std.sync.Ordering.Relaxed)); i += 1 }; r }
 pub fn VM.putBytes(vm: VM, at: u64, b: [u8]) { let m: [std.sync.Atomic<u8>] = vm.byte.view_of(); let i: u64 = 0; for x in b { m[at + i].store(x, std.sync.Ordering.Relaxed); i += 1 } }

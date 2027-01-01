@@ -1153,8 +1153,12 @@ pub fn package(dirs: &str, out: &Path) {
             }
             b = t.replace("    // more\n", &more).into_bytes();
         }
+        let c = to.extension().is_some_and(|e| e == "c");
+        if c && to.starts_with("runtime/native/dotnet") && natives::target() == natives::System::Mac {
+            b.splice(0..0, *b"#include \"names.h\"\n#line 1\n");
+        }
         std::fs::write(out.join(&to), b).unwrap();
-        if to.extension().is_some_and(|e| e == "c") {
+        if c {
             sources.push(format!("{:?}", to.display().to_string()));
         }
     }
@@ -1165,10 +1169,8 @@ pub fn package(dirs: &str, out: &Path) {
         _ => &["-D_GNU_SOURCE", "-DTARGET_LINUX=1"],
     };
     let mut flags: Vec<String> = system.iter().chain(&["-DTARGET_UNIX=1", "-DHOST_UNIX=1", "-DTARGET_64BIT=1", "-DHAS_CONSOLE_SIGNALS"]).map(|f| f.to_string()).collect();
-    // What these functions answer has to lie in the block that the program knows: see memory.c. Apple's headers give some of them other names, so there a header does it, after them.
-    if natives::target() == natives::System::Mac {
-        flags.extend(["-include", "names.h"].map(String::from));
-    } else {
+    // What these functions answer has to lie in the block that the program knows: see memory.c. Apple's headers give some of them other names, so there names.h does it, after them.
+    if natives::target() != natives::System::Mac {
         flags.extend(["malloc", "calloc", "realloc", "free", "strdup", "realpath", "strerror_r", "opendir", "readdir", "closedir", "aligned_alloc"].map(|f| format!("-D{f}=sd_{f}")));
         flags.push("-Dmalloc_usable_size=sd_malloc_size".into());
     }
