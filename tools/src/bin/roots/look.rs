@@ -244,6 +244,8 @@ impl<'a> Look<'a> {
                 }
             }
         }
+        // Nobody comes back from there: the program ends.
+        l.me.gc &= f.name != "Th.overflown";
         Seen { sum: l.me, errors: l.errors, unknown: l.unknown, calls: l.calls, why: l.why }
     }
     fn new(&mut self, c: C) -> u32 {

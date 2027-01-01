@@ -111,9 +111,16 @@ pub const PIECE_HEAD: u32 = 4
 const PIECE_REST: u32 = 8192
 const PIECE_FIRST: u32 = 65536
 const PIECE_MOST: u32 = 4194304
+// own: FATE
+/// Ends the program because a thread has no stack left. If it works on something whose turn has not come, it waits for that, because others may still have something to say. The flag for it is an array of one number.
+/// Meanwhile others can collect. What this thread has in its hands does not matter any more: it never goes on.
+@cold fn Th.overflown(mut th: Th, vm: VM) needs { Os } {
+    if vm.ld(th.own + FATE) != 0 { th.outside(vm); while vm.ldv(vm.ld(th.own + FATE) + 4) == 0 { vm.nap(1000) } }
+    died("Stack overflow.\n")
+}
 /// Where the frame of `n` words can lie that shall begin at `f`: there, or in the next piece. The program ends if the native stack is at its end, as in .NET.
 @cold @overflow(wrap) pub fn Th.look(mut th: Th, f: u32, n: u32, vm: VM) -> u32 needs { Os } {
-    if here() < th.low { died("Stack overflow.\n") }
+    if here() < th.low { th.overflown(vm) }
     // Functions that have returned since the last look can have left pieces.
     while f - th.piece > vm.ld(th.piece + 3) { th.piece = vm.ld(th.piece) }
     th.limit = th.piece + vm.ld(th.piece + 3) - PIECE_REST
@@ -121,7 +128,7 @@ const PIECE_MOST: u32 = 4194304
     let p = vm.ld(th.piece + 2)
     if p == 0 || vm.ld(p + 3) < n + PIECE_REST + PIECE_HEAD {
         let (a, w) = vm.outer((std.num.max<u32>(std.num.min<u32>(2 * vm.ld(th.piece + 3), PIECE_MOST), n + PIECE_REST + PIECE_HEAD) + 16383) / 16384 * 16384)
-        if a == 0 { died("Stack overflow.\n") }
+        if a == 0 { th.overflown(vm) }
         p = a
         vm.st(p + 2, 0)
         vm.st(p + 3, w)

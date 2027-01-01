@@ -1,0 +1,540 @@
+namespace sdafny
+
+// `verify` goes module by module: Dafny translates one to Boogie, Boogie prepares it, all of its proofs run, and only then comes the next. Here the next modules are translated and prepared meanwhile, and their proofs run as soon as a solver is free.
+// What one sees of a module comes at its turn, as before. The translation stays in one thread and in the same order, because it counts over all modules. Its messages and exceptions wait for the turn, and so do the lines about errors of a solver. What a proof says waits in a `ReplaySubject` that Boogie has for that.
+// It is only done while there are processors that the solvers don't need, and not with options that show more of how Dafny works: see `aheadFits`.
+
+// shared: AHEAD
+// shared: AHEAD_MAY
+// place: CHECKER_PROGRAM Boogie.VCGeneration Microsoft.Boogie.Checker.Program
+// place: PROVER_HANDLER Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver.currentErrorHandler
+// own: AHEAD_ALONE
+// adds: RUNS_AHEAD Boogie.ExecutionEngine Microsoft.Boogie.VerificationTask
+// adds: PROGRAM_OF Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver
+// adds: PROJECTIONS_OF DafnyCore Microsoft.Dafny.MapComprehension
+// work: Compilation aheadTranslate
+// work: Program aheadPrepare
+// fields: DafnyCore Microsoft.Dafny.Compilation
+// called: Program_0 DafnyCore Microsoft.Dafny.Program
+// called: Program Boogie.Core Microsoft.Boogie.Program
+// fields: Boogie.ExecutionEngine Microsoft.Boogie.VerificationTask
+// fields: DafnyLanguageServer Microsoft.Dafny.LanguageServer.Language.DafnyProgramVerifier+<>c__DisplayClass3_0
+// static field: OPTION_LOG_LEVEL DafnyCore Microsoft.Dafny.CommonOptionBag.LogLevelOption
+// static field: OPTION_PROGRESS DafnyCore Microsoft.Dafny.CommonOptionBag.ProgressOption
+// static field: OPTION_LOGGERS DafnyCore Microsoft.Dafny.CommonOptionBag.VerificationLogFormat
+// static field: OPTION_BOOGIE DafnyCore Microsoft.Dafny.BoogieOptionBag.BoogieArguments
+// uses: DafnyDriver DafnyDriver.Commands.CliCompilation.VerifyAllLazily(System.Nullable`1<System.Int32>)
+// uses: DafnyDriver DafnyDriver.Commands.CliCompilation.FilterCanVerifies(System.Collections.Generic.IDictionary`2<System.Uri,IntervalTree.IIntervalTree`2<Microsoft.Dafny.DafnyPosition,Microsoft.Dafny.ICanVerify>>,DafnyDriver.Commands.CliCompilation+LineRange&)
+// uses: DafnyDriver DafnyDriver.Commands.CliCompilation+LineRange.get_Filters()
+// uses: DafnyCore Microsoft.Dafny.BoogieGenerator.ShouldVerifyModule(Microsoft.Dafny.Program,Microsoft.Dafny.ModuleDefinition)
+// uses: DafnyCore Microsoft.Dafny.BoogieGenerator.CreateMapComprehensionProjectionFunctions(Microsoft.Dafny.MapComprehension)
+// uses: DafnyCore Microsoft.Dafny.ProofDependencyWarnings.ReportSuspiciousDependencies(Microsoft.Dafny.DafnyOptions,System.Collections.Generic.IEnumerable`1<Microsoft.Dafny.VerificationTaskResult>,Microsoft.Dafny.ErrorReporter,Microsoft.Dafny.ProofDependencyManager)
+// uses virtual: DafnyCore Microsoft.Dafny.IProgramVerifier.GetVerificationTasksAsync(Microsoft.Boogie.ExecutionEngine,Microsoft.Dafny.ResolutionResult,Microsoft.Dafny.ModuleDefinition,System.Threading.CancellationToken)
+// uses virtual: Boogie.ExecutionEngine Microsoft.Boogie.IVerificationTask.TryRun()
+// uses: Boogie.ExecutionEngine Microsoft.Boogie.VerificationTask.TryRun()
+// uses: Boogie.ExecutionEngine Microsoft.Boogie.ExecutionEngine.GetVerificationTasks(Microsoft.Boogie.Program,System.Threading.CancellationToken)
+// uses: Boogie.ExecutionEngine Microsoft.Boogie.CustomStackSizePoolTaskScheduler.Create(System.Int32,System.Int32)
+// uses: Boogie.VCGeneration Microsoft.Boogie.Checker.Target(Microsoft.Boogie.Program,Microsoft.Boogie.ProverContext,VC.Split)
+// uses: Boogie.VCGeneration VC.Split.get_HiddenFunctions()
+// uses: Boogie.Core Microsoft.Boogie.LambdaHelper.ExpandLambdas(Microsoft.Boogie.CoreOptions,Microsoft.Boogie.Program)
+// uses: Boogie.AbstractInterpretation Microsoft.Boogie.AbstractInterpretation.NativeAbstractInterpretation.RunAbstractInterpretation(Microsoft.Boogie.Program)
+// uses: Boogie.VCGeneration VC.Split.BeginCheck(System.IO.TextWriter,Microsoft.Boogie.Checker,Microsoft.Boogie.VerifierCallback,VC.ModelViewInfo,System.UInt32,System.UInt32,System.Threading.CancellationToken)
+// uses: DafnyCore Microsoft.Dafny.BatchErrorReporter.CopyDiagnostics(Microsoft.Dafny.ErrorReporter)
+// uses: System.Threading.Tasks.Task.Wait()
+// uses: System.String.Split(System.Char,System.StringSplitOptions)
+// uses: System.String.IndexOf(System.String,System.StringComparison)
+
+// The plan is an array: the compilation, an array of numbers, and eight places for each module.
+const P_COMPILATION: u32 = 4
+const P_NUMBERS: u32 = 5
+const P_RESOLUTION: u32 = 6
+const P_MODULES: u32 = 8
+const M_MODULE: u32 = 0
+const M_WANTED: u32 = 1
+const M_PROGRAM: u32 = 2
+const M_TASK: u32 = 3
+const M_ERROR: u32 = 4
+const M_MESSAGES: u32 = 5
+const M_LINES: u32 = 6
+/// A flag for [[Th.overflown]].
+const M_FATE: u32 = 7
+const M_WORDS: u32 = 8
+const N_MODULES: u32 = 4
+/// How many modules have had their turn.
+const N_TURN: u32 = 5
+/// How many are with Boogie now, and how many may be.
+const N_BUSY: u32 = 6
+const N_MOST: u32 = 7
+/// How many have all their proofs under way, from the first one on.
+const N_STARTED: u32 = 8
+const N_STATES: u32 = 12
+const A_TRANSLATED: u32 = 1
+const A_ALONE: u32 = 2
+const A_READY: u32 = 3
+
+@inline(always) @overflow(wrap) fn VM.moduleAt(vm: VM, p: u32, i: u32, k: u32) -> u32 { vm.ldv(p + P_MODULES + i * M_WORDS + k) }
+@inline(always) @overflow(wrap) fn VM.moduleSet(vm: VM, p: u32, i: u32, k: u32, v: u32) { published(); vm.stv(p + P_MODULES + i * M_WORDS + k, v) }
+fn wake(p: u32, vm: VM) needs { Os } { while vm.pulse(p) {} }
+
+/// Only `dafny verify` itself, which goes through the program once.
+/// .NET in Microsoft.Dafny.VerifyCommand+<HandleVerification>d__7.MoveNext: DafnyDriver.Commands.CliCompilation.VerifyAllLazily(System.Nullable`1<System.Int32>)
+pub fn verifyOnce(c: CliCompilation, seed: Nullable_1_Int32, vm: VM, mut th: Th) -> IAsyncEnumerable needs { Os } fails { Ex } { vm.stv(AHEAD_MAY, c.r); CliCompilation.VerifyAllLazily(c, seed, vm, mut th)? }
+
+@overflow(wrap) fn optionOf(o: DafnyOptions, option: u32, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, o.r); vm.root(sf + 1, option)
+    let v = Object.null
+    let had = Dictionary.TryGetValue(Options.get_OptionArguments(Options { r: there(DafnyOptions.get_Options(o, vm).r)? }, vm), Object { r: option }, mut v, vm, mut th)?
+    leave(if had { v } else { Object.null }, sf, mut th)
+}
+/// How many modules may be with Boogie at the same time, or 0 if nothing may be done ahead.
+@overflow(wrap) fn aheadFits(o: DafnyOptions, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let c = CommandLineOptions { r: o.r }
+    if CommandLineOptions.get_PrintFile(c, vm).r != 0 || CommandLineOptions.get_ProverLogFilePath(c, vm).r != 0 { return 0 }
+    if CommandLineOptions.get_VerifySnapshots(c, vm) > 0 || CommandLineOptions.get_Trace(c, vm) || CommandLineOptions.get_EmitDebugInformation(c, vm) { return 0 }
+    if CommandLineOptions.get_PrintProverWarnings(c, vm) != 0 || CommandLineOptions.get_TrackVerificationCoverage(c, vm) { return 0 }
+    if o.ExtractCounterexample_(vm) || o.ShowProofObligationExpressions_(vm) { return 0 }
+    let sf = th.enter(2, vm)
+    vm.root(sf, o.r)
+    on_CommonOptionBag(vm, mut th)?
+    on_BoogieOptionBag(vm, mut th)?
+    // No progress, and a level from Information on.
+    if DafnyOptions.Get_Option_CommonOptionBag_ProgressLevel(o, Option_CommandLine_CommonOptionBag_ProgressLevel { r: vm.ldv(OPTION_PROGRESS) }, vm, mut th)? != 0 { return leave(0, sf, mut th) }
+    if DafnyOptions.GetOrOptionDefault_LogEventLevel(o, Option_CommandLine_LogEventLevel { r: vm.ldv(OPTION_LOG_LEVEL) }, vm, mut th)? <= 1 { return leave(0, sf, mut th) }
+    for w in [OPTION_LOGGERS, OPTION_BOOGIE] {
+        let l = optionOf(o, vm.ldv(w), vm, mut th)?
+        vm.root(sf + 1, l.r)
+        if l.r != 0 {
+            let e = IEnumerable_1.GetEnumerator_v(IEnumerable_1 { r: l.r }, vm, mut th)?
+            vm.root(sf + 1, e.r)
+            if IEnumerator.MoveNext_v(IEnumerator { r: e.r }, vm, mut th)? { return leave(0, sf, mut th) }
+        }
+    }
+    // Options for the solver itself are fine, others can make Boogie write more.
+    let given = CommandLineOptions.get_ProverOptions(c, vm)
+    vm.root(sf + 1, given.r)
+    let g: i32 = 0
+    while given.r != 0 && g < List.get_Count(given, vm) {
+        let t: Vec<u8> = Vec.new()
+        Str { r: List.get_Item(given, g, vm, mut th)?.r }.utf8(vm, mut t)
+        if !std.bytes.starts_with(t.view_of(), "O:") && !std.bytes.starts_with(t.view_of(), "PROVER_PATH=") { return leave(0, sf, mut th) }
+        g += 1
+    }
+    let spare = Environment.get_ProcessorCount(vm, mut th)? - CommandLineOptions.get_VcsCores(c, vm) - 1
+    leave(if spare <= 0 { 0 } else if spare > 4 { 4 } else { spare.to_u32() }, sf, mut th)
+}
+
+/// Makes the plan, once it is known what is to be verified.
+/// .NET in DafnyDriver.Commands.CliCompilation+<VerifyAllLazily>d__24.MoveNext: DafnyDriver.Commands.CliCompilation.FilterCanVerifies(System.Collections.Generic.IDictionary`2<System.Uri,IntervalTree.IIntervalTree`2<Microsoft.Dafny.DafnyPosition,Microsoft.Dafny.ICanVerify>>,DafnyDriver.Commands.CliCompilation+LineRange&)
+@overflow(wrap) pub fn aheadPlan(this: CliCompilation, all: IDictionary_2, range: Loc, vm: VM, mut th: Th) -> IReadOnlyList needs { Os } fails { Ex } {
+    let sf = th.enter(14, vm)
+    vm.root(sf, this.r); vm.root(sf + 1, all.r); vm.root(sf + 2, range.o)
+    let l = CliCompilation.FilterCanVerifies_at(this, all, range, vm, mut th)?
+    vm.root(sf + 3, l.r)
+    let may = vm.ldv(AHEAD_MAY)
+    vm.stv(AHEAD_MAY, 0)
+    if may != this.r || l.r == 0 { return leave(l, sf, mut th) }
+    if CliCompilation_LineRange.get_Filters(CliCompilation_LineRange { r: there(vm.getLat(range, 0))? }, vm) { return leave(l, sf, mut th) }
+    let most = aheadFits(CliCompilation.get_Options(this, vm), vm, mut th)?
+    if most == 0 { return leave(l, sf, mut th) }
+    let c = Compilation { r: there(CliCompilation.get_Compilation(this, vm).r)? }
+    vm.root(sf + 4, c.r)
+    let res = ResolutionResult { r: there(Task_1.get_Result(c.Resolution_(vm), vm, mut th)?.r)? }
+    vm.root(sf + 5, res.r)
+    let program = ResolutionResult.get_ResolvedProgram(res, vm)
+    vm.root(sf + 7, program.r)
+    // The modules, and how many are in `mods`, and what is wanted of them: places in the list.
+    let places: Vec<i32> = Vec.new()
+    // For each module in Dafny's order: by place, and then as it came.
+    let wanted: Vec<Vec<u64>> = Vec.new()
+    let n = IReadOnlyCollection.get_Count_v(IReadOnlyCollection { r: l.r }, vm, mut th)?
+    let mods = newArr(C_Object_s, n.to_i64(), 4, vm, mut th)?
+    vm.root(sf + 8, mods)
+    let i: i32 = 0
+    let at: u64 = 0
+    let size: u64 = 0
+    while i < n {
+        let v = ICanVerify { r: IReadOnlyList.get_Item_v(l, i, vm, mut th)?.r }
+        vm.root(sf + 9, v.r)
+        let m = ICanVerify.get_ContainingModule_v(v, vm)?.r
+        if at >= size || vm.ld(mods + 4 + at.to_u32()) != m { at = 0; while at < size && vm.ld(mods + 4 + at.to_u32()) != m { at += 1 } }
+        if at == size {
+            vm.st(mods + 4 + at.to_u32(), m)
+            size += 1
+            places.push(IToken.get_pos_v(IToken { r: Node.get_Origin_v(Node { r: m }, vm, mut th)?.r }, vm, mut th)?)
+            wanted.push(Vec.new())
+        }
+        let pos = IToken.get_pos_v(IToken { r: INode.get_Origin_v(INode { r: v.r }, vm, mut th)?.r }, vm, mut th)?
+        wanted[at].push((pos.to_i64() + 2147483648).to_u64() << 32 | i.to_u64())
+        i += 1
+    }
+    // In the order of their places; where those are the same, as they came.
+    let order: Vec<u64> = Vec.new()
+    let k: u64 = 0
+    while k < size {
+        if BoogieGenerator.ShouldVerifyModule(program, ModuleDefinition { r: vm.ld(mods + 4 + k.to_u32()) }, vm, mut th)? {
+            order.push(k)
+            let j = order.len() - 1
+            while j > 0 && places[order[j - 1]] > places[order[j]] { let t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; j -= 1 }
+        }
+        k += 1
+    }
+    if order.len() < 2 { return leave(l, sf, mut th) }
+    let many = order.len().to_u32()
+    let p = newArr(C_Object_s, (P_MODULES - 4 + many * M_WORDS).to_i64(), 4, vm, mut th)?
+    vm.root(sf + 6, p)
+    let num = newArr(C_Int32_s, (N_STATES - 4 + many).to_i64(), 4, vm, mut th)?
+    vm.root(sf + 10, num)
+    vm.st(p + P_COMPILATION, c.r); vm.st(p + P_NUMBERS, num); vm.st(p + P_RESOLUTION, res.r)
+    vm.st(num + N_MODULES, many); vm.st(num + N_MOST, most)
+    let o: u32 = 0
+    while o < many {
+        let x = order[o.to_u64()]
+        vm.moduleSet(p, o, M_MODULE, vm.ld(mods + 4 + x.to_u32()))
+        wanted[x].sort()
+        let w = newArr(C_Object_s, wanted[x].len().to_i64(), 4, vm, mut th)?
+        vm.root(sf + 11, w)
+        vm.moduleSet(p, o, M_WANTED, w)
+        vm.moduleSet(p, o, M_FATE, newArr(C_Int32_s, 1, 4, vm, mut th)?)
+        let j: u32 = 0
+        for r in wanted[x].view_of() { let v = IReadOnlyList.get_Item_v(l, (r & 0xffffffff).to_i32(), vm, mut th)?.r; vm.st(w + 4 + j, v); j += 1 }
+        o += 1
+    }
+    published()
+    vm.stv(AHEAD, p)
+    if vm.newThread(c.r, true, AHEAD_STACK, mut th) == 0 { vm.stv(AHEAD, 0) }
+    leave(l, sf, mut th)
+}
+/// As large as Dafny's own threads for this.
+const AHEAD_STACK: u64 = 268435456
+
+/// Whether the heap has room for more modules: two thirds of it are free after the last collection.
+@overflow(wrap) fn roomAhead(vm: VM) -> bool { vm.ldv(G_ALIVE).to_u64() * 3 <= vm.gc.most.to_u64() * (BLOCK / LINE).to_u64() }
+
+/// The thread that translates all modules, one after the other.
+@overflow(wrap) pub fn aheadTranslate(c: Compilation, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(10, vm)
+    vm.root(sf, c.r)
+    let p = vm.ldv(AHEAD)
+    vm.root(sf + 1, p)
+    let num = vm.ld(p + P_NUMBERS)
+    let res = ResolutionResult { r: vm.ld(p + P_RESOLUTION) }
+    let program = ResolutionResult.get_ResolvedProgram(res, vm)
+    vm.root(sf + 5, num); vm.root(sf + 6, res.r); vm.root(sf + 7, program.r)
+    let many = vm.ld(num + N_MODULES)
+    let i: u32 = 0
+    while i < many {
+        th.lock(p, vm)
+        while vm.ldv(num + N_TURN) <= i && (vm.ldv(num + N_BUSY) >= vm.ld(num + N_MOST) || !roomAhead(vm)) { let _ = th.await_(p, -1, vm) }
+        let _ = th.unlock(p, vm)
+        let d = DafnyProgramVerifier_Tc__DisplayClass3_0.new(vm, mut th)?
+        vm.root(sf + 2, d.r)
+        d.engine_set(c.boogieEngine_(vm), vm)
+        d.resolution_set(res, vm)
+        d.moduleDefinition_set(ModuleDefinition { r: vm.moduleAt(p, i, M_MODULE) }, vm)
+        d.program_set(program, vm)
+        let hold = BatchErrorReporter.new(ErrorReporter.get_Options(ErrorReporter { r: there(Program_0.get_Reporter(Program_0 { r: there(program.r)? }, vm).r)? }, vm), vm, mut th)?
+        vm.root(sf + 3, hold.r)
+        vm.moduleSet(p, i, M_MESSAGES, hold.r)
+        // The function only takes its options and gives it to the translation, where any `ErrorReporter` will do.
+        d.errorReporter_set(ObservableErrorReporter { r: hold.r }, vm)
+        vm.st(th.own + AHEAD_ALONE, 0)
+        vm.st(th.own + FATE, vm.moduleAt(p, i, M_FATE))
+        let b = try { DafnyProgramVerifier_Tc__DisplayClass3_0.GetVerificationTasksAsync_b__0(d, vm, mut th)? } catch { e => {
+            th.sp = sf + 10
+            let x = vm.hold(e, sf + 4, mut th)
+            vm.moduleSet(p, i, M_ERROR, x.ref())
+            th.lock(p, vm)
+            vm.stv(num + N_STATES + i, A_READY)
+            wake(p, vm)
+            let _ = th.unlock(p, vm)
+            // Dafny ends at this module's turn.
+            th.sp = sf
+            return
+        } }
+        vm.root(sf + 4, b.r)
+        vm.moduleSet(p, i, M_PROGRAM, b.r)
+        th.lock(p, vm)
+        vm.stv(num + N_STATES + i, if vm.ld(th.own + AHEAD_ALONE) != 0 { A_ALONE } else { A_TRANSLATED })
+        vm.stv(num + N_BUSY, vm.ldv(num + N_BUSY) + 1)
+        let _ = th.unlock(p, vm)
+        if vm.newThread(b.r, true, AHEAD_STACK, mut th) == 0 { aheadPrepare(b, vm, mut th)? }
+        i += 1
+    }
+    th.sp = sf
+}
+/// The number of the module with this program, or NONE if it is done or not in the plan.
+@overflow(wrap) fn moduleOf(p: u32, b: u32, vm: VM) -> u32 {
+    if p == 0 || b == 0 { return NONE }
+    let many = vm.ld(vm.ld(p + P_NUMBERS) + N_MODULES)
+    let i: u32 = 0
+    while i < many { if vm.moduleAt(p, i, M_PROGRAM) == b { return i }; i += 1 }
+    NONE
+}
+/// A thread that lets Boogie prepare one module, and then starts its proofs once those of all before it are under way.
+@overflow(wrap) pub fn aheadPrepare(b: Program, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(8, vm)
+    vm.root(sf, b.r)
+    let p = vm.ldv(AHEAD)
+    vm.root(sf + 1, p)
+    let num = vm.ld(p + P_NUMBERS)
+    let c = Compilation { r: vm.ld(p + P_COMPILATION) }
+    vm.root(sf + 4, num); vm.root(sf + 5, c.r)
+    let i = moduleOf(p, b.r, vm)
+    vm.st(th.own + FATE, vm.moduleAt(p, i, M_FATE))
+    if vm.ldv(num + N_STATES + i) == A_ALONE {
+        // It has functions in it that belong to the program of an earlier module. So that one has to be done. Others can go on meanwhile.
+        th.lock(p, vm)
+        vm.stv(num + N_BUSY, vm.ldv(num + N_BUSY) - 1)
+        wake(p, vm)
+        while vm.ldv(num + N_TURN) <= i { let _ = th.await_(p, -1, vm) }
+        vm.stv(num + N_BUSY, vm.ldv(num + N_BUSY) + 1)
+        let _ = th.unlock(p, vm)
+    }
+    try {
+        let stop = CancellationTokenSource.get_Token(CancellationTokenSource { r: there(c.cancellationSource_(vm).r)? }, vm, mut th)?
+        let t = ExecutionEngine.GetVerificationTasks(ExecutionEngine { r: there(c.boogieEngine_(vm).r)? }, b, stop, vm, mut th)?
+        vm.root(sf + 2, t.r)
+        vm.moduleSet(p, i, M_TASK, t.r)
+        Task.Wait(Task { r: t.r }, vm, mut th)?
+    } catch { e => {
+        // The task has the exception, and who waits for it at the module's turn gets it.
+        th.sp = sf + 8
+        let x = vm.hold(e, sf + 3, mut th)
+        if vm.moduleAt(p, i, M_TASK) == 0 { vm.moduleSet(p, i, M_ERROR, x.ref()) }
+    } }
+    th.lock(p, vm)
+    vm.stv(num + N_BUSY, vm.ldv(num + N_BUSY) - 1)
+    wake(p, vm)
+    while vm.ldv(num + N_STARTED) != i { let _ = th.await_(p, -1, vm) }
+    let _ = th.unlock(p, vm)
+    let t = Task_1 { r: vm.moduleAt(p, i, M_TASK) }
+    vm.root(sf + 2, t.r)
+    if t.r != 0 && Task.get_IsCompletedSuccessfully(Task { r: t.r }, vm) {
+        // Those that it cannot start are left to Dafny, which then does what it does.
+        try { runAhead(p, num, i, IReadOnlyList { r: Task_1.get_Result(t, vm, mut th)?.r }, vm, mut th)? } catch { e => { th.sp = sf + 8; let _ = vm.hold(e, sf + 3, mut th) } }
+    }
+    th.lock(p, vm)
+    vm.stv(num + N_STATES + i, A_READY)
+    vm.stv(num + N_STARTED, i + 1)
+    wake(p, vm)
+    let _ = th.unlock(p, vm)
+    th.sp = sf
+}
+/// Starts all proofs of a module as Dafny does: in the order of its list, and for each of these first looks for what is hidden from all of its proofs.
+@overflow(wrap) fn runAhead(p: u32, num: u32, i: u32, l: IReadOnlyList, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    vm.root(sf, l.r)
+    let wanted = vm.moduleAt(p, i, M_WANTED)
+    vm.root(sf + 1, wanted)
+    let many = vm.ld(wanted + 2)
+    let index: Vec<u64> = Vec.new()
+    let parts: Vec<Vec<i32>> = Vec.new()
+    let w: u32 = 0
+    while w < many { index.push(vm.ld(wanted + 4 + w).to_u64() << 32 | w.to_u64()); parts.push(Vec.new()); w += 1 }
+    index.sort()
+    let n = IReadOnlyCollection.get_Count_v(IReadOnlyCollection { r: l.r }, vm, mut th)?
+    let k: i32 = 0
+    while k < n {
+        let t = VerificationTask { r: IReadOnlyList.get_Item_v(l, k, vm, mut th)?.r }
+        let o = CanVerifyOrigin.get_CanVerify(CanVerifyOrigin { r: there(vm.castUnder(VerificationTask.get_ScopeToken(t, vm)?.r, C_CanVerifyOrigin, C_CanVerifyOrigin)?)? }, vm).r
+        let low: u64 = 0
+        let high = index.len()
+        while low < high { let m = (low + high) / 2; if (index[m] >> 32) < o.to_u64() { low = m + 1 } else { high = m } }
+        // What is not on the list, as with a filter for names, has no proof.
+        if low < index.len() && (index[low] >> 32) == o.to_u64() { parts[index[low] & 0xffffffff].push(k) }
+        k += 1
+    }
+    for q in parts.view_of() {
+        for x in q.view_of() {
+            let t = VerificationTask { r: IReadOnlyList.get_Item_v(l, x, vm, mut th)?.r }
+            let _: ISet = Split.get_HiddenFunctions(Split { r: there(VerificationTask.get_Split(t, vm).r)? }, vm, mut th)?
+        }
+        for x in q.view_of() {
+            let t = VerificationTask { r: IReadOnlyList.get_Item_v(l, x, vm, mut th)?.r }
+            vm.root(sf + 2, t.r)
+            let o = VerificationTask.TryRun(t, vm, mut th)?
+            if o.r != 0 && o.r == t.status_(vm).r { vm.stv(t.r + RUNS_AHEAD / 4, t.r) }
+        }
+    }
+    th.sp = sf
+}
+
+/// The turn of a module: what the translation has said comes now, then its proofs are there.
+/// .NET in Microsoft.Dafny.Compilation+<>c__DisplayClass60_0+<<VerifyUnverifiedSymbol>b__1>d.MoveNext: Microsoft.Dafny.IProgramVerifier.GetVerificationTasksAsync(Microsoft.Boogie.ExecutionEngine,Microsoft.Dafny.ResolutionResult,Microsoft.Dafny.ModuleDefinition,System.Threading.CancellationToken)
+@overflow(wrap) pub fn aheadTurn(v: IProgramVerifier, e: ExecutionEngine, r: ResolutionResult, m: ModuleDefinition, stop: CancellationToken, vm: VM, mut th: Th) -> Task_1 needs { Os } fails { Ex } {
+    let p = vm.ldv(AHEAD)
+    if p == 0 || vm.ld(p + P_RESOLUTION) != r.r { return IProgramVerifier.GetVerificationTasksAsync_v(v, e, r, m, stop, vm, mut th)? }
+    let num = vm.ld(p + P_NUMBERS)
+    let many = vm.ld(num + N_MODULES)
+    let i: u32 = 0
+    while i < many && vm.moduleAt(p, i, M_MODULE) != m.r { i += 1 }
+    if i == many { return IProgramVerifier.GetVerificationTasksAsync_v(v, e, r, m, stop, vm, mut th)? }
+    let sf = th.enter(6, vm)
+    vm.root(sf, p); vm.root(sf + 3, num); vm.root(sf + 4, r.r)
+    th.lock(p, vm)
+    vm.stv(num + N_TURN, i + 1)
+    vm.stv(vm.moduleAt(p, i, M_FATE) + 4, 1)
+    wake(p, vm)
+    while vm.ldv(num + N_STATES + i) != A_READY { let _ = th.await_(p, -1, vm) }
+    let _ = th.unlock(p, vm)
+    let hold = BatchErrorReporter { r: vm.moduleAt(p, i, M_MESSAGES) }
+    BatchErrorReporter.CopyDiagnostics(hold, Program_0.get_Reporter(Program_0 { r: there(ResolutionResult.get_ResolvedProgram(r, vm).r)? }, vm), vm, mut th)?
+    // Whoever finds no program there any more prints at once.
+    th.lock(p, vm)
+    vm.moduleSet(p, i, M_PROGRAM, 0)
+    let lines = vm.moduleAt(p, i, M_LINES)
+    vm.root(sf + 1, lines)
+    let _ = th.unlock(p, vm)
+    if lines != 0 {
+        let w = CoreOptions.get_OutputWriter_v(CoreOptions { r: optionsOf(r, vm).r }, vm)?
+        vm.root(sf + 2, w.r)
+        let n: u32 = 0
+        let l = lines
+        while l != 0 { n += 1; l = vm.ld(l + 4) }
+        while n > 0 {
+            n -= 1
+            let at = lines
+            let k: u32 = 0
+            while k < n { at = vm.ld(at + 4); k += 1 }
+            TextWriter.WriteLine_v30324(w, Str { r: vm.ld(at + 5) }, vm, mut th)?
+        }
+    }
+    let t = Task_1 { r: vm.moduleAt(p, i, M_TASK) }
+    let x = vm.moduleAt(p, i, M_ERROR)
+    vm.root(sf + 1, t.r)
+    for k in [M_MESSAGES, M_LINES, M_TASK, M_ERROR, M_WANTED] { vm.moduleSet(p, i, k, 0) }
+    if x != 0 { fail thrown(x) }
+    leave(t, sf, mut th)
+}
+fn optionsOf(r: ResolutionResult, vm: VM) -> DafnyOptions { ErrorReporter.get_Options(Program_0.get_Reporter(ResolutionResult.get_ResolvedProgram(r, vm), vm), vm) }
+
+/// A proof that runs already has kept what it said.
+/// .NET in Microsoft.Dafny.Compilation.VerifyTask: Microsoft.Boogie.IVerificationTask.TryRun()
+pub fn aheadRun(t: IVerificationTask, vm: VM, mut th: Th) -> IObservable needs { Os } fails { Ex } {
+    if t.r != 0 && vm.cls(t.r) == C_VerificationTask && vm.cas(t.r + RUNS_AHEAD / 4, t.r, 0) { return IObservable { r: (VerificationTask { r: t.r }).status_(vm).r } }
+    IVerificationTask.TryRun_v(t, vm, mut th)?
+}
+/// More threads for Boogie, so that no proof waits for one: the time limit of a proof already runs then.
+/// .NET in Microsoft.Boogie.ExecutionEngine.CreateWithoutSharedCache: Microsoft.Boogie.CustomStackSizePoolTaskScheduler.Create(System.Int32,System.Int32)
+@overflow(wrap) pub fn threadsAhead(stack: i32, n: i32, vm: VM, mut th: Th) -> CustomStackSizePoolTaskScheduler needs { Os } fails { Ex } { CustomStackSizePoolTaskScheduler.Create(stack, n + 5, vm, mut th)? }
+
+/// Warnings about proofs go through what the translation counts. Without the options for them nothing comes of that, and the translation may be at work.
+/// .NET in Microsoft.Dafny.VerifyCommand+<>c__DisplayClass12_0.<ReportProofDependencies>b__0: Microsoft.Dafny.ProofDependencyWarnings.ReportSuspiciousDependencies(Microsoft.Dafny.DafnyOptions,System.Collections.Generic.IEnumerable`1<Microsoft.Dafny.VerificationTaskResult>,Microsoft.Dafny.ErrorReporter,Microsoft.Dafny.ProofDependencyManager)
+pub fn suspicions(o: DafnyOptions, parts: IEnumerable_1, r: ErrorReporter, m: ProofDependencyManager, vm: VM, mut th: Th) needs { Os } fails { Ex } { if vm.ldv(AHEAD) == 0 { ProofDependencyWarnings.ReportSuspiciousDependencies(o, parts, r, m, vm, mut th)? } }
+
+/// Dafny keeps the Boogie functions that it makes for a map comprehension at that, also for the modules after this one.
+/// .NET in Microsoft.Dafny.BoogieGenerator+ExpressionTranslator.TranslateMapComprehension: Microsoft.Dafny.BoogieGenerator.CreateMapComprehensionProjectionFunctions(Microsoft.Dafny.MapComprehension)
+/// .NET in Microsoft.Dafny.BoogieGenerator+ExpressionTranslator.CanCallAssumption: Microsoft.Dafny.BoogieGenerator.CreateMapComprehensionProjectionFunctions(Microsoft.Dafny.MapComprehension)
+@overflow(wrap) pub fn projections(g: BoogieGenerator, m: MapComprehension, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if m.r == 0 || g.r == 0 { fail nullRef() }
+    if m.ProjectionFunctions_(vm).r == 0 { vm.putLv(m.r, PROJECTIONS_OF, g.forModule_(vm).r) } else if vm.getLv(m.r, PROJECTIONS_OF) != g.forModule_(vm).r { vm.st(th.own + AHEAD_ALONE, m.r) }
+    BoogieGenerator.CreateMapComprehensionProjectionFunctions(g, m, vm, mut th)?
+}
+
+/// Remembers for which program a solver works.
+/// .NET in VC.CheckerPool.PrepareChecker: Microsoft.Boogie.Checker.Target(Microsoft.Boogie.Program,Microsoft.Boogie.ProverContext,VC.Split)
+pub fn solverFor(c: Checker, b: Program, x: ProverContext, s: Split, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if c.r == 0 { fail nullRef() }
+    let t = Checker.get_TheoremProver(c, vm)
+    if t.r != 0 && vm.isA(t.r, C_SMTLibProcessTheoremProver) { vm.putLv(t.r, PROGRAM_OF, b.r) }
+    let sf = th.enter(2, vm)
+    vm.root(sf, fated(b.r, vm, mut th))
+    try { Checker.Target(c, b, x, s, vm, mut th)? } catch { e => { th.sp = sf + 2; let y = vm.hold(e, sf + 1, mut th); vm.st(th.own + FATE, vm.ld(sf)); fail y } }
+    vm.st(th.own + FATE, vm.ld(sf))
+    th.sp = sf
+}
+/// Lets a thread that works on a program ahead wait with its end, see [[Th.overflown]]. Answers what was there before.
+@overflow(wrap) fn fated(b: u32, vm: VM, mut th: Th) -> u32 {
+    let had = vm.ld(th.own + FATE)
+    let p = vm.ldv(AHEAD)
+    let i = moduleOf(p, b, vm)
+    if i != NONE { vm.st(th.own + FATE, vm.moduleAt(p, i, M_FATE)) }
+    had
+}
+/// .NET in Microsoft.Boogie.VerificationTask+<>c__DisplayClass28_0.<StartRun>b__0: VC.Split.BeginCheck(System.IO.TextWriter,Microsoft.Boogie.Checker,Microsoft.Boogie.VerifierCallback,VC.ModelViewInfo,System.UInt32,System.UInt32,System.Threading.CancellationToken)
+pub fn checkAhead(s: Split, w: TextWriter, c: Checker, b: VerifierCallback, m: ModelViewInfo, timeout: u32, rlimit: u32, stop: CancellationToken, vm: VM, mut th: Th) -> Task needs { Os } fails { Ex } {
+    if s.r == 0 || c.r == 0 { fail nullRef() }
+    let sf = th.enter(2, vm)
+    vm.root(sf, fated(vm.getLv(c.r, CHECKER_PROGRAM), vm, mut th))
+    let t = try { Split.BeginCheck(s, w, c, b, m, timeout, rlimit, stop, vm, mut th)? } catch { e => { th.sp = sf + 2; let y = vm.hold(e, sf + 1, mut th); vm.st(th.own + FATE, vm.ld(sf)); fail y } }
+    vm.st(th.own + FATE, vm.ld(sf))
+    leave(t, sf, mut th)
+}
+/// The steps of a preparation that go deep.
+/// .NET in Microsoft.Boogie.ExecutionEngine+<>c__DisplayClass41_0.<PreProcessProgramVerification>b__0: Microsoft.Boogie.LambdaHelper.ExpandLambdas(Microsoft.Boogie.CoreOptions,Microsoft.Boogie.Program)
+pub fn lambdasAhead(o: CoreOptions, b: Program, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, fated(b.r, vm, mut th))
+    try { LambdaHelper.ExpandLambdas(o, b, vm, mut th)? } catch { e => { th.sp = sf + 2; let y = vm.hold(e, sf + 1, mut th); vm.st(th.own + FATE, vm.ld(sf)); fail y } }
+    vm.st(th.own + FATE, vm.ld(sf))
+    th.sp = sf
+}
+/// .NET in Microsoft.Boogie.ExecutionEngine+<>c__DisplayClass41_0.<PreProcessProgramVerification>b__0: Microsoft.Boogie.AbstractInterpretation.NativeAbstractInterpretation.RunAbstractInterpretation(Microsoft.Boogie.Program)
+pub fn valuesAhead(this: NativeAbstractInterpretation, b: Program, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if this.r == 0 { fail nullRef() }
+    let sf = th.enter(2, vm)
+    vm.root(sf, fated(b.r, vm, mut th))
+    try { NativeAbstractInterpretation.RunAbstractInterpretation(this, b, vm, mut th)? } catch { e => { th.sp = sf + 2; let y = vm.hold(e, sf + 1, mut th); vm.st(th.own + FATE, vm.ld(sf)); fail y } }
+    vm.st(th.own + FATE, vm.ld(sf))
+    th.sp = sf
+}
+/// .NET: Microsoft.Boogie.SMTLib.SMTLibProcessTheoremProver.HandleProverError(System.String)
+@overflow(wrap) pub fn proverError(this: SMTLibProcessTheoremProver, s: Str, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if s.r == 0 { fail nullRef() }
+    let sf = th.enter(8, vm)
+    vm.root(sf + 6, this.r); vm.root(sf + 1, s.r)
+    let w = newText8("WARNING: ", vm, mut th)?
+    vm.root(sf + 2, w.r)
+    let end = newText8("\n", vm, mut th)?
+    vm.root(sf + 3, end.r)
+    let all = newText8("Prover error: ", vm, mut th)?
+    vm.root(sf + 4, all.r)
+    let none = newText8("", vm, mut th)?
+    vm.root(sf + 5, none.r)
+    let cr = newText8("\r", vm, mut th)?
+    let l = Str.Split_Char_StringSplitOptions(Str.Replace_String_String(s, cr, none, vm, mut th)?, 10u16, 0, vm, mut th)?
+    vm.root(sf + 1, l.r)
+    let some = false
+    let i: i64 = 0
+    let text = none
+    while i < vm.len(l.r)?.to_i64() {
+        let line = Str { r: vm.elemL(l.r, i)? }
+        vm.root(sf, line.r)
+        let at = Str.IndexOf_String_StringComparison(Str { r: there(line.r)? }, w, 5, vm, mut th)?
+        if at >= 0 {
+            let warn = Str.Substring_Int32(line, at + 9, vm, mut th)?
+            let h = ProverInterface_ErrorHandler { r: vm.getLv(this.r, PROVER_HANDLER) }
+            if h.r != 0 { ProverInterface_ErrorHandler.OnProverWarning_v(h, warn, vm, mut th)? }
+        } else {
+            text = Str.Concat_String_String_String(text, line, end, vm, mut th)?
+            vm.root(sf + 5, text.r)
+            some = true
+        }
+        i += 1
+    }
+    if !some { th.sp = sf; return }
+    let out = Str.Concat_String_String(all, text, vm, mut th)?
+    vm.root(sf + 4, out.r)
+    if !held(vm.getLv(this.r, PROGRAM_OF), out, vm, mut th)? { TextWriter.WriteLine_v30324(CoreOptions.get_OutputWriter_v(CoreOptions { r: this.libOptions_(vm).r }, vm)?, out, vm, mut th)? }
+    let h = ProverInterface_ErrorHandler { r: vm.getLv(this.r, PROVER_HANDLER) }
+    if h.r != 0 { ProverInterface_ErrorHandler.OnProverError_v(h, text, vm)? }
+    SMTLibProcessTheoremProver.set_HadErrors(this, true, vm)
+    th.sp = sf
+}
+/// Keeps a line for the turn of the module that it is about, if that has not come.
+@overflow(wrap) fn held(b: u32, s: Str, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
+    let p = vm.ldv(AHEAD)
+    if p == 0 || b == 0 { return false }
+    let sf = th.enter(4, vm)
+    vm.root(sf, s.r); vm.root(sf + 1, b); vm.root(sf + 3, p)
+    // A pair: the one before it, and the line.
+    let l = newArr(C_Object_s, 2, 4, vm, mut th)?
+    vm.root(sf + 2, l)
+    vm.st(l + 5, s.r)
+    th.lock(p, vm)
+    let i = moduleOf(p, b, vm)
+    if i != NONE { vm.st(l + 4, vm.moduleAt(p, i, M_LINES)); vm.moduleSet(p, i, M_LINES, l) }
+    let _ = th.unlock(p, vm)
+    leave(i != NONE, sf, mut th)
+}
