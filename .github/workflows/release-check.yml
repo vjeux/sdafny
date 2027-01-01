@@ -1,0 +1,58 @@
+name: release-check
+
+# Runs a program that is attached to a release, or to a draft of one, on a machine of the system that it is for. Started by hand.
+# Nothing is compiled here but the tool that compares, and nothing is published: a draft is only there for those who may write to this repository, and the program does not become an artifact of the run.
+run-name: ${{ inputs.file }} of ${{ inputs.tag }} on ${{ inputs.machine }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release or draft that has the file"
+        required: true
+      file:
+        description: "An archive with a directory sdafny-test: trial.rs (tools/src/bin), and trials, see there"
+        required: true
+      machine:
+        description: "macos-15, macos-15-intel, ubuntu-22.04, ubuntu-24.04, windows-2025"
+        required: true
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 90
+    # GitHub shows a draft only to a token that may write. Only the first step gets it.
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: The archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          FILE: ${{ inputs.file }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE" --output archive.tar.gz && tar xzf archive.tar.gz
+      - name: The machine
+        run: uname -a; sw_vers || true; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize || (lscpu | head -20; free -m) || true
+      - name: The tool that compares
+        run: cd sdafny-test && rustc -O -o trial trial.rs
+      - name: All trials
+        run: cd sdafny-test && ./trial all trials out
+      - name: What macOS says about a crash
+        if: failure() && runner.os == 'macOS'
+        run: sleep 20; ls -la ~/Library/Logs/DiagnosticReports | head -20; for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips | head -2); do head -c 30000 "$f"; echo; done
+      - name: What else the archive wants to try
+        if: always()
+        run: if [ -f sdafny-test/more.sh ]; then cd sdafny-test && bash more.sh; fi
+      # What was different.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: results
+          path: sdafny-test/out
+          if-no-files-found: ignore
+          retention-days: 3
