@@ -271,7 +271,7 @@ impl Server {
     }
     /// The last message of this kind about a file, or the last one of its project.
     fn last(&self, method: &str, uri: &str) -> Option<&Said> {
-        self.all.iter().rev().find(|m| m.j.get("method").str() == method && m.j.get("params").get("uri").str() == uri)
+        self.all.iter().rev().find(|m| m.j.get("method").str() == method && spelled(m.j.get("params").get("uri").str()) == spelled(uri))
     }
     /// Waits until a version of a file is resolved and verified and nothing more comes: when it was resolved, and when verified.
     fn rest(&mut self, uri: &str, version: i64) -> R<(Instant, Instant)> {
@@ -481,6 +481,23 @@ impl Session<'_> {
     }
 }
 
+/// The name of a file with letters for the numbers in it. A server for Windows answers with `file:///c:/Users` where VS Code has written `file:///c%3A/Users`.
+fn spelled(uri: &str) -> String {
+    let (b, mut r, mut i) = (uri.as_bytes(), vec![], 0);
+    while i < b.len() {
+        match uri.get(i + 1..i + 3).and_then(|x| u8::from_str_radix(x, 16).ok()) {
+            Some(x) if b[i] == b'%' => {
+                r.push(x);
+                i += 3;
+            }
+            _ => {
+                r.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&r).into_owned()
+}
 /// The name that a file has for the server. It writes some letters as numbers, and its messages have to be found by this name.
 fn uri(p: &Path) -> String {
     // On Windows a path begins with a letter, and VS Code writes `file:///c%3A/Users`.

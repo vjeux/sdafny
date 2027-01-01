@@ -78,7 +78,7 @@ Each step has a test that says when it is done. The third and the fourth can be 
 .NET's library is another one for each system. So the translator takes Dafny's release for that system, and what is translated is what runs there with .NET. On GitHub's machines with macOS 15 on both kinds of processors, Windows Server 2025, and Ubuntu 22.04 and 24.04, each time with Z3 inside:
 
 - **What was recorded on Linux:** 1,904 command lines with Dafny's own tests, and 168 sessions with Z3, all of them the same. On Windows that is without looking at the ends of lines and at which stroke stands between directories.
-- **Side by side with Dafny's own release for a Mac:** 329 translations to seven languages, 160 files formatted, 48 audits, 47 pages of documentation, and 28 programs that are compiled and run print the same and write the same files. The language server gives the same 1,378 answers.
+- **Side by side with Dafny's own release for that system:** 329 translations (to Java and Dafny itself, and a few to C++ and JavaScript), 160 files formatted, 48 audits, 47 pages of documentation, and 28 programs that are compiled and run print the same and write the same files. The language server gives the same 1,378 answers.
 
 What is not looked at on each system is in the lists for Linux: the 30,846 programs from the internet and the others take days of processor time.
 

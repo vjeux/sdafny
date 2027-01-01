@@ -177,8 +177,8 @@ static int share(void) {
   double n = (double) quota / (double) period + 0.999999999;
   return n < 1 << 20 ? (int) n : 1 << 20;
 }
-/// Files that say how much memory a container uses, if it has a limit. `old`: the first kind of cgroups, with other names.
-static char inUse[LONG + 32], parts[LONG + 32];
+/// Files that say how much memory a container uses, if it has a limit, and how long its programs wait for memory. `old`: the first kind of cgroups, with other names.
+static char inUse[LONG + 32], parts[LONG + 32], waits[LONG + 32];
 static int old;
 /// The limit for memory, or 0.
 static uint64_t room(void) {
@@ -188,7 +188,9 @@ static uint64_t room(void) {
   int64_t n;
   int k = kind();
   old = k == 1;
-  if (!k || !place(k, "memory", dir) || !first(dir, k == 2 ? "memory.max" : "memory.limit_in_bytes", a, sizeof a)) return 0;
+  if (!k || !place(k, "memory", dir)) return 0;
+  if (!old) snprintf(waits, sizeof waits, "%s/memory.pressure", dir);
+  if (!first(dir, k == 2 ? "memory.max" : "memory.limit_in_bytes", a, sizeof a)) return 0;
   // `max`, or a number that no machine has: there is no limit.
   if (!number(a, &n, &end) || n <= 0) return 0;
   n *= *end == 'g' || *end == 'G' ? 1 << 30 : *end == 'm' || *end == 'M' ? 1 << 20 : *end == 'k' || *end == 'K' ? 1 << 10 : 1;
@@ -238,6 +240,8 @@ static uint64_t entry(const char *path, const char *name) {
 }
 /// Bytes that the program could still get without taking them from others.
 uint64_t sd_available(void) {
+  // A container around this one can have a limit that is not to be seen here. But the system says how much of the last ten seconds some program here had to wait for memory: 5 % or more means that there is none.
+  if (*waits && entry(waits, "some avg10=") >= 5) return 0;
   uint64_t n = entry("/proc/meminfo", "MemAvailable:") << 10;
   if (!n) n = UINT64_MAX;
   if (!*inUse) return n;
@@ -248,9 +252,14 @@ uint64_t sd_available(void) {
 }
 #else
 #include <mach/mach.h>
+#include <sys/sysctl.h>
 uint64_t sd_available(void) {
   static host_t host;
   if (!host) host = mach_host_self();
+  // 1 is normal, and with more the system asks all programs to use less.
+  int level = 1;
+  size_t size = sizeof level;
+  if (!sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, 0, 0) && level > 1) return 0;
   vm_statistics64_data_t s;
   mach_msg_type_number_t n = HOST_VM_INFO64_COUNT;
   if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t) &s, &n) != KERN_SUCCESS) return UINT64_MAX;

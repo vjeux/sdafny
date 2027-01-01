@@ -2,7 +2,7 @@
 
 [Dafny](https://dafny.org) as one native program, without .NET: the verifier, the compilers to other languages, the formatter, and the language server for your editor. All of Dafny 4.11.0 and Boogie is translated to [Blood](https://blood-lang.org/) line by line, in the same way as the TLA+ tools in [sTLA+](https://github.com/vjeux/stlaplus). The parts where the time goes are being written anew.
 
-**Where it stands:** every command works, on Linux with an x86-64 processor. There is no release yet. [The plan](PLAN.md#steps) says what is still to do for it.
+**Where it stands:** every command works, on Linux, on Macs with both kinds of processors, and on Windows. There is no release yet. [The plan](PLAN.md#steps) says what is still to do for it.
 
 - **The same as Dafny.** We compare exit codes, all printed text, and every question to the solver Z3, letter for letter.
   - Of 30,846 command lines with [programs from the internet](tests/corpus/README.md), 30,845 are the same, but for the call stacks of 79 crashes. In the other one, Dafny runs out of stack, and sDafny verifies it.
@@ -10,13 +10,14 @@
   - Also the same: 19,991 [programs with small mistakes](tests/mutants/README.md), 32,760 command lines with [the new type system](tests/new-types/README.md), and 1,398 that are there for [the error messages](tests/messages/README.md).
   - [The other commands](tests/commands/README.md) print the same and write the same files: 1,929 files formatted, audited and documented, 3,952 translations to eight languages, and 2,275 programs built and run.
   - [The language server](tests/server/README.md) passes the same 574 of Dafny's own tests of it as Dafny does.
+  - All of this was on Linux. On Macs and Windows, [a part of it](PLAN.md#the-other-systems) is the same, too, also side by side with Dafny's own releases for them.
 - **Faster.** With real proofs, on all 30,846 programs from the internet:
   - The one in the middle takes 0.10 seconds instead of 1.36, and three quarters of them are at least 6 times as fast. 104 are slower.
   - The harder the proofs, the less a run gains, because Z3 has to search as long as before. Programs that take Dafny less than 2 seconds are 10 times as fast, those with 2 to 5 seconds 4 times, and those with more than 20 seconds 1.3 to 1.6 times. All of them together are 1.8 times as fast, and 2.6 times without those where a proof reaches its time limit.
   - Of 155 whole projects with 16 solvers, the one in the middle takes 2.2 seconds instead of 8.
-  - These numbers are with [Z3 as a part of sDafny](z3/README.md). With the official Z3, as in the steps below, small programs take 0.02 seconds longer, and all together 3 to 10% more. [More about this](tests/corpus/README.md#with-the-real-z3).
+  - These numbers are with [Z3 as a part of sDafny](z3/README.md). With the official Z3 beside it, small programs take 0.02 seconds longer, and all together a few percent more. [More about this](tests/corpus/README.md#with-the-real-z3).
   - In an editor, the file in the middle of 643 is verified 0.17 seconds after the server starts, instead of 1.86, and a question is answered in 1.3 milliseconds instead of 3.9.
-- **More memory.** On small programs it is up to twice as much as with .NET, on large ones about four times, not counting the processes of Z3 that Dafny starts.
+- **More memory.** On small programs it is up to twice as much as with .NET, on large ones about four times, not counting the processes of Z3 that Dafny starts. When the machine or the container has little left, sDafny makes do with less: for a large project, 5 GB instead of 13, and a third more time.
 - **One difference on purpose:** Dafny fills a table with its results in one thread while others read it, without a lock. If that goes wrong, `verify` waits forever. It happened to sDafny once in more than 240,000 test runs, so sDafny takes [the missing lock](dafny/results.blood). With a pause of a second while the table grows, none of six runs ended within 200 seconds. With the lock, all six did.
 
 ## Build
