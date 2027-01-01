@@ -1,3 +1,4 @@
+run/cli/help.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--help-internal
 run/cli/solverOpt.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--type-system-refresh	--general-traits=datatype	--general-newtypes	--use-basename-for-filename	--show-snippets:false	--standard-libraries:false	--verification-time-limit:300	--resource-limit:50e6	--boogie	-trace	--solver-option	BATCH_MODE=true	cli/solverOpt.dfy
 run/logger/JsonLogger.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--show-snippets:false	--log-format:json	--isolate-assertions	logger/JsonLogger.dfy
 run/logger/NoProofDependenciesOnError.dfy#1	dafny/Source/IntegrationTests/TestFiles/LitTests/LitTest	--log-format:text	--boogie	-trackVerificationCoverage	logger/NoProofDependenciesOnError.dfy

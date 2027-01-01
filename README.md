@@ -54,4 +54,4 @@ The commands and options are those of Dafny, and the command line of Dafny 3 wor
 
 ## License
 
-MIT, like Dafny, Boogie, Z3 and .NET's library. See [LICENSE](LICENSE), and [licenses](licenses) for those of the projects that this comes from.
+MIT, like Dafny, Boogie, Z3 and .NET's library. See [LICENSE](LICENSE). The program also has parts of other projects in it, such as the libraries of the language server, some of them under the Apache License 2.0. [licenses](licenses) has all of their licences, and they come with each release.

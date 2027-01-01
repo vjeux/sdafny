@@ -13,6 +13,7 @@ Programs that measure Dafny and compare two verifiers. They are written in Rust,
 - **`beginnings`** puts questions with the same beginning next to each other, for [the changed Z3](../levers/README.md).
 - **`sessions`** checks [the Z3 inside of sDafny](../z3/README.md) against the official program, with all that Boogie writes to one Z3 from its start to its end. It records such sessions, and can put mistakes into them.
 - **`z3`** makes the two libraries for that Z3.
+- **`release`** puts the archive for users together: the program without its symbols, what it reads from its own directory, and the licences. The same files give the same archive.
 - **`roots`** reads a whole translated program, with the parts written by hand, and looks for functions that use an object which the garbage collector may have freed. It has to find none. Its tests have the mistakes of this kind that the translator once made.
 - **`perfphase`** sums up the stacks of `perf script`: which part of the program, what kind of work, whose code. The files in `phases/` say which functions belong to which part.
 

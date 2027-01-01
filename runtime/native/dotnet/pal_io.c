@@ -1275,6 +1275,14 @@ static ssize_t CopyFileRange(int inFd, int outFd, size_t len)
     return syscall(__NR_copy_file_range, inFd, NULL, outFd, NULL, len, 0);
 }
 
+// The digits at the beginning of a text, as a number.
+static unsigned int FirstNumber(const char** at)
+{
+    unsigned int n = 0;
+    while (**at >= '0' && **at <= '9') { n = n * 10 + (unsigned int)(**at - '0'); (*at)++; }
+    return n;
+}
+
 static bool SupportsCopyFileRange(void)
 {
     static volatile int s_isSupported = 0;
@@ -1289,7 +1297,10 @@ static bool SupportsCopyFileRange(void)
         if (uname(&name) == 0)
         {
             unsigned int major = 0, minor = 0;
-            sscanf(name.release, "%u.%u", &major, &minor);
+            // `sscanf` in .NET. With newer headers that is a function which the C library has only since 2.38.
+            const char* rest = name.release;
+            major = FirstNumber(&rest);
+            if (*rest == '.') { rest++; minor = FirstNumber(&rest); }
             if (major > 5 || (major == 5 && minor >=3))
             {
                 isSupported = CopyFileRange(-1, -1, 0) == -1 && errno != ENOSYS ? 1 : -1;
