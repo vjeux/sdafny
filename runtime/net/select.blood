@@ -1,0 +1,18 @@
+namespace sdafny
+
+// LINQ's `Select`. What its source is does not matter to it, so its classes have an `object` for that: see "types that do not matter" in the translator.
+
+// names: System.Collections.Generic.List`1
+// fields: System.Private.CoreLib System.Collections.Generic.List`1
+// uses: System.ThrowHelper.ThrowArgumentOutOfRangeException()
+/// The elements of a list. .NET looks whether its array has exactly the type that the list says, which is always so.
+/// .NET in System.Linq.Enumerable+SelectListIterator`2.ToArray: System.Runtime.InteropServices.CollectionsMarshal.AsSpan(System.Collections.Generic.List`1<!!0>)
+pub fn listSpan(l: List, vm: VM, mut th: Th) -> Span needs { Os } fails { Ex } {
+    if l.r == 0 { return Span.zero }
+    let a = l._items_(vm)
+    let n = l._size_(vm)
+    if n.to_u32() > vm.len(a.r)?.to_u32() { ThrowHelper.ThrowArgumentOutOfRangeException(vm, mut th)? }
+    Span { v_reference: Loc { o: a.r, k: 16 }, v_length: n }
+}
+/// .NET in System.Linq.Enumerable+SelectListIterator`2.ToList: System.Runtime.InteropServices.CollectionsMarshal.AsSpan(System.Collections.Generic.List`1<!!0>)
+pub fn listSpan2(l: List, vm: VM, mut th: Th) -> Span needs { Os } fails { Ex } { listSpan(l, vm, mut th)? }

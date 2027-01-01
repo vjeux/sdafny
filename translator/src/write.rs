@@ -1233,6 +1233,8 @@ fn names(p: &Program) -> String {
         facts.extend([d.outer.map_or(0, |o| at[o] + 1), d.flags | (own as u32) << 31, k as u32, d.row]);
     }
     let mut s = String::from("\n/// For each class: its definition, and where its arguments begin. For each definition: place and length of its name and of its namespace, the one around it, flags, its assembly and its row there.\n");
+    s.push_str("/// Those of which some arguments are `object` for all references: see `types.rs`.\n");
+    s.push_str(&numbers("BLURRED_DEFS", &defs.iter().enumerate().filter(|(_, d)| d.blurs() != 0).map(|(i, _)| i as u32).chain([0xfffffffe]).collect::<Vec<_>>()));
     s.push_str(&numbers("CLASS_DEFS", &classes));
     s.push_str(&numbers("CLASS_ARGS", &args));
     s.push_str(&numbers("DEF_FACTS", &facts));

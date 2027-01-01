@@ -389,6 +389,9 @@ impl Program {
         for s in self.slots.values_mut() {
             if s.select { s.arms.clear() } else { s.exact.clear() }
         }
+        for (f, m) in self.r.blurred_calls() {
+            assert!(!self.selects(m), "{f:?} has an `object` for its source, but {m} needs the exact type");
+        }
     }
     /// Whether a call of this virtual method says which exact one it means.
     pub fn selects(&self, m: Meth) -> bool {

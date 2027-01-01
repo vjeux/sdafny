@@ -119,6 +119,8 @@ pub struct Reach {
     pub seen: HashMap<Fun, Option<Fun>>,
     now: Option<Fun>,
     next: Vec<Fun>,
+    /// Code of classes that are made for an `object` in the place of any source, and what it stands for: see `types::sharp`.
+    blurred: HashMap<&'static TDef, (Vec<Fun>, Vec<(usize, Ty)>)>,
     /// Methods that the program could get to, and that a gap leaves out.
     pub left_out: std::collections::BTreeSet<String>,
 }
@@ -192,11 +194,55 @@ impl Reach {
                 if first {
                     uses.extend(&c.fixed);
                 }
+                if first && k.meth().0.owner.tdef().is_some_and(|d| d.blurs() != 0) {
+                    r.blurred_code(k);
+                }
                 r.now = Some(f);
                 uses.into_iter().for_each(|u| r.uses(u));
             }
+            for (d, i, t) in crate::types::sharp() {
+                let e = r.blurred.entry(d).or_default();
+                e.1.push((i, t));
+                for f in e.0.clone() {
+                    r.sharpen(f, i, t);
+                }
+            }
         }
         r
+    }
+    fn blurred_code(&mut self, f: Fun) {
+        let e = self.blurred.entry(f.meth().0.owner.tdef().unwrap()).or_default();
+        e.0.push(f);
+        for (i, t) in e.1.clone() {
+            self.sharpen(f, i, t);
+        }
+    }
+    /// The virtual methods that the code calls with this argument in the place where it has an `object`.
+    fn sharpen(&mut self, f: Fun, i: usize, t: Ty) {
+        let Some(c) = self.codes.get(&f) else { return };
+        // The others are `object`, so that a method that also has one of those in its type is not found here. There is none in LINQ.
+        let o = f.meth().0.owner;
+        let args: Vec<Ty> = o.args().iter().enumerate().map(|(k, a)| if k == i { t } else { a.any_as_object() }).collect();
+        // Code for a struct is not for references.
+        if Ty::def(o.tdef().unwrap(), &args).shape() != o {
+            assert!(o.args()[i] != Ty::object(), "{f:?} has an `object` for its source, and code of its own");
+            return;
+        }
+        let all: Vec<Meth> = c.varied.iter().filter_map(|u| if let Use::Virtual(m) = u { Some(*m) } else { None }).filter(|m| m.0.owner.stands_for(0, i as u8)).collect();
+        for m in all {
+            self.uses(Use::Virtual(m.fill(&args, &[])));
+        }
+    }
+    /// Such code, and the virtual methods that it calls for what it has an `object` for.
+    pub fn blurred_calls(&self) -> Vec<(Fun, Meth)> {
+        let mut v = vec![];
+        for (d, (l, _)) in &self.blurred {
+            for f in l {
+                let Some(c) = self.codes.get(f) else { continue };
+                v.extend(c.varied.iter().filter_map(|u| if let Use::Virtual(m) = u { Some((*f, *m)) } else { None }).filter(|x| (0..8).any(|i| d.blurs() >> i & 1 != 0 && x.1.0.owner.stands_for(0, i))));
+            }
+        }
+        v
     }
     /// Which code a function has.
     pub fn code_of(&self, f: Fun) -> Fun {

@@ -51,7 +51,8 @@ pub fn inside(by: Meth, m: Meth) -> Option<&'static Native> {
     let k = (by, key(m.0.def));
     let f = all.get(&k)?;
     MET.lock().unwrap().insert(k);
-    Some(f)
+    // Such a function has types for references. What is generic has others for numbers and structs.
+    m.0.args.iter().all(|t| t.is_ref()).then_some(f)
 }
 static MET: Mutex<std::collections::BTreeSet<(String, String)>> = Mutex::new(std::collections::BTreeSet::new());
 /// Functions for calls in one method that no method has made: a name could be wrong. Only of methods that the program has.

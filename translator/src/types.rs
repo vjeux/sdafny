@@ -48,6 +48,7 @@ pub struct TDef {
     /// Size in bytes that the program asks for, or 0, and the largest number that fields have to lie at multiples of, or 0.
     pub size: u32,
     pub pack: u32,
+    blurs: OnceLock<u32>,
 }
 
 pub struct MDef {
@@ -59,6 +60,7 @@ pub struct MDef {
     pub how: u32,
     pub rva: u32,
     sig: OnceLock<Sig>,
+    blurs: OnceLock<u32>,
 }
 
 pub struct FDef {
@@ -121,6 +123,76 @@ by_address!(MDef);
 by_address!(FDef);
 
 const NEWSLOT: u32 = 0x100;
+
+// ---------------------------------------------------------------- types that do not matter
+
+// LINQ has a class for each pair of a source and a result: `SelectListIterator<Source, Result>`. And when somebody selects from its result again, it makes one for the same source and the new result. So every source meets every result that can come in some number of steps, and a program with a few thousand lambdas gets 200,000 classes. But what the source is only matters where its elements are read, which is the same code for all references. Nobody sees the class. So all references are `object` there.
+const BLURRED: &[(&str, u32)] = &[
+    ("System.Linq.Enumerable+SelectArrayIterator`2", 1),
+    ("System.Linq.Enumerable+SelectEnumerableIterator`2", 1),
+    ("System.Linq.Enumerable+SelectIListIterator`2", 1),
+    ("System.Linq.Enumerable+SelectIPartitionIterator`2", 1),
+    ("System.Linq.Enumerable+SelectListIterator`2", 1),
+    ("System.Linq.Enumerable+SelectListPartitionIterator`2", 1),
+    ("System.Linq.Enumerable+WhereSelectArrayIterator`2", 1),
+    ("System.Linq.Enumerable+WhereSelectEnumerableIterator`2", 1),
+    ("System.Linq.Enumerable+WhereSelectListIterator`2", 1),
+    // Two functions, one behind the other: the source and what stands between them.
+    ("System.Linq.Utilities+<>c__DisplayClass2_0`3", 3),
+    ("System.Linq.Utilities.CombineSelectors", 3),
+];
+/// What stood in the place of an `object`: methods of its interfaces can be called for it.
+static SHARP: Mutex<Vec<(&'static TDef, usize, Ty)>> = Mutex::new(vec![]);
+static SHARP_SEEN: Mutex<Option<std::collections::HashSet<(&'static TDef, usize, Ty)>>> = Mutex::new(None);
+/// Those that came since the last time, in an order that is the same in each run.
+pub fn sharp() -> Vec<(&'static TDef, usize, Ty)> {
+    let mut v = std::mem::take(&mut *SHARP.lock().unwrap());
+    v.sort_by_cached_key(|(d, i, t)| (d.row, *i, t.exact()));
+    v
+}
+fn blur(t: Ty) -> Ty {
+    match t.0.k {
+        _ if t.is_ref() => Ty::object(),
+        Kind::Def(d, a) if !a.is_empty() => Ty::def(d, &a.iter().map(|t| blur(*t)).collect::<Vec<_>>()),
+        _ => t,
+    }
+}
+fn blurred(bits: u32, args: &[Ty], note: impl Fn(usize, Ty)) -> Option<Vec<Ty>> {
+    if bits == 0 || args.is_empty() {
+        return None;
+    }
+    let mut some = None;
+    for (i, t) in args.iter().enumerate().filter(|(i, t)| bits >> i & 1 != 0 && !t.0.any && !t.0.open) {
+        let b = blur(*t);
+        if b != *t {
+            note(i, *t);
+            some.get_or_insert_with(|| args.to_vec())[i] = b;
+        }
+    }
+    some
+}
+impl TDef {
+    /// Which of its arguments do not matter.
+    pub fn blurs(&'static self) -> u32 {
+        *self.blurs.get_or_init(|| if self.params > 0 && self.module.m.name == "System.Linq" { BLURRED.iter().find(|b| b.0 == self.full()).map_or(0, |b| b.1) } else { 0 })
+    }
+    fn blurred(&'static self, args: &[Ty]) -> Option<Vec<Ty>> {
+        blurred(self.blurs(), args, |i, t| {
+            if SHARP_SEEN.lock().unwrap().get_or_insert_default().insert((self, i, t)) {
+                SHARP.lock().unwrap().push((self, i, t));
+            }
+        })
+    }
+}
+impl MDef {
+    fn blurred(&'static self, args: &[Ty]) -> Option<Vec<Ty>> {
+        if args.is_empty() {
+            return None;
+        }
+        let bits = *self.blurs.get_or_init(|| if self.module.m.name == "System.Linq" { BLURRED.iter().find(|b| b.0 == self.full()).map_or(0, |b| b.1) } else { 0 });
+        blurred(bits, args, |_, _| {})
+    }
+}
 
 impl TDef {
     pub fn interface(&self) -> bool {
@@ -417,7 +489,7 @@ impl Mod {
                     flags: m.get(METHOD_DEF, r, 2),
                     how: m.get(METHOD_DEF, r, 1),
                     rva: m.get(METHOD_DEF, r, 0),
-                    sig: OnceLock::new(),
+                    blurs: OnceLock::new(), sig: OnceLock::new(),
                 }))
             })
             .collect();
@@ -456,7 +528,7 @@ impl Mod {
                 nullable: OnceLock::new(),
                 parent: OnceLock::new(),
                 interfaces: OnceLock::new(),
-                impls: OnceLock::new(),
+                blurs: OnceLock::new(), impls: OnceLock::new(),
                 size: sizes.get(&r).copied().unwrap_or(0),
                 pack: packs.get(&r).copied().unwrap_or(0),
             }));
@@ -970,6 +1042,8 @@ impl Ty {
         t
     }
     pub fn def(d: &'static TDef, args: &[Ty]) -> Ty {
+        let blurred = d.blurred(args);
+        let args = blurred.as_deref().unwrap_or(args);
         // The slice only has to live until it has been looked up: `intern` copies it.
         Ty::intern(Kind::Def(d, unsafe { std::mem::transmute::<&[Ty], &'static [Ty]>(args) }))
     }
@@ -1136,6 +1210,23 @@ impl Ty {
         }
     }
 
+    /// The type with `object` for all that stands for any class.
+    pub fn any_as_object(self) -> Ty {
+        match self.0.k {
+            _ if !self.0.any => self,
+            Kind::Def(d, a) => Ty::def(d, &a.iter().map(|t| t.any_as_object()).collect::<Vec<_>>()),
+            _ => Ty::object(),
+        }
+    }
+    /// Whether an argument of the class (0) or the method (1) is in the type, in code that classes share.
+    pub fn stands_for(self, what: u8, i: u8) -> bool {
+        match self.0.k {
+            Kind::Any(p) => p[0] == what && p[1] == i,
+            Kind::Def(_, a) => a.iter().any(|t| t.stands_for(what, i)),
+            Kind::Array(t) | Kind::Multi(t, _) | Kind::ByRef(t) | Kind::Ptr(t) => t.stands_for(what, i),
+            _ => false,
+        }
+    }
     /// The type in the code for it: any class in its arguments is the same there.
     pub fn shape(self) -> Ty {
         match self.0.k {
@@ -1508,6 +1599,8 @@ impl Hash for Meth {
 }
 impl Meth {
     pub fn new(def: &'static MDef, owner: Ty, args: &[Ty]) -> Meth {
+        let blurred = def.blurred(args);
+        let args = blurred.as_deref().unwrap_or(args);
         let args: &'static [Ty] = unsafe { std::mem::transmute::<&[Ty], &'static [Ty]>(args) };
         let mut s = METHS[shard(&(def, owner, args))].lock().unwrap();
         let s = s.get_or_insert_default();

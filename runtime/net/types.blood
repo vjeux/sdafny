@@ -42,6 +42,7 @@ pub fn typeText(t: RuntimeType, kind: i32, vm: VM, mut th: Th) -> Str needs { Os
     let b: Vec<u8> = Vec.new()
     let c = classIn(t.r)
     if !anyName(c, kind, vm, mut b) { return Str.null }
+    if nameIsBlurred(c) { missingClass("the name of a class of LINQ: ", c) }
     newText8(b.view_of(), vm, mut th)?
 }
 @overflow(wrap) fn shortName(c: u32, mut out: Vec<u8>) {
