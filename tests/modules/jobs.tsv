@@ -82,3 +82,15 @@
 12/hide.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	hide.dfy
 12/wide.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	wide.dfy
 12/proj/dfyconfig.toml	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	proj/dfyconfig.toml
+01/linear.dfy	4	.	PROGRAM	verify	--cores	1	linear.dfy
+02/linear.dfy	4	.	PROGRAM	verify	--cores	8	linear.dfy
+03/linear.dfy	4	.	PROGRAM	verify	--cores	8	--allow-warnings	--show-hints	linear.dfy
+04/linear.dfy	0	.	PROGRAM	verify	--cores	2	--filter-symbol	L	linear.dfy
+05/linear.dfy	0	.	PROGRAM	verify	--cores	4	--filter-position	.dfy:3	linear.dfy
+06/linear.dfy	4	.	PROGRAM	verify	--cores	8	--isolate-assertions	linear.dfy
+07/linear.dfy	4	.	PROGRAM	verify	--cores	8	--warn-contradictory-assumptions	--warn-redundant-assumptions	linear.dfy
+08/linear.dfy	4	.	PROGRAM	verify	--cores	8	--json-output	linear.dfy
+09/linear.dfy	4	.	PROGRAM	verify	--cores	8	--standard-libraries	linear.dfy
+10/linear.dfy	4	.	PROGRAM	verify	--cores	8	--boogie	-trackVerificationCoverage	linear.dfy
+11/linear.dfy	4	.	PROGRAM	verify	--cores	8	--verification-time-limit	1	linear.dfy
+12/linear.dfy	1	.	PROGRAM	verify	--cores	8	--random-seed	7	--resource-limit	200000	linear.dfy

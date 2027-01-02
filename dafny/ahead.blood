@@ -3,6 +3,7 @@ namespace sdafny
 // `verify` goes module by module: Dafny translates one to Boogie, Boogie prepares it, all of its proofs run, and only then comes the next. Here the next modules are translated and prepared meanwhile, and their proofs run as soon as a solver is free.
 // What one sees of a module comes at its turn, as before. The translation stays in one thread and in the same order, because it counts over all modules. Its messages and exceptions wait for the turn, and so do the lines about errors of a solver. What a proof says waits in a `ReplaySubject` that Boogie has for that.
 // It is only done while there are processors that the solvers don't need, and not with options that show more of how Dafny works: see `aheadFits`.
+// Nor is it done where some modules have nonlinear arithmetic and others don't: see `aheadPlan`.
 
 // shared: AHEAD
 // shared: AHEAD_MAY
@@ -27,6 +28,7 @@ namespace sdafny
 // uses: DafnyDriver DafnyDriver.Commands.CliCompilation.FilterCanVerifies(System.Collections.Generic.IDictionary`2<System.Uri,IntervalTree.IIntervalTree`2<Microsoft.Dafny.DafnyPosition,Microsoft.Dafny.ICanVerify>>,DafnyDriver.Commands.CliCompilation+LineRange&)
 // uses: DafnyDriver DafnyDriver.Commands.CliCompilation+LineRange.get_Filters()
 // uses: DafnyCore Microsoft.Dafny.BoogieGenerator.ShouldVerifyModule(Microsoft.Dafny.Program,Microsoft.Dafny.ModuleDefinition)
+// uses: DafnyCore Microsoft.Dafny.BoogieGenerator.DetermineDisableNonLinearArithmetic(Microsoft.Dafny.ModuleDefinition,Microsoft.Dafny.DafnyOptions)
 // uses: DafnyCore Microsoft.Dafny.BoogieGenerator.CreateMapComprehensionProjectionFunctions(Microsoft.Dafny.MapComprehension)
 // uses: DafnyCore Microsoft.Dafny.ProofDependencyWarnings.ReportSuspiciousDependencies(Microsoft.Dafny.DafnyOptions,System.Collections.Generic.IEnumerable`1<Microsoft.Dafny.VerificationTaskResult>,Microsoft.Dafny.ErrorReporter,Microsoft.Dafny.ProofDependencyManager)
 // uses virtual: DafnyCore Microsoft.Dafny.IProgramVerifier.GetVerificationTasksAsync(Microsoft.Boogie.ExecutionEngine,Microsoft.Dafny.ResolutionResult,Microsoft.Dafny.ModuleDefinition,System.Threading.CancellationToken)
@@ -182,6 +184,10 @@ pub fn verifyOnce(c: CliCompilation, seed: Nullable_1_Int32, vm: VM, mut th: Th)
         k += 1
     }
     if order.len() < 2 { return leave(l, sf, mut th) }
+    // A solver keeps this setting when it is reset, and Dafny only ever turns it off. So for a module with nonlinear arithmetic it counts whether its solver had one without it before, and then no module may be out of its turn.
+    let options = optionsOf(res, vm)
+    let linear = BoogieGenerator.DetermineDisableNonLinearArithmetic(ModuleDefinition { r: vm.ld(mods + 4 + order[0].to_u32()) }, options, vm, mut th)?
+    for x in order.view_of() { if BoogieGenerator.DetermineDisableNonLinearArithmetic(ModuleDefinition { r: vm.ld(mods + 4 + x.to_u32()) }, options, vm, mut th)? != linear { return leave(l, sf, mut th) } }
     let many = order.len().to_u32()
     let p = newArr(C_Object_s, (P_MODULES - 4 + many * M_WORDS).to_i64(), 4, vm, mut th)?
     vm.root(sf + 6, p)
