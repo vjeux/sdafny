@@ -1289,7 +1289,10 @@ impl Builder {
                 if let VKind::Lent(_) = self.vars[v as usize].kind {
                     // Another address in the place of the one that was lent. So it cannot be lent, and the method is built again without that.
                     self.changed |= self.plan.framed.insert(Key::Param(n));
-                    self.pop();
+                    // What it gets has to be an address as well.
+                    let t = self.vars[v as usize].ty;
+                    let x = self.pop();
+                    self.to(x, Ty::byref(t));
                     return false;
                 }
                 self.assign(v);
