@@ -25,6 +25,12 @@ pub fn VM.hold(vm: VM, e: Ex, at: u32, mut th: Th) -> Ex needs { Os } { let r: u
 pub fn make(vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Object { r: alloc(7, 4, vm, mut th)? } }
 pub fn change(mut o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { o = make(vm, mut th)? }
 pub fn read(o: Object, vm: VM) -> u32 { vm.getL(o.r, 8) }
+pub struct Loc { pub o: u32, pub k: i32 }
+pub fn Loc.by(a: Loc, n: i32) -> Loc { Loc { o: a.o, k: a.k + n } }
+pub fn Loc.ptr(a: Loc) -> u64 { (a.o.to_u64() << 2) + a.k.to_u64() }
+pub fn locOf(p: u64) -> Loc { Loc { o: (p >> 2).to_u32(), k: 0 } }
+pub fn word(a: Loc, vm: VM) -> u32 { vm.getL(a.o, 8) }
+pub fn room(n: u64, at: u32, vm: VM, mut th: Th) -> u64 needs { Os } fails { Ex } { let r = alloc(7, 9, vm, mut th)?; vm.st(at, r); r.to_u64() << 2 }
 "#;
 
 fn is(code: &str) {
@@ -296,4 +302,49 @@ fn Pair.keep_box(v: Pair, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
 fn kept(vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Pair.keep_box(pair(vm, mut th)?, vm, mut th)? }
 fn forgotten(vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } { Pair.box(pair(vm, mut th)?, vm, mut th)? } // wrong
 }".trim_end_matches('}'));
+}
+/// An address that somebody has worked out as a number leads to a place in an object, and nobody knows where that object begins. So the collector does not find it through such an address, also if it lies in a frame: a slice of a text lost its text that way.
+#[test]
+fn an_address_from_a_number() {
+    is("
+fn moved(vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let a = Loc { o: make(vm, mut th)?.r, k: 0 }
+    vm.root(sf, a.o)
+    let b = a.by(8)
+    vm.root(sf, b.o)
+    th.poll(vm)
+    leave(word(b, vm), sf, mut th)
+}
+fn calculated(vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let a = Loc { o: make(vm, mut th)?.r, k: 0 }
+    vm.root(sf, a.o)
+    let b = locOf(a.ptr() + 8)
+    vm.root(sf, b.o)
+    th.poll(vm)
+    leave(word(b, vm), sf, mut th) // wrong
+}
+fn with_its_object(vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let sf = th.enter(4, vm)
+    let a = Loc { o: make(vm, mut th)?.r, k: 0 }
+    vm.root(sf, a.o)
+    let b = locOf(a.ptr() + 8)
+    vm.root(sf + 1, b.o)
+    th.poll(vm)
+    leave(word(b, vm) + word(a, vm), sf, mut th)
+}");
+}
+/// What `stackalloc` gives stays in its own place of the frame until the function ends.
+#[test]
+fn memory_of_a_frame() {
+    is("
+fn twice(vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let p = room(64, sf + 1, vm, mut th)?
+    let a = locOf(p + 8)
+    vm.root(sf, a.o)
+    th.poll(vm)
+    leave(word(a, vm), sf, mut th)
+}");
 }
