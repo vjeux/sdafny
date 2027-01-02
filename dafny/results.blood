@@ -57,3 +57,16 @@ namespace sdafny
     let _ = th.unlock(d.r, vm)
     leave(Dictionary.get_Values(copy, vm, mut th)?, sf, mut th)
 }
+
+/// Dafny itself has failed in a module, and each of its functions and methods says so, all of them in threads of their own. Only the first one prints "Encountered internal compilation exception", and then whoever waits for the results prints more. But a second one can be there before the first has printed, and then the lines come in another order, or the first one not at all. .NET is so slow with exceptions that this does not happen there. Here one begins when the other is done.
+/// .NET in Microsoft.Dafny.Compilation+<VerifyUnverifiedSymbol>d__60.MoveNext: Microsoft.Dafny.Compilation.HandleException(System.Exception)
+@overflow(wrap) pub fn failedOnce(c: Compilation, e: Exception, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if c.r == 0 { fail nullRef() }
+    let sf = th.enter(4, vm)
+    vm.root(sf, c.r); vm.root(sf + 1, e.r)
+    th.lock(c.r, vm)
+    try { Compilation.HandleException(c, e, vm, mut th)? } catch { x => { th.sp = sf + 4; let y = vm.hold(x, sf + 2, mut th); let _ = th.unlock(c.r, vm); fail y } }
+    let _ = th.unlock(c.r, vm)
+    leave((), sf, mut th)
+}
+// uses: DafnyCore Microsoft.Dafny.Compilation.HandleException(System.Exception)
