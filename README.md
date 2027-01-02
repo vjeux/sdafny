@@ -115,7 +115,7 @@ Blood takes about five minutes on a large machine and 40 GB of memory. This prog
 - **[z3](z3/README.md)** makes Z3 a part of the program.
 - **[tests/reference](tests/reference/README.md)** has the programs on which sDafny has to do the same as Dafny 4.11.0, and what Dafny does with them.
 - **[tests/corpus](tests/corpus/README.md)** has the same for 30,846 command lines with programs from 2,390 places on the internet, **[tests/own-run](tests/own-run/README.md)** for Dafny's own tests with the options that each of them asks for, **[tests/prints](tests/prints/README.md)** for what Dafny prints of a program, **[tests/mutants](tests/mutants/README.md)** for 19,991 programs with small mistakes, **[tests/messages](tests/messages/README.md)** for the error messages, and **[tests/new-types](tests/new-types/README.md)** for the new type system.
-- **[tests/commands](tests/commands/README.md)** has the command lines for everything but `verify` and `resolve`, **[tests/server](tests/server/README.md)** the tests of the language server, and **[tests/vscode](tests/vscode/README.md)** the one with VS Code.
+- **[tests/commands](tests/commands/README.md)** has the command lines for everything but `verify` and `resolve`, **[tests/server](tests/server/README.md)** the tests of the language server, **[tests/vscode](tests/vscode/README.md)** the one with VS Code, and **[tests/terminal](tests/terminal/README.md)** the one in a terminal.
 - **[tests/dotnet](tests/dotnet/README.md)** runs .NET's own tests with both and compares.
 - **[tools](tools/README.md)** has the programs that measure and compare.
 - **[levers](levers/README.md)** has the change to Z3 that was tried for the plan.

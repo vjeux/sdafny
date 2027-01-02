@@ -18,6 +18,18 @@ For `net`, names behind that are directories below the tests (`JIT/Methodical`, 
 - **`OUT/result.txt`** has every test that isn't the same, by what happened.
 - Some print times or addresses. `net` runs all of them twice, and where .NET doesn't do the same twice, only the exit code counts.
 
+## Random programs
+
+[Fuzzlyn](https://github.com/jakobbotsch/Fuzzlyn) writes random C# programs to find mistakes in .NET's own compiler: numbers of all types at their limits, structs, arrays, references, loops, exceptions, and, if one asks for it, `async` methods. Each gives all its values away as it goes, and [random.cs](random.cs) makes one number of them.
+
+```
+dotnet Fuzzlyn.dll -n 25 --gen-extensions async --output-source --checksum > FILES/1.cs      as often as you like, and without `--gen-extensions async`
+dotnet-tests random FILES OUT DOTNET CSC.dll LIBRARY                                         compiles them, and records what they do under .NET
+dotnet-tests blood OUT TRANSLATOR ../../runtime LIBRARY --group=40 --most=100000000
+```
+
+Each program is there twice, compiled as a release and for the debugger, because the C# compiler writes other instructions then. It only counts if .NET's compiler gives the same result at its best and without any optimization.
+
 ## Programs of our own
 
 [tests/programs](../programs) has a few larger ones, for what Dafny uses of .NET: collections, LINQ, regular expressions, large numbers, decimals, files, processes, threads, tasks.

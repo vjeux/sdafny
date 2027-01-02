@@ -70,7 +70,7 @@ Each step has a test that says when it is done. The third and the fourth can be 
 
    **The first release comes after this step,** as correct as we can show and not yet tuned.
 8. **The parts where the time goes, written anew** (levers 1 to 6), one at a time. *Each is done when* the whole reference is still the same, the new part and the translated one give the same on random programs, and the time is measured. Then the translated one leaves the program and stays as a test.
-9. **Z3** (levers 7 to 10): levers 7 to 9 work, see [z3](z3/README.md). All recorded questions have the same answers. It becomes the default when it is as fast as the official Z3, also on hard proofs.
+9. **Z3** (levers 7 to 10): levers 7 to 9 work, see [z3](z3/README.md). All recorded questions have the same answers, and it is [faster than the official Z3](z3/README.md#how-fast-it-is), also on the 309 hardest programs. So it is the one in the releases.
 10. **Macs, Linux on ARM, and Windows,** with the same reference. Macs and Windows are for the first release, too, and sDafny runs on both. What was recorded on Linux is the same there, and so is what Dafny's own release for the same system does when both run side by side: see [the other systems](#the-other-systems).
 
 ### The other systems
@@ -78,7 +78,8 @@ Each step has a test that says when it is done. The third and the fourth can be 
 .NET's library is another one for each system. So the translator takes Dafny's release for that system, and what is translated is what runs there with .NET. On GitHub's machines with macOS 15 on both kinds of processors, Windows Server 2025, and Ubuntu 22.04 and 24.04, each time with Z3 inside:
 
 - **What was recorded on Linux:** 1,904 command lines with Dafny's own tests, and 168 sessions with Z3, all of them the same. On Windows that is without looking at the ends of lines and at which stroke stands between directories.
-- **Side by side with Dafny's own release for that system:** 329 translations (to Java and Dafny itself, and a few to C++ and JavaScript), 160 files formatted, 48 audits, 47 pages of documentation, and 28 programs that are compiled and run print the same and write the same files. The language server gives the same 1,378 answers.
+- **Side by side with Dafny's own release for that system:** 329 translations (to Java and Dafny itself, and a few to C++ and JavaScript), 160 files formatted, 48 audits, and 47 pages of documentation. 126 programs are compiled and run in seven languages. They print the same and write the same files. The language server gives the same 1,378 answers.
+- **VS Code** with the extension for Dafny [shows the same](tests/vscode/README.md) with both, on each system.
 
 What is not looked at on each system is in the lists for Linux: the 30,846 programs from the internet and the others take days of processor time.
 
@@ -113,7 +114,7 @@ What comes out is the question itself, so every letter can be compared.
 
 **2. Libraries that are resolved already.** AWS runs Dafny once for each file, and parsing and resolving is 41% of Dafny's own time there: 8.9 seconds of processor time for the file in the middle. In a large file, only about 8% of that is parsing. The result can be written to disk once and loaded, found by the content of all files and options that went into it. It is right if the loaded trees are the same as the ones that are resolved again.
 
-**3. All processors: done** for modules. Dafny translates one module at a time and waits for all proofs of a module before the next one. So in 155 whole projects with 16 solvers, no solver works in half of the time. sDafny [prepares the next modules](dafny/ahead.blood) while the proofs of the last one run, up to four at once, and begins with their proofs as soon as a solver is free. The same projects take 707 seconds instead of 1,117. What one sees comes in the same order as before. It is only done for `verify`, while there are processors that the solvers don't need, and not with options that show more of how Dafny works.
+**3. All processors: done** for modules. Dafny translates one module at a time and waits for all proofs of a module before the next one. So in 155 whole projects with 16 solvers, no solver works in half of the time. sDafny [prepares the next modules](dafny/ahead.blood) while the proofs of the last one run, up to four at once, and begins with their proofs as soon as a solver is free. The same projects take 689 seconds instead of 1,117. What one sees comes in the same order as before. It is only done for `verify`, while there are processors that the solvers don't need, and not with options that show more of how Dafny works.
 
 **4. Type inference.** When one method of a large file is checked, 41% of Dafny's own time is parsing and resolving. A third of resolving goes into solving type constraints, again and again.
 

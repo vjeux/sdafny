@@ -1,0 +1,63 @@
+xterm-verify	TERM=xterm-256color	80x24	-	verify	try.dfy
+xterm-good	TERM=xterm-256color	80x24	-	verify	good.dfy
+xterm-gone	TERM=xterm-256color	80x24	-	verify	gone.dfy
+xterm-bad	TERM=xterm-256color	80x24	-	resolve	bad.dfy
+xterm-option	TERM=xterm-256color	80x24	-	verify	--nonsense	try.dfy
+xterm-help	TERM=xterm-256color	80x24	-	--help
+xterm-verify-help	TERM=xterm-256color	80x24	-	verify	--help
+xterm-version	TERM=xterm-256color	80x24	-	--version
+xterm-old	TERM=xterm-256color	80x24	-	/compile:0	try.dfy
+xterm-run	TERM=xterm-256color	80x24	-	run	-t	py	--no-verify	good.dfy
+xterm-warn	TERM=xterm-256color	80x24	-	verify	warn.dfy
+xterm-audit	TERM=xterm-256color	80x24	-	audit	audit.dfy
+xterm-format	TERM=xterm-256color	80x24	-	format	--check	try.dfy
+xterm-complexity	TERM=xterm-256color	80x24	-	measure-complexity	try.dfy
+xterm-progress	TERM=xterm-256color	80x24	-	verify	--progress	Symbol	--cores	1	try.dfy
+xterm-snippets	TERM=xterm-256color	80x24	-	verify	--show-snippets:false	try.dfy
+xterm-log	TERM=xterm-256color	80x24	-	verify	--log-format	text	--cores	1	try.dfy
+xterm-old-help	TERM=xterm-256color	80x24	-	/help
+xterm-verify	TERM=xterm	80x24	-	verify	try.dfy
+xterm-good	TERM=xterm	80x24	-	verify	good.dfy
+xterm-option	TERM=xterm	80x24	-	verify	--nonsense	try.dfy
+linux-verify	TERM=linux	80x24	-	verify	try.dfy
+linux-good	TERM=linux	80x24	-	verify	good.dfy
+linux-option	TERM=linux	80x24	-	verify	--nonsense	try.dfy
+screen-verify	TERM=screen	80x24	-	verify	try.dfy
+screen-good	TERM=screen	80x24	-	verify	good.dfy
+screen-option	TERM=screen	80x24	-	verify	--nonsense	try.dfy
+tmux-256color-verify	TERM=tmux-256color	80x24	-	verify	try.dfy
+tmux-256color-good	TERM=tmux-256color	80x24	-	verify	good.dfy
+tmux-256color-option	TERM=tmux-256color	80x24	-	verify	--nonsense	try.dfy
+dumb-verify	TERM=dumb	80x24	-	verify	try.dfy
+dumb-good	TERM=dumb	80x24	-	verify	good.dfy
+dumb-option	TERM=dumb	80x24	-	verify	--nonsense	try.dfy
+vt100-verify	TERM=vt100	80x24	-	verify	try.dfy
+vt100-good	TERM=vt100	80x24	-	verify	good.dfy
+vt100-option	TERM=vt100	80x24	-	verify	--nonsense	try.dfy
+nonsense-verify	TERM=nonsense	80x24	-	verify	try.dfy
+nonsense-good	TERM=nonsense	80x24	-	verify	good.dfy
+nonsense-option	TERM=nonsense	80x24	-	verify	--nonsense	try.dfy
+xterm-direct-verify	TERM=xterm-direct	80x24	-	verify	try.dfy
+xterm-direct-good	TERM=xterm-direct	80x24	-	verify	good.dfy
+xterm-direct-option	TERM=xterm-direct	80x24	-	verify	--nonsense	try.dfy
+rxvt-verify	TERM=rxvt	80x24	-	verify	try.dfy
+rxvt-good	TERM=rxvt	80x24	-	verify	good.dfy
+rxvt-option	TERM=rxvt	80x24	-	verify	--nonsense	try.dfy
+no-term-verify	TERM	80x24	-	verify	try.dfy
+no-color-verify	TERM=xterm-256color NO_COLOR=1	80x24	-	verify	try.dfy
+no-term-good	TERM	80x24	-	verify	good.dfy
+no-color-good	TERM=xterm-256color NO_COLOR=1	80x24	-	verify	good.dfy
+no-term-option	TERM	80x24	-	verify	--nonsense	try.dfy
+no-color-option	TERM=xterm-256color NO_COLOR=1	80x24	-	verify	--nonsense	try.dfy
+40x10-verify	TERM=xterm-256color	40x10	-	verify	try.dfy
+40x10-option	TERM=xterm-256color	40x10	-	verify	--nonsense	try.dfy
+40x10-verify-help	TERM=xterm-256color	40x10	-	verify	--help
+200x50-verify	TERM=xterm-256color	200x50	-	verify	try.dfy
+200x50-option	TERM=xterm-256color	200x50	-	verify	--nonsense	try.dfy
+200x50-verify-help	TERM=xterm-256color	200x50	-	verify	--help
+1x1-verify	TERM=xterm-256color	1x1	-	verify	try.dfy
+1x1-option	TERM=xterm-256color	1x1	-	verify	--nonsense	try.dfy
+1x1-verify-help	TERM=xterm-256color	1x1	-	verify	--help
+ctrl-c	TERM=xterm-256color	80x24	^C	verify	hard.dfy
+ctrl-backslash	TERM=xterm-256color	80x24	^\	verify	hard.dfy
+ctrl-c-run	TERM=xterm-256color	80x24	^C	run	-t	py	--no-verify	--allow-warnings	loop.dfy
