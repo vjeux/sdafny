@@ -1701,7 +1701,9 @@ impl Builder {
             Il::VirtFunc(t) => match self.method(t) {
                 Called::Method(m) => {
                     self.pop();
-                    self.stack.push(Val::Func(m, true));
+                    // What nobody can override is taken as it is, and nothing asks for the object before the delegate does.
+                    let last = m.0.def.is_final() || m.0.owner.tdef().is_some_and(|d| d.sealed());
+                    self.stack.push(Val::Func(m, !last));
                 }
                 _ => panic!("{}: a delegate for an array's method", self.m),
             },
@@ -2471,33 +2473,23 @@ impl Builder {
     }
 }
 
-/// The class of `EqualityComparer<T>.Default`, as .NET chooses it.
+/// The class of `EqualityComparer<T>.Default`, as `ComparerHelpers` in .NET chooses it.
 pub fn equality(t: Ty) -> Ty {
-    let g = |n: &str, a: &[Ty]| Ty::def(core().find("System.Collections.Generic", n).unwrap(), a);
-    let has = |t: Ty| t.fits(Ty::def(core().find("System", "IEquatable`1").unwrap(), &[t]));
-    if t == Ty::prim(Prim::U1) {
-        g("ByteEqualityComparer", &[])
-    } else if t == Ty::string() || has(t) {
-        g("GenericEqualityComparer`1", &[t])
-    } else if let Some(u) = t.nullable_of().filter(|u| has(*u)) {
-        g("NullableEqualityComparer`1", &[u])
-    } else if t.underlying().is_some() {
-        g("EnumEqualityComparer`1", &[t])
-    } else {
-        g("ObjectEqualityComparer`1", &[t])
-    }
+    comparer(t, "IEquatable`1", ["GenericEqualityComparer`1", "NullableEqualityComparer`1", "EnumEqualityComparer`1", "ObjectEqualityComparer`1"])
 }
 /// The same for `Comparer<T>.Default`.
 pub fn ordering(t: Ty) -> Ty {
-    let g = |n: &str, a: &[Ty]| Ty::def(core().find("System.Collections.Generic", n).unwrap(), a);
-    let has = |t: Ty| t.fits(Ty::def(core().find("System", "IComparable`1").unwrap(), &[t]));
-    if has(t) {
-        g("GenericComparer`1", &[t])
-    } else if let Some(u) = t.nullable_of().filter(|u| has(*u)) {
-        g("NullableComparer`1", &[u])
+    comparer(t, "IComparable`1", ["GenericComparer`1", "NullableComparer`1", "EnumComparer`1", "ObjectComparer`1"])
+}
+fn comparer(t: Ty, has: &str, [generic, nullable, number, object]: [&str; 4]) -> Ty {
+    let of = |n: &str, a: Ty| Ty::def(core().find("System.Collections.Generic", n).unwrap(), &[a]);
+    if t.fits(Ty::def(core().find("System", has).unwrap(), &[t])) {
+        of(generic, t)
+    } else if let Some(u) = t.nullable_of() {
+        of(nullable, u)
     } else if t.underlying().is_some() {
-        g("EnumComparer`1", &[t])
+        of(number, t)
     } else {
-        g("ObjectComparer`1", &[t])
+        of(object, t)
     }
 }

@@ -95,6 +95,7 @@ fn VM.give(vm: VM, to: ObjectHandleOnStack, r: u32) { vm.putLat(locOf(to.v_ptr),
     let c = classAt(t.v_handle)
     if nameIsBlurred(c) { missingClass("the arguments of a class of LINQ: ", c) }
     let l = argumentsOf(c, vm)
+    if l.len() == 0 && (kindOfType(c, vm) & K_DEFINITION) != 0 { missingClass("the parameters of a type in an assembly that the program does not look into: ", c) }
     if l.len() != 0 { vm.give(out, typeArray(if exact != 0 { C_RuntimeType_s } else { C_Type_s }, l.view_of(), vm, mut th)?.r) }
 }
 

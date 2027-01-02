@@ -1396,22 +1396,24 @@ impl Ty {
 
     // ------------------------------------------------------------ virtual methods
 
-    /// Which of the virtual methods it is.
+    /// The place of a method among the virtual ones: where it was declared, or the one that it has taken over by its name.
     fn slot_in(all: &[Slot], m: Meth) -> Option<usize> {
-        all.iter().rposition(|s| s.decl.0.def == m.0.def || s.also.contains(&m.0.def)).or_else(|| all.iter().rposition(|s| s.runs.0.def == m.0.def))
+        all.iter().rposition(|s| s.decl.0.def == m.0.def || s.also.contains(&m.0.def))
     }
-    /// The virtual methods of a class: who declared each one, and what runs.
+    /// The virtual methods of a class: who declared each one, and what runs. As `MethodTableBuilder` and `ClassLoader` in .NET work them out.
     pub fn slots(self) -> &'static [Slot] {
         self.0.slots.get_or_init(|| {
-            let mut v: Vec<Slot> = self.parent().map(|p| p.slots().to_vec()).unwrap_or_default();
+            let above: &[Slot] = self.parent().map_or(&[], |p| p.slots());
+            let mut v: Vec<Slot> = above.to_vec();
             let Kind::Def(d, args) = self.0.k else { return v };
             // Which method overrides which one is settled for the definition: in `B<U> : A<U>`, `F(U)` stays another one than `F(int)`, also in a `B<int>`.
             if !args.is_empty() && self != d.own() {
                 return d.own().slots().iter().map(|s| Slot { decl: s.decl.with(args, &[]), runs: s.runs.with(args, &[]), also: s.also.clone() }).collect();
             }
+            // `PlaceVirtualMethods`: by the name and the types that the place was declared with, not by those of what runs there. The last one counts.
             for m in d.methods.iter().filter(|m| m.is_virtual() && !m.is_static()) {
                 let me = Meth::open(m, self);
-                let old = if m.flags & NEWSLOT == 0 { v.iter().rposition(|s| s.runs.0.def.name == m.name && s.runs.sig() == me.sig()) } else { None };
+                let old = if m.flags & NEWSLOT == 0 { above.iter().rposition(|s| s.decl.0.def.name == m.name && s.decl.sig() == me.sig()) } else { None };
                 match old {
                     Some(i) => {
                         v[i].runs = me;
@@ -1420,6 +1422,7 @@ impl Ty {
                     None => v.push(Slot { decl: me, runs: me, also: vec![] }),
                 }
             }
+            // `PlaceMethodImpls`: what the class says itself about places.
             for (body, decl) in d.impls() {
                 let decl = decl.with(args, &[]);
                 if !decl.0.owner.is_interface() && !decl.0.def.is_static() {
@@ -1432,13 +1435,30 @@ impl Ty {
                     v[i].runs = Meth::open(body.0.def, body.0.owner.with(args, &[]));
                 }
             }
-            // An override with a narrower result has a place of its own, and whoever overrides that one means the old place too.
-            for i in 0..v.len() {
-                let m = v[i].runs;
-                if m.0.def.flags & NEWSLOT != 0 && m.0.def != v[i].decl.0.def && !m.0.def.attributes("PreserveBaseOverridesAttribute").is_empty() {
-                    if let Some(k) = v.iter().position(|s| s.decl.0.def == m.0.def) {
-                        v[i].runs = v[k].runs;
+            // `SetupMethodTable2`: where a method runs that has another place of its own, whatever runs in that one runs here, too.
+            loop {
+                let mut more = false;
+                for i in 0..v.len() {
+                    let own = Self::slot_in(&v, v[i].runs).unwrap_or(i);
+                    if v[own].runs.0.def != v[i].runs.0.def {
+                        v[i].runs = v[own].runs;
+                        more = true;
                     }
+                }
+                if !more {
+                    break;
+                }
+            }
+            // `PropagateCovariantReturnMethodImplSlots`: the other way round, a method that stands in one of several such places stands in all of them, if the attribute is there.
+            let placed = |m: Meth| m.0.owner.tdef().is_some_and(|d| d.impls().iter().any(|(b, _)| b.0.def == m.0.def));
+            let kept = |m: Meth| placed(m) && !m.0.def.attributes("PreserveBaseOverridesAttribute").is_empty();
+            for i in 0..above.len() {
+                let (now, had) = (v[i].runs, above[i].runs);
+                if now.0.def == had.0.def || !placed(now) || !kept(now) && !self.chain().skip(1).any(|k| k.slots().get(i).is_some_and(|s| kept(s.runs))) {
+                    continue;
+                }
+                for s in v[i..above.len()].iter_mut().filter(|s| s.runs.0.def == had.0.def) {
+                    s.runs = now;
                 }
             }
             v
@@ -1500,11 +1520,16 @@ impl Ty {
         };
         let to = Meth::open(want, to);
         let of = |k: Ty| k.tdef()?.methods.iter().filter(|m| m.is_virtual() && !m.is_static() && m.public() && m.name == want.name).map(|m| Meth::open(m, k)).find(|m| m.sig() == to.sig());
+        // From the last place of the class above to the first. So of two methods that only the arguments of the class make the same, the one declared last counts.
+        let inherited = || {
+            let fits = |s: &&Slot| s.also.last().unwrap_or(&s.decl.0.def).public() && s.decl.0.def.name == want.name && s.decl.sig() == to.sig();
+            own.parent()?.slots().iter().rfind(fits).map(|s| s.decl)
+        };
         // One that the class above has already is only looked for again if the class names it, and then only in the class itself.
         let found = match above {
             Some(p) if !named && (!p.tdef()?.is_abstract() || p.with(args, &[]).runs_in_class(want, i)) => None,
             Some(_) => of(own),
-            None => own.chain().find_map(of),
+            None => of(own).or_else(inherited),
         };
         found.map(|f| f.with(args, &[]))
     }

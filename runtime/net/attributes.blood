@@ -41,7 +41,11 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
             at = NOWHERE_K
             while n < all.len() && at == NOWHERE_K { if of[n] != NOWHERE_K && isNets(all[n]) && definitionNamed(of[n], t[0..bracket(t)], vm) != 0 { at = of[n] }; n += 1 }
         }
-        if at == NOWHERE_K { return 0 }
+        if at == NOWHERE_K {
+            // It has that assembly, and nobody can say whether the type is there.
+            if n < of.len() || assemblyNamed(name) < of.len() { let b: Vec<u8> = Vec.new(); put(mut b, "to look for a type by its name: "); put(mut b, text); missing(b.view_of()) }
+            return 0
+        }
     }
     let last = if t.len() > 1 { t[t.len() - 1] } else { 0u8 }
     if last == '&' || last == '*' { let e = typeByText(at, t[0..t.len() - 1], coreToo && comma == text.len(), vm); return if e == 0 { 0 } else { newType(if last == '&' { R_BYREF } else { R_POINTER }, e, 0, [], vm) } }

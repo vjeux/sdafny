@@ -164,26 +164,32 @@ sealed class Ty : IEquatable<Ty> {
   List<Slot> Slots {
     get {
       if (slots != null) return slots;
-      var v = new List<Slot>();
-      if (Parent is { } p) foreach (var s in p.Slots) v.Add(new Slot { Decl = s.Decl, Runs = s.Runs, Also = s.Also.ToList() });
+      var up = Parent?.Slots ?? new List<Slot>();
+      var v = up.Select(s => new Slot { Decl = s.Decl, Runs = s.Runs, Also = s.Also.ToList() }).ToList();
       if (K != Kind.Def) return slots = v;
+      // The names and types are those of the definition: in `B<U> : A<U>`, `F(U)` is another method than `F(int)`, also if `U` is `int`.
+      if (Args.Length > 0 && this != Def.Own) return slots = Def.Own.Slots.Select(s => new Slot { Decl = s.Decl.With(Args, null), Runs = s.Runs.With(Args, null), Also = s.Also }).ToList();
       foreach (var m in Def.Methods.Where(m => m.IsVirtual && !m.IsStatic)) {
         var me = new Meth(m, this);
-        var old = m.NewSlot ? -1 : v.FindLastIndex(s => s.Runs.D.Name == m.Name && s.Runs.SameSignature(me));
+        int old = m.NewSlot ? -1 : up.FindLastIndex(s => s.Decl.D.Name == m.Name && s.Decl.SameSignature(me));
         if (old >= 0) { v[old].Runs = me; v[old].Also.Add(m); } else v.Add(new Slot { Decl = me, Runs = me });
       }
-      foreach (var (body, decl0) in Def.Impls) {
-        var decl = decl0.With(Args, null);
-        if (decl.Owner.IsInterface || decl.D.IsStatic) continue;
-        int i = SlotOf(decl.Owner == this ? v : decl.Owner.Slots, decl.D);
-        if (i >= 0) v[i].Runs = new Meth(body.D, body.Owner.With(Args, null));
+      foreach (var (body, decl) in Def.Impls) if (!decl.Owner.IsInterface && !decl.D.IsStatic && SlotOf(decl.Owner == this ? v : decl.Owner.Slots, decl.D) is >= 0 and var i) v[i].Runs = body;
+      // A method that stands in a second place gives way there when somebody overrides it in its own (`MethodTableBuilder::SetupMethodTable2`).
+      for (bool more = true; more;) {
+        more = false;
+        foreach (var s in v) if (SlotOf(v, s.Runs.D) is >= 0 and var k && v[k].Runs.D != s.Runs.D) { s.Runs = v[k].Runs; more = true; }
       }
-      // An override with another result has a place of its own (`PreserveBaseOverrides`): who overrides that one means the old place, too.
-      foreach (var s in v) if (s.Runs.D.NewSlot && s.Runs.D != s.Decl.D && s.Runs.D.Has("PreserveBaseOverridesAttribute") && v.Find(x => x.Decl.D == s.Runs.D) is { } k) s.Runs = k.Runs;
+      // With the attribute, one that overrides a method in one place does so in all (`ClassLoader::PropagateCovariantReturnMethodImplSlots`).
+      for (int i = 0; i < up.Count; i++) {
+        var (had, now) = (up[i].Runs.D, v[i].Runs);
+        if (had == now.D || !now.D.StandsIn || !Chain().Select(k => k == this ? v : k.Slots).TakeWhile(l => l.Count > i).Any(l => l[i].Runs.D is { StandsIn: true } x && x.Has("PreserveBaseOverridesAttribute"))) continue;
+        for (int k = i; k < up.Count; k++) if (v[k].Runs.D == had) v[k].Runs = now;
+      }
       return slots = v;
     }
   }
-  static int SlotOf(List<Slot> v, MDef d) { int i = v.FindLastIndex(s => s.Decl.D == d || s.Also.Contains(d)); return i >= 0 ? i : v.FindLastIndex(s => s.Runs.D == d); }
+  static int SlotOf(List<Slot> v, MDef d) => v.FindLastIndex(s => s.Decl.D == d || s.Also.Contains(d));
   /// What runs when this method of an object of this type is called, or nothing.
   public Meth Runs(Meth m) {
     if (!m.Owner.IsInterface) {
@@ -207,7 +213,9 @@ sealed class Ty : IEquatable<Ty> {
         var want = new Meth(m.D, i);
         // A class that names an interface again only looks in itself for what its base class has already: `MethodTableBuilder::PlaceInterfaceMethods` in .NET.
         if (k.Parent is { } up && up.Interfaces.Contains(i)) return k.Def.Methods.Where(x => x.IsVirtual && !x.IsStatic && x.IsPublic && x.Name == m.D.Name).Select(x => new Meth(x, k)).FirstOrDefault(f => f.SameSignature(want));
-        foreach (var c in k.Chain().Where(c => c.K == Kind.Def)) foreach (var x in c.Def.Methods) if (x.IsVirtual && !x.IsStatic && x.IsPublic && x.Name == m.D.Name && new Meth(x, c) is var f && f.SameSignature(want)) return f;
+        foreach (var x in k.Def.Methods) if (x.IsVirtual && !x.IsStatic && x.IsPublic && x.Name == m.D.Name && new Meth(x, k) is var f && f.SameSignature(want)) return f;
+        // Above, the last place whose name and types fit.
+        if (k.Parent?.Slots.FindLast(s => s.Decl.D.Name == m.D.Name && (s.Also.Count > 0 ? s.Also[^1] : s.Decl.D).IsPublic && s.Decl.SameSignature(want)) is { } p) return p.Decl;
         return null;
       }
       var found = What(m.Owner) ?? k.Interfaces.Where(i => i != m.Owner && i.Varies(m.Owner)).Select(What).FirstOrDefault(x => x != null);
@@ -300,6 +308,8 @@ sealed class MDef {
   public bool IsFinal => (Flags & MethodAttributes.Final) != 0;
   public bool NewSlot => (Flags & MethodAttributes.NewSlot) != 0;
   public bool IsPublic => (Flags & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
+  /// Whether its class says that it stands for another one.
+  public bool StandsIn => Owner.Impls.Any(i => i.Body.D == this);
   public bool IsPrivate => (Flags & MethodAttributes.MemberAccessMask) == MethodAttributes.Private;
   public bool Synchronized => (How & MethodImplAttributes.Synchronized) != 0;
   public string Id => $"{Owner.Id}.{Name}#{Row}";

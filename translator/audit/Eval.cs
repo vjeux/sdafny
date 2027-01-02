@@ -580,7 +580,8 @@ sealed class Eval {
         break;
       }
       case ILOpCode.Ldftn: Push(new Val { K = 'f', T = UInt, F = (Meth)MethodAt(i.Token) }); break;
-      case ILOpCode.Ldvirtftn: Pop(); Push(new Val { K = 'f', T = UInt, F = (Meth)MethodAt(i.Token), Virt = true }); break;
+      // What nobody can override is no virtual method any more.
+      case ILOpCode.Ldvirtftn: { Pop(); var f = (Meth)MethodAt(i.Token); Push(new Val { K = 'f', T = UInt, F = f, Virt = !f.D.IsFinal && !(f.Owner.Def?.Sealed ?? false) }); break; }
       case ILOpCode.Call or ILOpCode.Callvirt: if (MethodAt(i.Token) is ArrayMeth am) ArrayCall(am, isReadonly); else Call((Meth)MethodAt(i.Token), op == ILOpCode.Callvirt, constrained); return ends;
       case ILOpCode.Newobj: New(MethodAt(i.Token)); return ends;
       case ILOpCode.Localloc: Value("room", Pop(), UInt); Add("room"); Push(UInt); break;
@@ -831,15 +832,12 @@ sealed class Eval {
     Push(t);
   }
   /// The class of `EqualityComparer<T>.Default`, as .NET chooses it in `ComparerHelpers`.
-  static Ty Equality(Ty t) {
-    Ty G(string n, params Ty[] a) => Ty.Of(World.Core("System.Collections.Generic." + n).Def, a);
-    bool Has(Ty x) => x.Fits(Ty.Of(World.Core("System.IEquatable`1").Def, x));
-    return t.Is("System.Byte") ? G("ByteEqualityComparer") : t == Str || Has(t) ? G("GenericEqualityComparer`1", t) : t.Nullable is { } u && Has(u) ? G("NullableEqualityComparer`1", u) : t.K == Kind.Def && t.Def.IsEnum ? G("EnumEqualityComparer`1", t) : G("ObjectEqualityComparer`1", t);
-  }
-  static Ty Ordering(Ty t) {
-    Ty G(string n, params Ty[] a) => Ty.Of(World.Core("System.Collections.Generic." + n).Def, a);
-    bool Has(Ty x) => x.Fits(Ty.Of(World.Core("System.IComparable`1").Def, x));
-    return Has(t) ? G("GenericComparer`1", t) : t.Nullable is { } u && Has(u) ? G("NullableComparer`1", u) : t.K == Kind.Def && t.Def.IsEnum ? G("EnumComparer`1", t) : G("ObjectComparer`1", t);
+  public static Ty Equality(Ty t) => Comparing(t, "IEquatable", "EqualityComparer");
+  public static Ty Ordering(Ty t) => Comparing(t, "IComparable", "Comparer");
+  static Ty Comparing(Ty t, string can, string what) {
+    Ty Of(string n, Ty a) => Ty.Of(World.Core($"System.{n}`1").Def, a);
+    string kind = t.Fits(Of(can, t)) ? "Generic" : t.Nullable is not null ? "Nullable" : t.K == Kind.Def && t.Def.IsEnum ? "Enum" : "Object";
+    return Of("Collections.Generic." + kind + what, t.Nullable is { } u && kind == "Nullable" ? u : t);
   }
 
   /// Other ways to look at the same memory.

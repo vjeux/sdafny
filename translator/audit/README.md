@@ -7,13 +7,14 @@ cd translator/audit && dotnet build -c Release -o out
 dotnet out/audit.dll DAFNY-RELEASE PROGRAM                     compares all. PROGRAM is the directory that `translator write` has made
 dotnet out/audit.dll DAFNY-RELEASE PROGRAM one NAME raw ways   what both sides of one function do
 dotnet out/audit.dll DAFNY-RELEASE PROGRAM lose OUT 1          changes single things in copies, and counts which of them are found
+DOTNET_STARTUP_HOOKS=$PWD/out/audit.dll AUDIT=PROGRAM DAFNY-RELEASE/dafny     asks .NET itself which methods run
 ```
 
 It needs .NET 8, 13 GB of memory, and a minute on a machine with many processors. It ends with 1 if there is a difference.
 
 ## What is compared
 
-For sDafny that is 147,267 functions, made from 67,166 methods, with 1,347,992 things in the IL:
+For sDafny that is 147,297 functions, made from 67,166 methods, with 1,348,081 things in the IL:
 
 - **Calls:** which method, how often, and for a virtual call the method that it asks for. Also new objects, delegates with their method, and calls of delegates. 340,000 direct calls, 81,000 virtual ones, 47,500 new objects.
 - **Arguments:** constants with the call and the position that they are for, and which variable stands at which position (357,000).
@@ -21,12 +22,13 @@ For sDafny that is 147,267 functions, made from 67,166 methods, with 1,347,992 t
 - **Fields:** each load and store, with the name of the field or its place in the object, and the value if it is a constant. Elements of arrays. Constants for local variables, by the number of the variable.
 - **Exceptions:** `throw`, `throw` again, and each handler with its kind and type. Behind a `finally`, the exception has to go on.
 - **Operations** with their constants, conversions, casts, boxes, `switch` with the numbers that go to one place.
-- **Conditions,** by what comes first on each of their two ways. So `if a < b` and `if a >= b` are not the same, unless what stands in them has changed places, too. That works for 150,168 of 173,233.
+- **Conditions,** by what comes first on each of their two ways. So `if a < b` and `if a >= b` are not the same, unless what stands in them has changed places, too. That works for 150,188 of 173,238.
 - **The order** of two calls in one block, if each of them is there once (86,000 pairs).
 
 Some things can't be seen in one function alone:
 
-- **Virtual calls:** for each class that there can be an object of, the method that .NET would run is worked out again. 878,622 pairs of a method and a class, all as they should be. None is missing where a call with known types needs it.
+- **Virtual calls:** for each class that there can be an object of, the method that .NET would run is worked out again. 877,538 pairs of a method and a class, all as they should be. None is missing where a call with known types needs it.
+- **.NET itself is asked, too,** because whoever misreads a rule once can do so twice. With a startup hook this program runs inside of the .NET that Dafny brings along. It asks there for 1,196,233 pairs of a class and a virtual method which code will run, and for 2,479 types which class compares them by default. All are the same. In the first round, four of the default comparers were others, with the same results.
 - **Shared code:** generic code for classes gets a list of the exact types from its caller, as a number. Each number has to stand for the same types everywhere. For 1,915 of 36,159 such calls that can't be told.
 - **All methods:** the files have 210,434. 67,166 are translated, 725 are written by hand, 9,925 have no code, and nothing calls the other 132,618, but for 83. Who gets to one of those ends the program with a message. 61 of them are left out on purpose (`gap:` in `runtime/` and `dafny/`), 22 belong to .NET's own runtime or to ICU.
 
@@ -58,7 +60,7 @@ For 1,820 loads and stores, the program doesn't say which field it is, and only 
 
 One mistake, at 27 places. Where both ways of a condition lead to the same place, the translator left out the condition, and with it what it calls. Mostly that was only a comparison, but 11 functions lost a call. `x.Kind == 3 && OperatingSystem.IsWindows() || x.Kind == 1` asked for `Kind` once and not twice. In sDafny, all of these calls only look something up, so it did the same. It is corrected, and [tests/programs](../../tests/programs/branches.cs) has such conditions.
 
-Later, when the translator took over more of .NET's rules for interfaces, it also noticed each place where the two readers disagreed about them. Now there is no difference.
+Later, when the translator took over more of .NET's rules for interfaces and for methods that override others, it also noticed each place where the two readers disagreed about them. Now there is no difference.
 
 ## Does it see a loss?
 

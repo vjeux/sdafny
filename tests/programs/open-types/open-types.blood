@@ -1,0 +1,4 @@
+namespace sdafny
+
+// reads: open-types
+// reads: System.Private.CoreLib
