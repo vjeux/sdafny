@@ -419,7 +419,7 @@ pub fn aheadRun(t: IVerificationTask, vm: VM, mut th: Th) -> IObservable needs {
 }
 /// More threads for Boogie, so that no proof waits for one: the time limit of a proof already runs then.
 /// .NET in Microsoft.Boogie.ExecutionEngine.CreateWithoutSharedCache: Microsoft.Boogie.CustomStackSizePoolTaskScheduler.Create(System.Int32,System.Int32)
-@overflow(wrap) pub fn threadsAhead(stack: i32, n: i32, vm: VM, mut th: Th) -> CustomStackSizePoolTaskScheduler needs { Os } fails { Ex } { CustomStackSizePoolTaskScheduler.Create(stack, n + 5, vm, mut th)? }
+@overflow(wrap) pub fn threadsAhead(stack: i32, n: i32, vm: VM, mut th: Th) -> CustomStackSizePoolTaskScheduler needs { Os } fails { Ex } { CustomStackSizePoolTaskScheduler.Create(stack, if n > 1000 { n } else { n + 5 }, vm, mut th)? }
 
 /// Warnings about proofs go through what the translation counts. Without the options for them nothing comes of that, and the translation may be at work.
 /// .NET in Microsoft.Dafny.VerifyCommand+<>c__DisplayClass12_0.<ReportProofDependencies>b__0: Microsoft.Dafny.ProofDependencyWarnings.ReportSuspiciousDependencies(Microsoft.Dafny.DafnyOptions,System.Collections.Generic.IEnumerable`1<Microsoft.Dafny.VerificationTaskResult>,Microsoft.Dafny.ErrorReporter,Microsoft.Dafny.ProofDependencyManager)

@@ -2283,6 +2283,9 @@ impl Builder {
                     self.push(Opd::Null, t);
                 } else if t.is_ref() {
                     self.construct(t);
+                } else if let Some(d) = t.tdef().and_then(|d| d.methods.iter().find(|m| m.name == ".ctor" && m.sig().params.is_empty())) {
+                    // C# lets a struct have one, too.
+                    self.create(Called::Method(Meth::new(d, t, &[])));
                 } else {
                     self.stack.push(zero(t));
                 }

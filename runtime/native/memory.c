@@ -459,6 +459,10 @@ int64_t sd_write(int fd, const void *b, size_t n) { return write(fd, b, n); }
 const void *sd_memchr(const void *b, int c, size_t n) { return memchr(b, c, n); }
 /// The time of day (0), or since some moment (1), in nanoseconds.
 int64_t sd_clock(int id) {
+#if defined(__APPLE__)
+  // As in .NET, this one stands still while the machine sleeps. So no time is over at once when it wakes up.
+  if (id) return (int64_t) clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+#endif
   struct timespec t;
   clock_gettime(id ? CLOCK_MONOTONIC : CLOCK_REALTIME, &t);
   return t.tv_sec * 1000000000ll + t.tv_nsec;

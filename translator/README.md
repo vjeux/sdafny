@@ -35,7 +35,7 @@ In the order in which a program goes through:
 
 - **Generic code:** each instance for value types becomes a function of its own. Instances for classes share one, which gets the exact types from its caller where it asks for them. .NET does the same.
 - **`ref` and `out`:** where a variable is only lent to a method that is called, it becomes a `mut` parameter in Blood. Else the variable lies in the frame, where it has an address.
-- **Exceptions** are Blood's own (`fails`). The runtime's ones, like the one for null, need no object until somebody catches them.
+- **Exceptions** are Blood's own (`fails`). The runtime's ones, like the one for null, need no object until somebody catches them. One thing is not as in .NET: that asks all conditions of handlers (`catch … when`) first and runs the `finally` blocks in between afterwards, and if nobody catches, none at all. Here they run on the way up, and the condition comes behind them. The program has 30 such conditions, and none of them reads what a `finally` changes.
 
 [`audit`](audit/README.md) compares each function with the IL that it was made from, with a reader of its own.
 
