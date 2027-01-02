@@ -58,6 +58,6 @@ no-color-option	TERM=xterm-256color NO_COLOR=1	80x24	-	verify	--nonsense	try.dfy
 1x1-verify	TERM=xterm-256color	1x1	-	verify	try.dfy
 1x1-option	TERM=xterm-256color	1x1	-	verify	--nonsense	try.dfy
 1x1-verify-help	TERM=xterm-256color	1x1	-	verify	--help
-ctrl-c	TERM=xterm-256color	80x24	^C	verify	hard.dfy
-ctrl-backslash	TERM=xterm-256color	80x24	^\	verify	hard.dfy
+ctrl-c	TERM=xterm-256color	80x24	^C	verify	--verification-time-limit	10	hard.dfy
+ctrl-backslash	TERM=xterm-256color	80x24	^\	verify	--verification-time-limit	10	hard.dfy
 ctrl-c-run	TERM=xterm-256color	80x24	^C	run	-t	py	--no-verify	--allow-warnings	loop.dfy
