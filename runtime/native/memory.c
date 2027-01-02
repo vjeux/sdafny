@@ -83,11 +83,15 @@ __attribute__((visibility("hidden"))) double fmod(double a, double b) { return s
 __attribute__((visibility("hidden"))) float fmodf(float a, float b) { return sd_fmodf(a, b); }
 #endif
 
+/// Somebody asks the program to end. .NET ends by itself then, with the exit code that a shell shows for this. (It also tells those who have asked to know, which nobody in Dafny does.)
+static void asked(int signal) { _exit(128 + signal); }
+
 /// Takes the addresses for the heap, of which the program uses the first `bytes`. Where the system limits addresses (`ulimit -v`), it
 /// takes no more than these. Then a wrong index, which only a mistake in the runtime could make, is not sure to stop the program.
 int sd_reserve(size_t most, size_t bytes) {
   // Who writes to a program that has ended gets an error and doesn't end, too. .NET does this as well.
   signal(SIGPIPE, SIG_IGN);
+  signal(SIGTERM, asked);
   heap = block(BASE, whole = most, PROT_NONE);
   if (!heap) heap = block(BASE, whole = (bytes + PAGE - 1) & -(size_t) PAGE, PROT_NONE);
   return heap ? 0 : -1;

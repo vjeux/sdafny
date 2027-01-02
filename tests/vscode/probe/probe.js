@@ -31,7 +31,8 @@ exports.run = async () => {
     say('names: ' + (await ask('vscode.executeCompletionItemProvider', u, at(4, 6)) ?? { items: [] }).items.length);
     say('formatted: ' + (await ask('vscode.executeFormatDocumentProvider', u, { tabSize: 2, insertSpaces: true }) ?? []).map(x => JSON.stringify(x.newText)).join(' '));
     await editor.edit(b => b.replace(new vscode.Range(at(2, 0), at(3, 0)), '{ r := n + n; }\n'));
-    await until('one message less', () => messages().length === 1, 60000);
+    // Until the proof is done again, its old message stays there as "Outdated".
+    await until('one message less', () => messages().length === 1 && !messages()[0].message.startsWith('Outdated'), 60000);
     say('after a change:'); messages().map(show).sort().forEach(m => say('  ' + m));
     await editor.edit(b => b.delete(new vscode.Range(at(7, 0), at(8, 0))));
     await until('no message', () => messages().length === 0, 60000);
