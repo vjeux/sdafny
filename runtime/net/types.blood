@@ -9,9 +9,9 @@ namespace sdafny
 
 // What .NET's files call the kinds of types.
 /// .NET: System.RuntimeTypeHandle.GetCorElementType(System.RuntimeType)
-pub fn typeKind(t: RuntimeType, vm: VM) -> u8 needs { Os } { ((kindOfType(classIn(t.r), vm) >> K_ELEMENT_AT) & 0xff).to_u8() }
+pub fn typeKind(t: RuntimeType, vm: VM) -> u8 needs { Os } { ((kindOfType(classIn(t.r), vm) >> K_ELEMENT_AT) & 0x1f).to_u8() }
 /// .NET: System.Enum.InternalGetCorElementType(System.Runtime.CompilerServices.MethodTable*)
-pub fn enumKind(t: u64) -> u8 { ((fact(classAt(t.to_i64()), F_KIND) >> K_ELEMENT_AT) & 0xff).to_u8() }
+pub fn enumKind(t: u64) -> u8 { ((fact(classAt(t.to_i64()), F_KIND) >> K_ELEMENT_AT) & 0x1f).to_u8() }
 @inline(always) fn typeOrNull(c: u32) -> RuntimeType { if c == 0 { RuntimeType.null } else { typeOf(c) } }
 /// .NET: System.RuntimeTypeHandle.GetElementType(System.RuntimeType)
 pub fn typeElement(t: RuntimeType, vm: VM) -> RuntimeType { typeOrNull(elementOf(classIn(t.r), vm)) }
@@ -135,7 +135,7 @@ pub fn typeCode(t: Type, vm: VM) -> i32 needs { Os } { typeCodeOf(RuntimeType { 
 pub fn typeCodeOf(t: RuntimeType, vm: VM) -> i32 needs { Os } {
     if t.r == 0 { return 0 }
     let c = classIn(t.r)
-    let k = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff
+    let k = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0x1f
     if k >= 2 && k <= 13 { let l: [i32; 12] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; return l[k.to_u64() - 2] }
     if c == C_Str { return 18 }
     if c == C_Decimal { return 15 }
@@ -158,7 +158,7 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
     let c = classIn(t.r)
     if (fact(c, F_KIND) & K_NULLABLE) != 0 { c = more(c, M_INNER) }
     if (fact(c, F_KIND) & 0xff) != K_PLAIN || (fact(c, F_KIND) & K_MADE) == 0 { missingClass("an object without a constructor: ", c) }
-    Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? }
+    Object { r: allocAny(c, fact(c, F_SIZE), vm, mut th)? }
 }
 
 // ---------------------------------------------------------------- enums
@@ -177,7 +177,7 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
     while a < z { let m = (a + z) / 2; if e[m * 3] < c { a = m + 1 } else { z = m } }
     let from = e[a * 3 + 1].to_u64()
     let n = e[a * 3 + 2].to_u64()
-    let kind = (fact(c, F_KIND) >> K_ELEMENT_AT) & 0xff
+    let kind = (fact(c, F_KIND) >> K_ELEMENT_AT) & 0x1f
     let (cls, size) = match kind { 4 | 5 | 2 => (C_Byte_s, 1u32), 6 | 7 => (C_UInt16_s, 2u32), 8 | 9 => (C_UInt32_s, 4u32), 10 | 11 => (C_UInt64_s, 8u32), _ => { missing("an enum of a rare kind of number"); (C_UInt64_s, 8u32) } }
     let sf = th.enter(2, vm)
     let v = newArr(cls, n.to_i64(), size, vm, mut th)?

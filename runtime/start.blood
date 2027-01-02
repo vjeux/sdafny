@@ -36,6 +36,7 @@ pub const HEAP_START: u32 = (MAIN_BASE + MAIN_STACK + BLOCK - 1) / BLOCK * BLOCK
     vm.st(G_LIMIT, vm.gc.first + vm.gc.most)
     vm.st(G_REACH, vm.gc.first + vm.gc.most)
     vm.st(G_BUDGET, std.num.min<u32>(START_BUDGET, vm.gc.most * (BLOCK / LINE) / 2))
+    vm.st(G_STEP, START_BUDGET)
     vm.st(G_SEED, 123456789)
     let i: u32 = 1
     while i < CLASS_COUNT { let o = TYPES_AT + i * TYPE_WORDS; vm.st(o, C_RuntimeType); vm.putJ(o, TYPE_HANDLE, handleOf(i)); i += 1 }

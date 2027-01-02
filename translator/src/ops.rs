@@ -497,7 +497,7 @@ impl Emit<'_> {
             Op::Exactly(t) => format!("vm.exactly({}, {})?", self.r(&val(&args[0])), self.class(*t)),
             Op::First(_) => format!("vm.first({})?", self.r(&val(&args[0]))),
             Op::Alloc(t) => {
-                format!("{} {{ r: alloc({}, {}, vm, mut th)? }}", self.ty(*t), self.class(*t), layout::object(*t))
+                format!("{} {{ r: {}({}, {}, vm, mut th)? }}", self.ty(*t), if t.has_finalizer() { "allocFinal" } else { "alloc" }, self.class(*t), layout::object(*t))
             }
             Op::New(m) => {
                 let f = Fun::New(*m);

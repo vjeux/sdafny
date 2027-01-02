@@ -74,12 +74,12 @@ pub fn threadStart(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     let sf = th.enter(2, vm)
     vm.root(sf, o)
     let t = Thread { r: alloc(C_Thread, fact(C_Thread, F_SIZE), vm, mut th)? }
-    threadInit(t, vm)
-    vm.putI(t.r, THREAD_PRIORITY, 2)
+    // The one that calls finalizers takes no number away from the others.
+    if th.id == FINALIZER { vm.putI(t.r, THREAD_NUMBER, 0x7fffffff); vm.putI(t.r, THREAD_PRIORITY, 4) } else { threadInit(t, vm); vm.putI(t.r, THREAD_PRIORITY, 2) }
     vm.tokenSet(t.r, S_RUNS | S_BACK | (th.id.to_u64() << 8))
     published()
     vm.setT(th.id, T_OBJ, t.r)
-    if o == 0 { answerCalls(vm, mut th)? } else { threadWork(o, vm, mut th)? }
+    if th.id == FINALIZER { finalize(vm, mut th)? } else if o == 0 { answerCalls(vm, mut th)? } else { threadWork(o, vm, mut th)? }
     th.sp = sf
 }
 /// It has ended: who waits for that goes on.

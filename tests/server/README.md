@@ -2,7 +2,7 @@
 
 `sdafny server` is what an editor talks to. It is Dafny's own server, translated like the rest, with the libraries below it: OmniSharp's server, its container DryIoc, MediatR, and Newtonsoft for JSON. Much of that finds its classes, methods and properties while it runs, so this is also the test for [reflection](../../server/server.blood).
 
-There are five tests, from small to large.
+There are six tests, from small to large.
 
 ## A small server
 
@@ -34,6 +34,12 @@ tools/target/release/servertests .../DafnyLanguageServer.Test.dll .../xunit.cons
 echo tests/server/try.dfy > one.list
 editor --messages tests/server/messages.jsonl --files one.list --out OUT -- dafny server --update-throttling 0 -- sdafny server --update-throttling 0
 ```
+
+## Somebody types
+
+`editor --type 20` takes names away letter by letter in a file and writes them again, as fast as somebody types or faster, with questions in between, some of which it takes back. After every tenth name the text is what it was. Then both servers have to say again what they said about it at the beginning. They do for 126 of 129 files; for the other three, neither does, and both say the same.
+
+This is also where one sees whether a server keeps what it no longer needs.
 
 ## VS Code
 

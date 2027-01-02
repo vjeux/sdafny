@@ -166,7 +166,7 @@ fn add(to: &mut Vec<St>, s: &St, most: usize) -> bool {
     true
 }
 /// Arguments that are never the place of an object: how much memory somebody wants, and how far behind the beginning of an object something lies.
-const NUMBERS: [(&str, usize); 11] = [("alloc", 1), ("allocSlow", 1), ("allocLarge", 1), ("Th.collectFor", 1), ("Th.place", 1), ("elsewhere", 0), ("elsewhere", 1), ("newArr", 1), ("newString", 0), ("room", 0), ("ptrTo", 1)];
+const NUMBERS: [(&str, usize); 13] = [("alloc", 1), ("allocFinal", 1), ("allocAny", 1), ("allocSlow", 1), ("allocLarge", 1), ("Th.collectFor", 1), ("Th.place", 1), ("elsewhere", 0), ("elsewhere", 1), ("newArr", 1), ("newString", 0), ("room", 0), ("ptrTo", 1)];
 fn no_place(f: &str, i: usize) -> bool {
     // Which element of an array: `VM.elemU`, `VM.setU`.
     let element = |p: &str| f.strip_prefix(p).is_some_and(|l| l.len() == 1 && l.bytes().all(|b| b.is_ascii_uppercase()));
@@ -1178,7 +1178,7 @@ impl<'a> Look<'a> {
                 }
             }
         }
-        let strong = n.starts_with("VM.getL") || n.starts_with("VM.elemL") || matches!(n.as_str(), "alloc" | "allocSlow" | "allocLarge");
+        let strong = n.starts_with("VM.getL") || n.starts_with("VM.elemL") || matches!(n.as_str(), "alloc" | "allocFinal" | "allocAny" | "allocSlow" | "allocLarge");
         let mut at = vec![];
         for (p, weak) in self.w.refs(&ret) {
             let c = match sum.ret.get(&p) {

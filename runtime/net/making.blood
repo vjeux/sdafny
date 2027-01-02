@@ -133,7 +133,7 @@ pub fn typeForgets(t: Loc, h: i64, vm: VM) -> i64 { freeHandle(h, vm); 0 }
     if h.m_handle == 0 {
         if (kind & K_VALUE) == 0 { fail cannotMake(c, "No parameterless constructor defined.", vm, mut th) }
         if isMade(c) || (kind & K_MADE) == 0 { missingClass("to make an object by the name of its class: ", if isMade(c) { 0 } else { c }) }
-        return Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? }
+        return Object { r: allocAny(c, fact(c, F_SIZE), vm, mut th)? }
     }
     if public_ && methodCell(h.m_handle, 2, vm) & 7 != 6 {
         let b: Vec<u8> = Vec.new()

@@ -18,7 +18,7 @@ namespace sdafny
     let r: u32 = 0
     if (k & 0xff) != K_PLAIN { r = 0x80000000 | (if isMade(c) { 4 } else { fact(c, F_SIZE) & 0xffff }) }
     if (k & 0xff) == K_ARRAY_OF_REFS || !isMade(c) && hasRefs(c) { r |= 0x1000000 }
-    let e = (k >> K_ELEMENT_AT) & 0xff
+    let e = (k >> K_ELEMENT_AT) & 0x1f
     if (k & K_VALUE) != 0 { r |= if (k & K_ENUM) != 0 { 0x60000 } else if e != 0x11 { 0x70000 } else if (k & K_NULLABLE) != 0 { 0x50000 } else { 0x40000 } } else if (k & K_INTERFACE) != 0 { r |= 0xc0000 } else if e == 0x1d || e == 0x14 { r |= 0x80000 }
     if (r & 0x80000000) == 0 { r |= if (k & K_DEFINITION) != 0 { 0x30 } else if (k & K_GENERIC) != 0 { 0x10 } else { 0 }; if (k & K_CONSTRUCTOR) != 0 { r |= 0x200 } }
     r
@@ -45,7 +45,7 @@ pub fn objectHadHash(o: Object, vm: VM) -> i32 { hadIdentity(o.r, vm) }
     if o.r == 0 { fail nullRef() }
     let c = vm.cls(o.r)
     let k = fact(c, F_KIND)
-    if (k & 0xff) == K_PLAIN { return Object { r: alloc(c, fact(c, F_SIZE), vm, mut th)? } }
+    if (k & 0xff) == K_PLAIN { return Object { r: allocAny(c, fact(c, F_SIZE), vm, mut th)? } }
     let n = vm.getU(o.r, 8)
     if (k & 0xff) == K_TEXT { return Object { r: newString(n.to_i32(), vm, mut th)?.r } }
     let w = arrayWords(n, fact(c, F_SIZE)).to_u32() + (multiHead((k >> K_RANK_AT) & 63) >> 2)

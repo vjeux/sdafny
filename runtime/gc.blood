@@ -116,6 +116,8 @@ pub const G_GONE: u32 = CONTROL + 31 * 16 + 9
 pub const G_WORDS: u32 = CONTROL + 31 * 16 + 10
 /// How many times 512 MiB may be used up before the next collection, see `pace`. 0 stands for 1.
 pub const G_PACE: u32 = CONTROL + 31 * 16 + 12
+/// What these 512 MiB are for this program, in lines: see `modest`.
+pub const G_STEP: u32 = CONTROL + 31 * 16 + 13
 
 /// A heap that ends at the word `size`, and `more` blocks of addresses behind it.
 pub fn Mem.new(t: Tables, first: u32, size: u32, more: u32, stress: u32) -> Mem {
@@ -487,15 +489,18 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     if r == NONE && vm.gc.counts.len() > 0 { write(2, "no room for $n words\n") }
     vm.trim()
     vm.stv(G_STOP, 0)
+    vm.callFinals()
     r
 }
+/// From now on the program collects after so many megabytes, not after 512.
+@overflow(wrap) pub fn VM.modest(vm: VM, megabytes: u32) { let n = megabytes * (1048576 / 4 / LINE); vm.stv(G_STEP, n); vm.stv(G_BUDGET, std.num.min<u32>(vm.ld(G_BUDGET), n)) }
 /// Each collection goes through all objects that are alive. If there are many of them and most new ones die soon, that takes a large part of the time: 29 % with 600 MB alive and 512 MiB between two collections. So when a collection has taken more than a tenth of
 /// the time since the one before, twice as much memory may be used up until the next one, but no more than a third of the heap. With less than a fortieth it goes back.
 @overflow(wrap) fn VM.pace(vm: VM, took: i64, since: i64) {
     let had = std.num.max<u32>(vm.ld(G_PACE), 1)
     let now = if took > since / 10 { std.num.min<u32>(had * 2, 64) } else if took < since / 40 { std.num.max<u32>(had / 2, 1) } else { had }
     vm.st(G_PACE, now)
-    vm.stv(G_BUDGET, std.num.max<u32>(vm.ld(G_BUDGET), std.num.min<u32>(START_BUDGET * now, vm.own() * LINES / 3)))
+    vm.stv(G_BUDGET, std.num.max<u32>(vm.ld(G_BUDGET), std.num.min<u32>(vm.ld(G_STEP) * now, vm.own() * LINES / 3)))
 }
 /// Takes room for `n` words after a collection, if there is any.
 @overflow(wrap) fn Th.place(mut th: Th, n: u32, kind: u32, vm: VM) -> u32 needs { Os } {
@@ -523,7 +528,7 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
 }
 
 /// Marks everything that a static field or a thread leads to.
-@overflow(wrap) fn mark(vm: VM) {
+@overflow(wrap) fn mark(vm: VM) needs { Os } {
     let color = vm.ld(G_COLOR) ^ COLOR_BIT
     let top = vm.ldv(G_TOP)
     let i = vm.gc.first * MARKS
@@ -552,11 +557,17 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
         id += 1
     }
     markHandles(color, vm, mut work)
+    markFinals(color, vm, mut work)
     let words = trace(color, vm, mut work)
     // An object that is only the second one of a pair lives as long as the first one, and can lead to more of them.
     while markPairs(color, vm, mut work) { words += trace(color, vm, mut work) }
+    // What only has to be there for a finalizer is gone for most weak references, and not for those that track it, and for pairs.
+    dropHandles(color, true, vm)
+    findFinals(color, vm, mut work)
+    words += trace(color, vm, mut work)
+    while markPairs(color, vm, mut work) { words += trace(color, vm, mut work) }
     vm.st64(G_WORDS, words)
-    dropHandles(color, vm)
+    dropHandles(color, false, vm)
     dropSyncs(color, vm)
     vm.stv(G_COLOR, color)
 }
@@ -671,8 +682,9 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     vm.stv(G_ALIVE, alive)
     vm.stv(G_SPENT, 0)
     let all = vm.own() * LINES
-    let few = std.num.min<u32>(START_BUDGET, all / 2)
-    vm.stv(G_BUDGET, std.num.max<u32>(alive, std.num.max<u32>(few, std.num.min<u32>(START_BUDGET * std.num.min<u32>(busy, 32), all / 3))))
+    let step = vm.ld(G_STEP)
+    let few = std.num.min<u32>(step, all / 2)
+    vm.stv(G_BUDGET, std.num.max<u32>(alive, std.num.max<u32>(few, std.num.min<u32>(step * std.num.min<u32>(busy, 32), all / 3))))
     gone
 }
 /// Says up to where blocks can be used, if `gone` of them have no memory: so many more can lie behind the others, as far as there are addresses.

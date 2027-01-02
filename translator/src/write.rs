@@ -784,6 +784,7 @@ fn tables(p: &Program, used: &HashSet<String>) -> String {
                 }
             }
         }
+        let more = more | (object && t.has_finalizer()) as u32 * (1 << 23 | (t.chain().any(|c| c.is_def("System.Runtime.ConstrainedExecution", "CriticalFinalizerObject")) as u32) << 22);
         let bits = t.is_value() && object && layout::plain(*t);
         if t.is_struct() && object && !bits && !layout::own_equality(*t, false) {
             structs.extend([id, struct_fields.len() as u32 / 3]);

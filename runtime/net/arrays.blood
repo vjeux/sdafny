@@ -5,7 +5,7 @@ namespace sdafny
 /// Where the elements begin.
 @overflow(wrap) fn VM.elements(vm: VM, a: u32) -> u64 { ptrTo(a, 16 + multiHead((fact(vm.cls(a), F_KIND) >> K_RANK_AT) & 63)) }
 /// The kind of a type as .NET's files have it, with an enum as the number that it is.
-@inline(always) fn kindOf(c: u32) -> u32 { (fact(c, F_KIND) >> K_ELEMENT_AT) & 0xff }
+@inline(always) fn kindOf(c: u32) -> u32 { (fact(c, F_KIND) >> K_ELEMENT_AT) & 0x1f }
 /// Numbers of the same size count as the same, whatever sign they have.
 fn unsignedAs(k: u32) -> u32 { match k { 5 => 4, 7 => 6, 9 => 8, 11 => 10, 25 => 24, _ => k } }
 @inline(always) fn isValue(c: u32) -> bool { (fact(c, F_KIND) & K_VALUE) != 0 }

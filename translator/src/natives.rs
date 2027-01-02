@@ -778,7 +778,6 @@ pub fn nothing(m: Meth) -> bool {
     match m.0.owner.tdef().map(|d| (d.ns, d.name)) {
         Some(("System", "Object")) => n == ".ctor" || n == "Finalize",
         Some(("System", "ValueType" | "Enum" | "Attribute")) => n == ".ctor",
-        Some(("System", "GC")) => n == "SuppressFinalize" || n == "ReRegisterForFinalize",
         Some(("System", "Gen2GcCallback")) => n == "Register",
         _ => false,
     }

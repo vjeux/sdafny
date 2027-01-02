@@ -51,11 +51,6 @@ pub fn gcCount(generation: i32, special: i32, vm: VM) -> i32 { vm.ldv(G_ROUNDS).
 pub fn gcMaxGeneration() -> i32 { 2 }
 /// .NET: System.GC.GetGeneration(System.Object)
 pub fn gcGeneration(o: Object) -> i32 { 0 }
-/// .NET: System.GC._SuppressFinalize(System.Object)
-/// .NET: System.GC._ReRegisterForFinalize(System.Object)
-pub fn gcNoFinalizer(o: Object) {}
-/// .NET: System.GC._WaitForPendingFinalizers()
-pub fn gcWait() {}
 /// Bytes of objects that the last collection has found, and what was used up since then.
 /// .NET: System.GC.GetTotalMemory()
 @overflow(wrap) pub fn gcTotal(vm: VM) -> i64 { ((vm.ld(G_ALIVE).to_u64() + vm.ld(G_SPENT).to_u64()) * LINE.to_u64() * 4).to_i64() }

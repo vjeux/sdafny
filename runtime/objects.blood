@@ -161,8 +161,8 @@ pub const ARRAY_MOST: u64 = 2147483591
     if k != c {
         let a = fact(k, F_KIND)
         let b = fact(c, F_KIND)
-        let e = (a >> K_ELEMENT_AT) & 0xff
-        if (a & K_VALUE) == 0 || e != ((b >> K_ELEMENT_AT) & 0xff) || e == 0x11 { fail vm.badCast(o, c) }
+        let e = (a >> K_ELEMENT_AT) & 0x1f
+        if (a & K_VALUE) == 0 || e != ((b >> K_ELEMENT_AT) & 0x1f) || e == 0x11 { fail vm.badCast(o, c) }
     }
     Loc { o: o, k: 8 }
 }

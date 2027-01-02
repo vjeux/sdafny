@@ -69,7 +69,9 @@ pub const PARK_INIT: u32 = 64
 pub const GATE_NEVER: u32 = THREADS
 /// Opens when only background threads are left.
 pub const GATE_IDLE: u32 = THREADS + 1
-pub const GATES: u32 = THREADS + 2
+/// Opens when there is something to do for the thread that calls finalizers.
+pub const GATE_FINAL: u32 = THREADS + 2
+pub const GATES: u32 = THREADS + 3
 pub fn Park.new(t: Tables) -> Park { Park { gates: Gates { all: t.gates.view_of() }, heads: t.heads.view_of(), tails: t.tails.view_of(), locks: t.locks.view_of() } }
 
 @inline(always) @overflow(wrap) pub fn VM.t(vm: VM, id: u32, k: u32) -> u32 { vm.ldv(THREAD_TABLE + id * T_WORDS + k) }
@@ -317,13 +319,19 @@ pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {
 /// Starts a thread that runs what [[threadMain]] says, with so many bytes of stack or 0. The number of the thread, or 0 if there are too many, or if the system has none for us.
 @overflow(wrap) pub fn VM.newThread(vm: VM, object: u32, back: bool, deep: u64, mut th: Th) -> u32 needs { Os } {
     let id: u32 = 2
-    while id < THREADS && (vm.t(id, T_STATE) != FREE || !vm.cas(THREAD_TABLE + id * T_WORDS + T_STATE, FREE, OUTSIDE)) { id += 1 }
-    if id == THREADS { return 0 }
+    while id < FINALIZER && (vm.t(id, T_STATE) != FREE || !vm.cas(THREAD_TABLE + id * T_WORDS + T_STATE, FREE, OUTSIDE)) { id += 1 }
+    if id == FINALIZER || !vm.seat(id, object, back, deep) { return 0 }
+    id
+}
+/// Starts the thread that calls finalizers.
+pub fn VM.startFinalizer(vm: VM) -> bool needs { Os } { vm.setT(FINALIZER, T_STATE, OUTSIDE); vm.seat(FINALIZER, 0, true, 0) }
+/// Starts the thread with this number, which nobody else has taken. False if it can't, and then the number is free again.
+@overflow(wrap) fn VM.seat(vm: VM, id: u32, object: u32, back: bool, deep: u64) -> bool needs { Os } {
     // Behind its `[ThreadStatic]` fields.
     let words = (OWN_WORDS + PIECE_FIRST + 16383) / 16384 * 16384
     if vm.t(id, T_BASE) == 0 {
         let (a, _) = vm.outer(words)
-        if a == 0 { vm.setT(id, T_STATE, FREE); return 0 }
+        if a == 0 { vm.setT(id, T_STATE, FREE); return false }
         vm.setT(id, T_BASE, a)
         vm.st(a + OWN_WORDS + 2, 0)
         vm.st(a + OWN_WORDS + 3, words - OWN_WORDS)
@@ -341,12 +349,12 @@ pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {
         if !back { let _ = vm.sub(G_USERS, 1) }
         vm.setT(id, T_OBJ, 0)
         vm.setT(id, T_STATE, FREE)
-        return 0
+        return false
     }
-    id
+    true
 }
 /// What a thread has for itself when it begins.
-@overflow(wrap) pub fn Th.new(id: u32, base: u32, low: u64, vm: VM) -> Th { Th { sp: base + OWN_WORDS + PIECE_HEAD, limit: base + OWN_WORDS + vm.ld(base + OWN_WORDS + 3) - PIECE_REST, piece: base + OWN_WORDS, own: base, low: low, id: id, round: 0xffffffff, cur: 0, end: 0, big: 0, bigEnd: 0, line: 0, lineEnd: 0, count: 0, gapAt: 0, gapEnd: 0, color: 0, seed: vm.firstSeed() } }
+@overflow(wrap) pub fn Th.new(id: u32, base: u32, low: u64, vm: VM) -> Th { Th { sp: base + OWN_WORDS + PIECE_HEAD, limit: base + OWN_WORDS + vm.ld(base + OWN_WORDS + 3) - PIECE_REST, piece: base + OWN_WORDS, own: base, low: low, id: id, round: 0xffffffff, cur: 0, end: 0, big: 0, bigEnd: 0, line: 0, lineEnd: 0, count: 0, gapAt: 0, gapEnd: 0, color: 0, seed: if id == FINALIZER { 1 } else { vm.firstSeed() } } }
 /// What a new thread does.
 @overflow(wrap) pub fn threadMain(id: u32, vm: VM) needs { Os } {
     let th = Th.new(id, vm.t(id, T_BASE), lowest(vm.t(id, T_DEEP).to_u64() << 10), vm)

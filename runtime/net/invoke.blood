@@ -193,7 +193,7 @@ pub fn moduleImport(m: RuntimeModule, vm: VM) -> i64 { vm.getJ(m.r, MODULE_NUMBE
     if n == NOWHERE_K { notCallable(h, vm) }
     let sf = th.enter(2, vm)
     let me = o
-    if makes { let c = classFrom(h); me = alloc(c, fact(c, F_SIZE), vm, mut th)? }
+    if makes { let c = classFrom(h); me = allocAny(c, fact(c, F_SIZE), vm, mut th)? }
     vm.root(sf, me)
     let r = invoke(n, me, args, vm, mut th)?
     leave(if makes { Object { r: me } } else { r }, sf, mut th)
@@ -254,7 +254,7 @@ pub fn moduleImport(m: RuntimeModule, vm: VM) -> i64 { vm.getJ(m.r, MODULE_NUMBE
     let to: [u32; 14] = [0, 0, 0x0004, 0x3f88, 0x3550, 0x3fe8, 0x3540, 0x3f88, 0x3500, 0x3e00, 0x3400, 0x3800, 0x3000, 0x2000]
     (to[x.to_u64()] >> y) & 1 != 0
 }
-@overflow(wrap) fn numberKind(c: u32, k: u32) -> u32 { if (k & K_ENUM) != 0 { (fact(more(c, M_INNER), F_KIND) >> K_ELEMENT_AT) & 0xff } else { (k >> K_ELEMENT_AT) & 0xff } }
+@overflow(wrap) fn numberKind(c: u32, k: u32) -> u32 { if (k & K_ENUM) != 0 { (fact(more(c, M_INNER), F_KIND) >> K_ELEMENT_AT) & 0x1f } else { (k >> K_ELEMENT_AT) & 0x1f } }
 
 // ---------------------------------------------------------------- calls with many arguments
 

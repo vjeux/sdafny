@@ -176,7 +176,7 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
     let _ = s.text(vm, mut b)
     let c = typeByText(s.k, b.view_of(), vm)
     if c == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
-    let number = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0xff
+    let number = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0x1f
     let t = newText8(b.view_of(), vm, mut th)?.r
     published()
     vm.st(name, t)

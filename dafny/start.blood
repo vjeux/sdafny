@@ -1,16 +1,23 @@
 namespace sdafny
 
+// What comes before Dafny's own `Main`.
+
 // The extension of VS Code for Dafny calls `dotnet --list-runtimes` before anything else, and does nothing if there is no .NET, even if its settings name another program for Dafny. Here sDafny gives that answer. So it can stand for .NET, too: then the setting `dafny.dotnetExecutablePath` names it as well.
 // Dafny has no such option and ends with "unknown switch".
 
 // uses: DafnyDriver Microsoft.Dafny.DafnyBackwardsCompatibleCli.Main(System.String[])
 
+/// Megabytes that the language server uses up between two collections. It runs for hours beside an editor. With the 512 of other commands it took three times as much memory, and no less time.
+const SERVER_STEP: u32 = 64
+
 /// .NET in Dafny.Dafny.Main: Microsoft.Dafny.DafnyBackwardsCompatibleCli.Main(System.String[])
-pub fn mainOrRuntimes(args: Arr, vm: VM, mut th: Th) -> Task_1_Int32 needs { Os } fails { Ex } {
-    if vm.args.len() == 1 && std.bytes.eq(vm.args[0].view_of(), "--list-runtimes") {
+pub fn mainOfDafny(args: Arr, vm: VM, mut th: Th) -> Task_1_Int32 needs { Os } fails { Ex } {
+    let first: [u8] = if vm.args.len() == 0 { [] } else { vm.args[0].view_of() }
+    if vm.args.len() == 1 && std.bytes.eq(first, "--list-runtimes") {
         write(1, "Microsoft.NETCore.App 8.0.19 [inside of sDafny]\n")
         Os.exit(0)
     }
+    if std.bytes.eq(first, "server") { vm.modest(SERVER_STEP) }
     let sf = th.enter(2, vm)
     vm.root(sf, args.r)
     on_DafnyBackwardsCompatibleCli(vm, mut th)?

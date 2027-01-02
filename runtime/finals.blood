@@ -1,0 +1,163 @@
+namespace sdafny
+
+// Finalizers. An object of a class that has one stands in a list from the moment it is made. When a collection finds that nothing leads to it any more, the object goes into a pile and lives on, and a thread of the runtime calls its finalizer.
+// It is the next collection that takes it away. As in .NET, objects below `CriticalFinalizerObject`, such as handles of files, come after all others, `GC.SuppressFinalize` takes an object out, and when the program ends, nobody's finalizer runs.
+
+/// A lock for what follows, whether the thread is there, and whether it is at work.
+pub const G_FINAL_LOCK: u32 = CONTROL + 12 * 16
+const G_FINAL_RUNS: u32 = G_FINAL_LOCK + 1
+const G_FINAL_BUSY: u32 = G_FINAL_LOCK + 2
+/// How many were made since the last collection.
+pub const G_FINAL_NEW: u32 = G_FINAL_LOCK + 3
+/// The list, and the piles of those whose turn has come. Each is three words: its first piece, the one that is being filled or 0 if there is nothing in it, and the next free word there.
+const G_FINAL_ALL: u32 = CONTROL + 13 * 16
+const G_FINAL_DUE: u32 = G_FINAL_ALL + 3
+const G_FINAL_LATE: u32 = G_FINAL_ALL + 6
+/// Words of a piece. The first two are the next piece and the one before it.
+const PILE: u32 = 16384
+/// The number of its thread, which no other thread gets: the hashes of objects depend on these numbers.
+pub const FINALIZER: u32 = THREADS - 1
+
+/// Puts an object on a pile. False if there is no memory for it. Who calls this has the lock, or has stopped all threads.
+@overflow(wrap) fn VM.pile(vm: VM, k: u32, o: u32) -> bool needs { Os } {
+    let c = vm.ld(k + 1)
+    let n = vm.ld(k + 2)
+    if c == 0 || n == PILE {
+        let next = if c == 0 { vm.ld(k) } else { vm.ld(c) }
+        if next == 0 {
+            let (a, _) = vm.outer(PILE)
+            if a == 0 { return false }
+            next = a
+            vm.st(a, 0)
+            vm.st(a + 1, c)
+            vm.st(if c == 0 { k } else { c }, a)
+        }
+        vm.st(k + 1, next)
+        c = next
+        n = 2
+    }
+    vm.st(c + n, o)
+    vm.st(k + 2, n + 1)
+    true
+}
+/// Takes the last one, or 0.
+@overflow(wrap) fn VM.take(vm: VM, k: u32) -> u32 {
+    let c = vm.ld(k + 1)
+    if c == 0 { return 0 }
+    let n = vm.ld(k + 2) - 1
+    if n == 2 { vm.st(k + 1, vm.ld(c + 1)); vm.st(k + 2, PILE) } else { vm.st(k + 2, n) }
+    vm.ld(c + n)
+}
+/// Room for an object whose class has a finalizer.
+pub fn allocFinal(cls: u32, n: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
+    let r = alloc(cls, n, vm, mut th)?
+    if !vm.final(r) { fail Ex { v: EX_MEMORY } }
+    r
+}
+/// The same where only the running program knows the class.
+@inline(always) pub fn allocAny(cls: u32, n: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } { if (fact(cls, F_KIND) & K_FINAL) != 0 { allocFinal(cls, n, vm, mut th)? } else { alloc(cls, n, vm, mut th)? } }
+/// Each of them needs memory outside of the heap, and often a handle. So the next collection comes early if there are many.
+const FINAL_MANY: u32 = 1048576
+@overflow(wrap) fn VM.final(vm: VM, o: u32) -> bool needs { Os } {
+    vm.spin(G_FINAL_LOCK)
+    let y = vm.pile(G_FINAL_ALL, o)
+    let n = vm.ld(G_FINAL_NEW) + 1
+    vm.st(G_FINAL_NEW, n)
+    vm.unspin(G_FINAL_LOCK)
+    if n == FINAL_MANY { vm.stv(G_BUDGET, 0) }
+    y
+}
+/// Those on the piles live.
+@overflow(wrap) pub fn markFinals(color: u32, vm: VM, mut work: Vec<u32>) {
+    for k in [G_FINAL_DUE, G_FINAL_LATE] {
+        let c = vm.ld(k + 1)
+        let n = vm.ld(k + 2)
+        while c != 0 {
+            while n > 2 { n -= 1; reach(vm.ld(c + n), color, vm, mut work) }
+            c = vm.ld(c + 1)
+            n = PILE
+        }
+    }
+}
+/// After a collection has found all that lives: the others of the list go to the piles, all at once, whatever one of them leads to.
+@overflow(wrap) pub fn findFinals(color: u32, vm: VM, mut work: Vec<u32>) needs { Os } {
+    vm.st(G_FINAL_NEW, 0)
+    let last = vm.ld(G_FINAL_ALL + 1)
+    let end = vm.ld(G_FINAL_ALL + 2)
+    if last == 0 { return () }
+    // The list is written again from its beginning, never beyond the place that is read.
+    vm.st(G_FINAL_ALL + 1, 0)
+    let c = vm.ld(G_FINAL_ALL)
+    loop {
+        let n: u32 = 2
+        let stop = if c == last { end } else { PILE }
+        while n < stop {
+            let o = vm.ld(c + n)
+            n += 1
+            if !vm.found(o, color) {
+                let h = vm.ld(o)
+                if (h & QUIET_BIT) != 0 { vm.st(o, h & ~QUIET_BIT); continue }
+                let due = vm.pile(if (fact(h & CLASS_MASK, F_KIND) & K_CRITICAL) != 0 { G_FINAL_LATE } else { G_FINAL_DUE }, o)
+                reach(o, color, vm, mut work)
+                if due { continue }
+            }
+            let _ = vm.pile(G_FINAL_ALL, o)
+        }
+        if c == last { break }
+        c = vm.ld(c)
+    }
+}
+/// Behind a collection: wakes the thread if there is something to do for it.
+pub fn VM.callFinals(vm: VM) needs { Os } {
+    if vm.ldv(G_FINAL_DUE + 1) == 0 && vm.ldv(G_FINAL_LATE + 1) == 0 { return () }
+    if vm.cas(G_FINAL_RUNS, 0, 1) { if !vm.startFinalizer() { vm.stv(G_FINAL_RUNS, 0) } } else { vm.release(GATE_FINAL) }
+}
+/// The next one whose turn has come, or 0.
+fn VM.nextFinal(vm: VM) -> u32 {
+    vm.spin(G_FINAL_LOCK)
+    let o = vm.take(G_FINAL_DUE)
+    if o == 0 { o = vm.take(G_FINAL_LATE) }
+    vm.st(G_FINAL_BUSY, if o == 0 { 0 } else { 1 })
+    vm.unspin(G_FINAL_LOCK)
+    o
+}
+// uses virtual: System.Object.Finalize()
+/// What the thread does as long as the program runs.
+pub fn finalize(vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    loop {
+        let o = vm.nextFinal()
+        vm.root(sf, o)
+        if o == 0 {
+            th.outside(vm)
+            let _ = vm.acquire(GATE_FINAL, 0)
+            th.inside(vm)
+        } else {
+            th.poll(vm)
+            // Another finalizer can have said that this one has nothing to do any more.
+            if !vm.unquiet(vm.ld(sf)) { Object.Finalize_v(Object { r: vm.ld(sf) }, vm, mut th)? }
+        }
+    }
+}
+/// Takes the mark of `SuppressFinalize` away. Was it there?
+fn VM.unquiet(vm: VM, o: u32) -> bool { loop { let h = vm.ldv(o); if (h & QUIET_BIT) == 0 { return false }; if vm.cas(o, h, h & ~QUIET_BIT) { return true } } }
+/// .NET: System.GC._SuppressFinalize(System.Object)
+pub fn gcQuiet(o: Object, vm: VM) { loop { let h = vm.ldv(o.r); if (h & QUIET_BIT) != 0 || (fact(h & CLASS_MASK, F_KIND) & K_FINAL) == 0 || vm.cas(o.r, h, h | QUIET_BIT) { return () } } }
+/// .NET: System.GC._ReRegisterForFinalize(System.Object)
+pub fn gcAgain(o: Object, vm: VM) needs { Os } fails { Ex } {
+    if (fact(vm.cls(o.r), F_KIND) & K_FINAL) == 0 || vm.unquiet(o.r) { return () }
+    if !vm.final(o.r) { fail Ex { v: EX_MEMORY } }
+}
+/// .NET: System.GC._WaitForPendingFinalizers()
+pub fn gcWait(vm: VM, mut th: Th) needs { Os } {
+    if th.id == FINALIZER { return () }
+    th.outside(vm)
+    loop {
+        vm.spin(G_FINAL_LOCK)
+        let idle = vm.ld(G_FINAL_RUNS) == 0 || vm.ld(G_FINAL_DUE + 1) == 0 && vm.ld(G_FINAL_LATE + 1) == 0 && vm.ld(G_FINAL_BUSY) == 0
+        vm.unspin(G_FINAL_LOCK)
+        if idle { break }
+        vm.nap(50)
+    }
+    th.inside(vm)
+}

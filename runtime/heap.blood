@@ -27,6 +27,8 @@ pub const EX_FINITE: u64 = 0x800000000000000a
 // The first word of an object: the number of its class, and the color of the last collection that reached it.
 pub const CLASS_MASK: u32 = 0xffffff
 pub const COLOR_BIT: u32 = 0x1000000
+/// Its finalizer shall not run: `GC.SuppressFinalize`.
+pub const QUIET_BIT: u32 = 0x2000000
 
 pub const I8_MIN: i8 = -127i8 - 1i8
 pub const I16_MIN: i16 = -32767i16 - 1i16
@@ -87,6 +89,9 @@ pub const K_VALUE: u32 = 0x200
 pub const K_INTERFACE: u32 = 0x400
 /// Its number as .NET's files have it (ELEMENT_TYPE_*).
 pub const K_ELEMENT_AT: u32 = 16
+/// It has a finalizer; and one that runs after those of other objects.
+pub const K_FINAL: u32 = 0x800000
+pub const K_CRITICAL: u32 = 0x400000
 pub const K_ENUM: u32 = 0x800
 /// It has arguments; it has a constructor that takes nothing; it is the definition of a generic type, without arguments; it is `Nullable<T>`.
 pub const K_GENERIC: u32 = 0x1000

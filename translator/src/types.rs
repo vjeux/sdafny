@@ -1281,6 +1281,11 @@ impl Ty {
         std::iter::successors(Some(self), |t| t.parent())
     }
 
+    /// Whether the runtime calls something when nothing leads to an object any more.
+    pub fn has_finalizer(self) -> bool {
+        !self.is_value() && !self.is_interface() && self.chain().filter_map(|t| t.tdef()).any(|d| !d.is("System", "Object") && d.methods.iter().any(|m| m.name == "Finalize" && m.is_virtual() && m.sig().params.is_empty()))
+    }
+
     /// The interfaces that the declaration itself names, each with those behind it.
     fn declared(self) -> Vec<Ty> {
         fn add(t: Ty, v: &mut Vec<Ty>) {

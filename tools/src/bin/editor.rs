@@ -15,6 +15,14 @@
 //!   Sends each message of a list to both servers, with the first file open, and compares what comes back. LIST has a line of JSON for
 //!   each: `method`, `asks` if it wants an answer, and `params` if there are any. `URI` in it is the file, and `ROOT` its directory.
 //!
+//! editor --type ROUNDS --files LIST --out DIR [--par N] [--timeout SECS] -- FIRST ARGS... -- SECOND ARGS...
+//!   Somebody types in each file: names go away letter by letter and come back, with questions in between, and nobody waits for anything.
+//!   After every tenth name the text is what it was, and so has to be what the server says about it once it has come to rest. Of a file
+//!   with errors that is only asked with `--slowly`: there the server also says what it knew about the last version without any, and
+//!   which one that is depends on how fast it is. `--slowly` waits after each letter, and compares what both say about each version.
+//!   OUT/typed.tsv has for each file and server how that went, how many questions got no answer, and the megabytes of the server after
+//!   the first ten names and at the end.
+//!
 //! OUT/results.tsv: file, what differs (`same`, `answers`, `refused`, `ended`, `late`, `twice`), how many answers, and for both servers
 //! the milliseconds until the first answer, until the file is resolved, until it is verified, and for all questions together.
 //! OUT/N.txt: how they differ.
@@ -711,6 +719,154 @@ fn messages(cmds: &[Vec<String>; 2], list: &str, file: &Path, out: &Path, par: u
     n
 }
 
+// ---------------------------------------------------------------- typing
+
+/// What came of it with one server.
+#[derive(Default)]
+struct Typed {
+    end: String,
+    /// What the server said about the text at the beginning.
+    first: String,
+    changes: i64,
+    /// What it said about each version, with `--slowly`.
+    all: Vec<String>,
+    unanswered: usize,
+    megabytes: (u64, u64),
+}
+/// The memory of a process and of those that it has started, such as Z3, in megabytes, where the system says it in files.
+fn megabytes(pid: u32) -> u64 {
+    let own = |p: u32| {
+        let s = fs::read_to_string(format!("/proc/{p}/status")).unwrap_or_default();
+        s.lines().find_map(|l| l.strip_prefix("RssAnon:")).and_then(|l| l.trim().trim_end_matches(" kB").parse::<u64>().ok()).unwrap_or(0)
+    };
+    let (mut all, mut k) = (vec![pid], 0);
+    while k < all.len() {
+        for t in fs::read_dir(format!("/proc/{}/task", all[k])).into_iter().flatten().flatten() {
+            all.extend(fs::read_to_string(t.path().join("children")).unwrap_or_default().split_whitespace().filter_map(|c| c.parse::<u32>().ok()));
+        }
+        k += 1;
+    }
+    all.into_iter().map(own).sum::<u64>() / 1000
+}
+/// A row of numbers that looks random and is the same each time.
+struct Dice(u64);
+impl Dice {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 20) as usize % n.max(1)
+    }
+}
+fn typing(cmd: &[String], file: &Path, text: &str, rounds: usize, slowly: bool, wait: Duration) -> Typed {
+    let mut r = Typed::default();
+    r.end = match type_in(cmd, file, text, rounds, slowly, wait, &mut r) {
+        Ok(()) => "well".into(),
+        Err(Stop::Ended) => "it ended".into(),
+        Err(Stop::Late(s)) => s,
+    };
+    r
+}
+fn type_in(cmd: &[String], file: &Path, text: &str, rounds: usize, slowly: bool, wait: Duration, r: &mut Typed) -> R<()> {
+    let dir = file.parent().unwrap();
+    let name = uri(file);
+    let mut s = Server::start(cmd, dir, wait);
+    s.ask("initialize", &begin(dir))?;
+    s.tell("initialized", "{}");
+    s.tell("textDocument/didOpen", &format!("{{\"textDocument\":{{\"uri\":{},\"languageId\":\"dafny\",\"version\":1,\"text\":{}}}}}", quoted(&name), quoted(text)));
+    s.rest(&name, 1)?;
+    // What it said last, without the number of the version.
+    let state = |s: &Server| {
+        // No messages at all, or a list without any.
+        LAST.iter().map(|m| s.last(m, &name).filter(|x| !x.raw.contains("\"diagnostics\":[]")).map_or("nothing".into(), |x| in_order(&x.j))).map(|t| t.split("\"version\":").map(|p| p.trim_start_matches(|c: char| c.is_ascii_digit())).collect::<String>() + "\n").collect::<String>()
+    };
+    r.first = state(&s);
+    let fine = s.last(LAST[2], &name).is_some_and(|m| m.j.get("params").get("status").str() == "ResolutionSucceeded");
+    let t = Text::new(text);
+    let names = t.names();
+    let (mut dice, mut v, mut asked) = (Dice(0x9e3779b97f4a7c15), 1, vec![]);
+    for k in 0..if names.is_empty() { 0 } else { rounds } {
+        let (l, c, _) = names[dice.below(names.len())];
+        let word: Vec<char> = t.lines[l].encode_utf16().skip(c).map(|u| char::from_u32(u as u32).unwrap_or('?')).take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        // Away from its end, and then back.
+        let away = (0..word.len()).rev().map(|i| (i, i + 1, String::new()));
+        let back = (0..word.len()).map(|i| (i, i, word[i].to_string()));
+        for (from, to, new) in away.chain(back) {
+            v += 1;
+            s.tell("textDocument/didChange", &format!("{{\"textDocument\":{{\"uri\":{},\"version\":{v}}},\"contentChanges\":[{{\"range\":{{\"start\":{},\"end\":{}}},\"text\":{}}}]}}", quoted(&name), place(l, c + from), place(l, c + to), quoted(&new)));
+            if dice.below(4) == 0 {
+                let method = ["textDocument/completion", "textDocument/hover", "textDocument/documentSymbol", "textDocument/definition", "textDocument/signatureHelp"][dice.below(5)];
+                s.asked += 1;
+                asked.push(s.asked);
+                s.send(format!("{{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"{method}\",\"params\":{{\"textDocument\":{{\"uri\":{}}},\"position\":{}}}}}", s.asked, quoted(&name), place(l, c + from)));
+                // Sometimes the editor doesn't want to know it any more.
+                if dice.below(3) == 0 {
+                    let id = s.asked;
+                    s.tell("$/cancelRequest", &format!("{{\"id\":{id}}}"));
+                }
+            }
+            if slowly {
+                s.rest(&name, v)?;
+                r.all.push(state(&s));
+                continue;
+            }
+            // Mostly as fast as somebody types, sometimes all at once.
+            let end = Instant::now() + Duration::from_millis(if k % 3 == 0 { 0 } else { dice.below(90) as u64 });
+            while let Some(left) = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) {
+                s.next(left)?;
+            }
+        }
+        r.changes = v;
+        if k % 10 == 9 || k + 1 == rounds {
+            s.rest(&name, v)?;
+            let now = state(&s);
+            if now != r.first && fine {
+                return Err(Stop::Late(format!("version {v} is not as the first one: {now}")));
+            }
+            r.megabytes.1 = megabytes(s.child.id());
+            if k < 10 {
+                r.megabytes.0 = r.megabytes.1;
+            }
+        }
+    }
+    let got: std::collections::HashSet<i64> = s.all.iter().filter(|m| m.j.get("method") == &J::Null).map(|m| m.j.get("id").num()).collect();
+    r.unanswered = asked.iter().filter(|i| !got.contains(i)).count();
+    s.ask("shutdown", "null")?;
+    Ok(())
+}
+/// Types in all files with both servers. In how many is something wrong?
+fn all_typed(cmds: &[Vec<String>; 2], list: &[PathBuf], out: &Path, par: usize, rounds: usize, slowly: bool, wait: Duration) -> usize {
+    let (at, rows, bad) = (AtomicUsize::new(0), Mutex::new(vec![]), AtomicUsize::new(0));
+    std::thread::scope(|s| {
+        for _ in 0..par {
+            s.spawn(|| loop {
+                let i = at.fetch_add(1, Ordering::Relaxed);
+                let Some(f) = list.get(i) else { return };
+                let text = String::from_utf8_lossy(&fs::read(f).unwrap()).trim_start_matches('\u{feff}').to_string();
+                let [a, b] = [0, 1].map(|k| typing(&cmds[k], f, &text, rounds, slowly, wait));
+                // If the second one is wrong, it has to be right with the first one, and the other way round that is no fault of the second.
+                let at = (0..a.all.len().max(b.all.len())).find(|i| a.all.get(*i) != b.all.get(*i));
+                let same = a.first == b.first && at.is_none();
+                let wrong = b.end != "well" && a.end == "well" || a.end == "well" && !same;
+                if wrong || a.end != "well" {
+                    fs::write(out.join(format!("typed.{i}.txt")), format!("{}\n- {}\n+ {}\n{}", f.display(), a.end, b.end, if same { String::new() } else if let Some(i) = at { format!("version {}\n- {}\n+ {}", i + 2, a.all.get(i).map_or("", |s| s), b.all.get(i).map_or("", |s| s)) } else { format!("- {}+ {}", a.first, b.first) })).unwrap();
+                }
+                bad.fetch_add(wrong as usize, Ordering::Relaxed);
+                let one = |t: &Typed| format!("{}\t{}\t{}\t{}\t{}", if t.end == "well" { "well" } else { "not well" }, t.changes, t.unanswered, t.megabytes.0, t.megabytes.1);
+                rows.lock().unwrap().push((i, format!("{}\t{}\t{}\t{}\n", f.display(), if wrong { "WRONG" } else if a.end == "well" { "same" } else { "not with the first one" }, one(&a), one(&b)), a, b));
+            });
+        }
+    });
+    let mut l = rows.into_inner().unwrap();
+    l.sort_by_key(|r| r.0);
+    fs::write(out.join("typed.tsv"), l.iter().map(|r| r.1.as_str()).collect::<String>()).unwrap();
+    let sum = |f: &dyn Fn(&(usize, String, Typed, Typed)) -> u64| l.iter().map(f).sum::<u64>();
+    println!("{} files, {} wrong, {} where the first one is", l.len(), bad.load(Ordering::Relaxed), l.iter().filter(|r| r.2.end != "well").count());
+    println!("changes: {} and {}, questions without an answer: {} and {}", sum(&|r| r.2.changes as u64), sum(&|r| r.3.changes as u64), sum(&|r| r.2.unanswered as u64), sum(&|r| r.3.unanswered as u64));
+    println!("megabytes of all after ten names and at the end: {} and {}, {} and {}", sum(&|r| r.2.megabytes.0), sum(&|r| r.2.megabytes.1), sum(&|r| r.3.megabytes.0), sum(&|r| r.3.megabytes.1));
+    bad.into_inner()
+}
+
 // ---------------------------------------------------------------- all files
 
 /// What one has said and not the other.
@@ -735,11 +891,14 @@ fn differ(a: &Heard, b: &Heard) -> String {
 fn main() {
     let mut args = std::env::args().skip(1);
     let (mut files, mut list_of, mut out, mut par, mut asks, mut wait, mut project, mut again) = (String::new(), String::new(), PathBuf::new(), 8, 12, 120, false, false);
+    let (mut rounds, mut slowly) = (0, false);
     let mut next = || args.next();
     while let Some(a) = next() {
         match a.as_str() {
             "--files" => files = next().unwrap(),
             "--messages" => list_of = next().unwrap(),
+            "--type" => rounds = next().unwrap().parse().unwrap(),
+            "--slowly" => slowly = true,
             "--out" => out = next().unwrap().into(),
             "--par" => par = next().unwrap().parse().unwrap(),
             "--asks" => asks = next().unwrap().parse().unwrap(),
@@ -766,6 +925,9 @@ fn main() {
     if !list_of.is_empty() {
         let n = messages(&cmds, &fs::read_to_string(&list_of).unwrap(), &list[0], &out, par, wait);
         std::process::exit((n > 0) as i32);
+    }
+    if rounds > 0 {
+        std::process::exit((all_typed(&cmds, &list, &out, par, rounds, slowly, wait) > 0) as i32);
     }
     std::thread::scope(|s| {
         for _ in 0..par {

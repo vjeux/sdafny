@@ -5,7 +5,7 @@ namespace sdafny
 // ---------------------------------------------------------------- handles
 
 // A handle is the address of four words: the object, the kind, a second object, and the next free one. The library reads the object there itself.
-pub const HANDLE_MOST: u32 = 1048576
+pub const HANDLE_MOST: u32 = 8388608
 // The kinds of .NET. A weak one does not keep its object. A pair keeps the second one as long as something else keeps the first one.
 pub const HANDLE_WEAK: u32 = 0
 pub const HANDLE_LONG: u32 = 1
@@ -57,10 +57,11 @@ const HANDLE_NONE: u32 = 0xffffffff
     }
     any
 }
-@overflow(wrap) pub fn dropHandles(color: u32, vm: VM) {
+/// Handles whose object is gone. `weak`: only those that forget it before its finalizer runs.
+@overflow(wrap) pub fn dropHandles(color: u32, weak: bool, vm: VM) {
     let h = HANDLES
     let end = HANDLES + vm.ld(G_HANDLE_END) * 4
-    while h < end { if vm.ld(h + 1) != HANDLE_NONE && vm.ld(h) != 0 && !vm.found(vm.ld(h), color) { vm.st(h, 0); vm.st(h + 2, 0) }; h += 4 }
+    while h < end { let k = vm.ld(h + 1); if k != HANDLE_NONE && (!weak || k == HANDLE_WEAK) && vm.ld(h) != 0 && !vm.found(vm.ld(h), color) { vm.st(h, 0); vm.st(h + 2, 0) }; h += 4 }
 }
 
 // ---------------------------------------------------------------- locks and hashes
