@@ -45,7 +45,7 @@ sdafny format MyFile.dfy
 
 The commands and options are [those of Dafny](https://dafny.org/dafny/DafnyRef/DafnyRef#sec-dafny-commands), and the command line of Dafny 3 works as well (`sdafny /compile:0 MyFile.dfy`). Scripts that call `dafny` can call this one.
 
-To run a program you need the compiler of the language that it is translated to, as with Dafny: Python, Node.js, Go, Java, Rust or a C++ compiler. For C#, which Dafny takes if you don't say anything else, that is .NET's SDK.
+To run a program you need the compiler of the language that it is translated to, as with Dafny: Python, Node.js (with `npm install bignumber.js`), Go, Java, Rust or a C++ compiler. For C#, which Dafny takes if you don't say anything else, that is .NET's SDK.
 
 ### In VS Code
 
