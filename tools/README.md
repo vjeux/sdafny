@@ -7,7 +7,7 @@ Programs that measure Dafny and compare two verifiers. They are written in Rust,
 - **`editor`** opens files in two language servers, asks both everything that an editor can ask, and compares the answers. With `--type` it types, too. **`servertests`** runs Dafny's own tests of its server with another one: see [tests/server](../tests/server/README.md).
 - **`terminal`** starts two programs in a terminal of their own and compares all that they write there, with the colors: see [tests/terminal](../tests/terminal/README.md).
 - **`vscode`** starts VS Code with its extension for Dafny, once with sDafny and once with Dafny, and compares what it shows: see [tests/vscode](../tests/vscode/README.md).
-- **`fakez3`** stands in for Z3. It says `unsat` to every question at once, and can write down each question (`FAKEZ3_DIR`) or its hash (`FAKEZ3_HASHES`). So it shows what Dafny itself costs, and what it asks.
+- **`fakez3`** stands in for Z3. It says `unsat` to every question at once, and can write down each question (`FAKEZ3_DIR`) or its hash (`FAKEZ3_HASHES`), and which options each one sets (`FAKEZ3_OPTIONS`), because Z3 keeps those when it is reset. So it shows what Dafny itself costs, and what it asks.
 - **`askz3`** gives recorded questions to one or more solvers and compares their answers, their searches and their times. With `--shuffle K` it asks each question again with its axioms in K other orders.
 - **`resets`** checks whether an answer depends on what the solver did before.
 - **`cores`** asks each question again with only the axioms that its proof has used.

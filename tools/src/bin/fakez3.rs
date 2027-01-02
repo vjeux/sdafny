@@ -6,8 +6,11 @@
 //!
 //! FAKEZ3_DIR=DIR   one file per question: PROCESS-NUMBER.smt2, everything since the last `(reset)` up to `(check-sat)`
 //! FAKEZ3_HASHES=FILE  one line for each question, at the end of FILE: the SHA-256 of its text and its length
+//! FAKEZ3_OPTIONS=FILE  one line for each question, at the end of FILE: the SHA-256 of its text, and the names of the options that it sets. Z3 keeps options when it is
+//!                  reset. So an option that one question of a program sets and another one doesn't can be left from before, and the answer depends on which solver gets it
 //! FAKEZ3_VERSION   what `-version` says (default 4.16.0)
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, BufRead, Write};
 
@@ -26,7 +29,10 @@ fn main() {
         let _ = fs::create_dir_all(d);
     }
     let hashes = std::env::var("FAKEZ3_HASHES").ok();
-    let keep = dir.is_some() || hashes.is_some();
+    let names = std::env::var("FAKEZ3_OPTIONS").ok();
+    let keep = dir.is_some() || hashes.is_some() || names.is_some();
+    // the options since the last reset: a `(pop)` does not take them back
+    let mut set: BTreeSet<String> = BTreeSet::new();
     let pid = std::process::id();
     let mut n = 0;
     // what Z3 holds since the last reset
@@ -66,6 +72,10 @@ fn main() {
                 let line = format!("{} {}\n", sha256::hex(text.as_bytes()), text.len());
                 fs::OpenOptions::new().create(true).append(true).open(h).and_then(|mut f| f.write_all(line.as_bytes())).expect("write the hash");
             }
+            if let Some(o) = &names {
+                let line = format!("{} {}\n", sha256::hex(format!("{held}(check-sat)\n").as_bytes()), set.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" "));
+                fs::OpenOptions::new().create(true).append(true).open(o).and_then(|mut f| f.write_all(line.as_bytes())).expect("write the options");
+            }
             let _ = writeln!(out, "unsat");
             let _ = out.flush();
         } else if t.starts_with("(get-info :name") {
@@ -88,6 +98,7 @@ fn main() {
         } else if t.starts_with("(reset)") {
             held.clear();
             pushes.clear();
+            set.clear();
         } else if t.starts_with("(push") {
             pushes.push(held.len());
             if keep {
@@ -99,6 +110,9 @@ fn main() {
             }
         } else if keep {
             held.push_str(&command);
+        }
+        if let Some(o) = command.trim_start().strip_prefix("(set-option :") {
+            set.insert(o.split_whitespace().next().unwrap_or("").to_string());
         }
         command.clear();
     }
