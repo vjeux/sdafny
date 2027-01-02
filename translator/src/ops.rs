@@ -26,9 +26,13 @@ impl Emit<'_> {
         // A variable that stands in front of an expression which changes it has to be read first.
         let clash = fits && order.iter().enumerate().any(|(i, v)| self.later.iter().any(|l| l.lends.contains(v) && order[i + 1..].contains(&l.v)));
         let split = matches!(s.op, Op::Store(..) | Op::Fill(_)) || clash || used.len() > 1 && self.later.iter().map(|l| l.text.len()).sum::<usize>() > 100;
-        if !fits || split && used.len() > 1 || clash {
+        // What an expression changes that becomes a part of this one, this one changes as well.
+        let within: Vec<V> = if !fits || split && used.len() > 1 || clash {
             self.flush();
-        }
+            vec![]
+        } else {
+            used.iter().flat_map(|i| self.later[*i].lends.iter().copied()).collect()
+        };
         let single = dst.is_some_and(|d| self.uses[d as usize] == (1, 1) && matches!(self.u.vars[d as usize].kind, VKind::Temp) && !self.roots.of.contains_key(&d) && !self.top.contains(&d))
             // What it changes has to be in the frame right behind it, not behind the statement that takes its result.
             && !changes.iter().any(|v| self.roots.of.contains_key(v));
@@ -52,7 +56,7 @@ impl Emit<'_> {
         };
         match dst {
             Some(d) if single && text.len() < 140 && self.next_uses(d) => {
-                self.later.push(Later { v: d, text, lends: changes.clone() });
+                self.later.push(Later { v: d, text, lends: changes.iter().copied().chain(within).collect() });
             }
             Some(d) => {
                 self.flush();

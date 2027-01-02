@@ -419,6 +419,12 @@ impl<'a> Emit<'a> {
     fn list(&mut self, v: &[Node]) {
         for n in v {
             self.node(n);
+            // If its code cannot fail, a `try` is written without its handlers. They were the only way to what stands behind it, if its code ends elsewhere.
+            if let Node::Try(_, b, hs) = n {
+                if !flow::falls(b) && !self.can_fail(b) && hs.iter().all(|h| self.u.regions[h.0].part != Part::Finally) {
+                    break;
+                }
+            }
         }
     }
     fn inner(&mut self, v: &[Node]) {

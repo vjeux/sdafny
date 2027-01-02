@@ -5,5 +5,4 @@ namespace sdafny
 // Newtonsoft can write tables of a database, and .NET has a reader of its own for JSON that it uses for dates. Nothing in Dafny has either.
 // gap: System.Data.
 // gap: System.Runtime.Serialization.Json.
-// gap: System.Runtime.Serialization.DataContract
 // gap: System.Runtime.Serialization.Formatters.

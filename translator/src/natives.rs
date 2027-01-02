@@ -604,6 +604,8 @@ pub fn read(dirs: &str) {
             } else if let Some(n) = l.trim().strip_prefix("// no gap: ") {
                 filled.push(n.trim().to_string());
             } else if let Some(n) = l.trim().strip_prefix("// gap: ") {
+                // Without one of these it would only match a method without a list of arguments, and there is none.
+                assert!(n.contains('(') || n.ends_with(['.', '+']), "{}: `{n}` has to go on to a `(`, `.` or `+`", f.display());
                 gaps.push(n.trim().to_string());
             } else if let Some(n) = l.trim().strip_prefix("// uses: ") {
                 NEEDS.lock().unwrap().push((n.trim().to_string(), false));

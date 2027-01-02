@@ -1,4 +1,4 @@
-// Two places where blocks become structured code: a condition that nothing depends on, and the end of a `finally` in front of a `throw`.
+// Places where blocks become structured code: a condition that nothing depends on, the end of a `finally` in front of a `throw`, and a `try` whose code cannot fail and returns, so that nobody gets behind it.
 using System;
 static class Program {
     static bool Say(string s) { Console.WriteLine(s); return true; }
@@ -31,7 +31,18 @@ static class Program {
         }
         Console.WriteLine("good");
     }
+    struct T { public int n; public string s; }
+    static T Other(string s) => new T { n = 9, s = s };
+    static int count;
+    static string Never(T t) {
+        t.n++;
+        try { return t.s; }
+        catch (Exception) when (count == 0) { Say("caught"); t.s = "x"; }
+        t = Other(t.s + count); Say(t.s);
+        return t.s + t.n;
+    }
     static void Main() {
+        Console.WriteLine(Never(Other("never")));
         Empty(1);
         try { Fails(new int[0]); } catch (IndexOutOfRangeException) { Console.WriteLine("index"); }
         try { Ends(false, false); } catch (Exception e) { Console.WriteLine(e.Message); }
