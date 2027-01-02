@@ -85,7 +85,7 @@ All of this is with real proofs, both programs on the same machine with the same
 
 ## How it is checked
 
-- Of 30,846 command lines with [programs from the internet](tests/corpus/README.md), 30,845 are the same: the exit code, the text, and every question to Z3. In the other one, Dafny runs out of stack, and sDafny verifies it.
+- Of 30,846 command lines with [programs from the internet](tests/corpus/README.md), 30,845 are the same: the exit code, the text, and every question to Z3. In the other one, Dafny runs out of stack and crashes. sDafny has more of it and goes on until the proof reaches its time limit, as Dafny does with a larger stack.
 - With real proofs, [what Z3 answers](tests/corpus/README.md#with-the-real-z3) is the same but for proofs that end close to their time limit. [The Z3 inside](z3/README.md) takes the same steps as the official one, and was compared with it on recorded sessions, too.
 - Of [3,294 runs](tests/reference/README.md) of Dafny's own tests and public projects, 3,292 are the same. In the other two, Dafny itself crashes.
 - Also the same: 19,991 [programs with small mistakes](tests/mutants/README.md), 32,760 command lines with [the new type system](tests/new-types/README.md), and 1,398 that are there for [the error messages](tests/messages/README.md).
