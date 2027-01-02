@@ -430,15 +430,21 @@ impl<'a> Emit<'a> {
         match n {
             Node::Stm(s) => self.statement(s),
             Node::If(c, a, b) => {
+                // An expression that was put off, so a call can stand in it.
+                let more = matches!(c, Opd::Var(v) if self.later.iter().any(|l| l.v == *v));
                 let mut c = self.condition(c);
                 let (mut a, mut b) = (a, b);
+                self.flush();
+                // Both ways go on at the same place. What the condition does happens all the same.
+                if a.is_empty() && b.is_empty() {
+                    if more {
+                        self.line(&format!("let _ = {c}"));
+                    }
+                    return;
+                }
                 if a.is_empty() {
                     std::mem::swap(&mut a, &mut b);
                     c = not(&c);
-                }
-                self.flush();
-                if a.is_empty() {
-                    return;
                 }
                 self.line(&format!("if {c} {{"));
                 self.inner(a);

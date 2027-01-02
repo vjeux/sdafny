@@ -521,8 +521,9 @@ impl<'a> Flow<'a> {
         match self.u.blocks[b].end.clone() {
             End::Goto(t) | End::Leave(t) => self.jump(r, n, t),
             End::If(c, x, y) if x == y => {
-                let _ = c;
-                self.jump(r, n, x)
+                let mut v = vec![Node::If(c, vec![], vec![])];
+                v.extend(self.jump(r, n, x));
+                v
             }
             End::If(c, x, y) => vec![Node::If(c, self.jump(r, n, x), self.jump(r, n, y))],
             End::Switch(c, v, d) => {
