@@ -76,7 +76,7 @@ pub fn plain(t: Ty) -> bool {
         return !matches!(p, Prim::R4 | Prim::R8);
     }
     let l = layout(t);
-    l.refs.is_empty() && !own_equality(t, true) && l.fields.iter().map(|f| size(f.1).0 * l.times).sum::<u32>() == l.size && l.fields.iter().all(|f| plain(f.1))
+    l.refs.is_empty() && !own_equality(t, true) && l.fields.iter().map(|f| size(f.1).0).sum::<u32>() == l.size && l.fields.iter().all(|f| f.1.number().is_some() && plain(f.1))
 }
 /// Whether a struct has an `Equals` or a `GetHashCode` of its own; both, if not `any`.
 pub fn own_equality(t: Ty, any: bool) -> bool {

@@ -32,7 +32,11 @@ pub fn typeSatisfies(p: RuntimeType, c: u64, n: i32, l: u64, j: i32, to: Runtime
     if recordKind(x, vm) != R_VARIABLE {
         if flags & 4 != 0 && (kind & K_VALUE) != 0 { return false }
         if flags & 8 != 0 && ((kind & K_VALUE) == 0 || (kind & K_NULLABLE) != 0) { return false }
-        if flags & 0x10 != 0 && (kind & K_VALUE) == 0 && makerOf(x, vm).m_handle == 0 { return false }
+        // The constructor has to be public.
+        if flags & 0x10 != 0 && (kind & K_VALUE) == 0 { let h = makerOf(x, vm); if h.m_handle == 0 || methodCell(h.m_handle, 2, vm) & 7 != 6 { return false } }
+        if flags & 0x20 == 0 && (kind & K_VALUE) != 0 && typeIsRefLike(typeOf(x), vm) { return false }
+    } else {
+        for f in [8u32, 4, 0x10] { if flags & f != 0 && !mustBe(x, f, 0, vm) { return false } }
     }
     let r = firstRow(k, T_CONSTRAINT, 0, row, 0, vm)
     while r <= rowsIn(k, T_CONSTRAINT) && cell(k, T_CONSTRAINT, r, 0, vm) == row {
@@ -42,7 +46,21 @@ pub fn typeSatisfies(p: RuntimeType, c: u64, n: i32, l: u64, j: i32, to: Runtime
     }
     true
 }
-@overflow(wrap) fn allSatisfied(d: u32, l: [u32], vm: VM) -> bool needs { Os } { let p = argumentsOf(d, vm); let i: u64 = 0; while i < l.len() && i < p.len() { if !satisfied(p[i], l[i], l, [], vm) { return false }; i += 1 }; true }
+/// Whether a parameter that stands for another one has to be a struct (8), a class (4), or something with a constructor (0x10), because it says so itself or extends something that is.
+@overflow(wrap) fn mustBe(x: u32, want: u32, deep: u32, vm: VM) -> bool needs { Os } {
+    if deep > 100 { return false }
+    let flags = parameterFlags(x, vm)
+    if want == 8 && flags & 8 != 0 || want == 4 && deep == 0 && flags & 4 != 0 || want == 0x10 && (deep == 0 && flags & 0x10 != 0 || flags & 8 != 0) { return true }
+    for c in constraintsOf(x, vm) {
+        if recordKind(c, vm) == R_VARIABLE { if mustBe(c, want, deep + 1, vm) { return true }; continue }
+        let kind = kindOfType(c, vm)
+        if (kind & K_INTERFACE) != 0 { continue }
+        if want == 4 { if (kind & K_VALUE) == 0 && c != C_Object && c != C_ValueType && c != C_Enum { return true } } else if (kind & K_VALUE) != 0 && (want == 0x10 || (kind & K_NULLABLE) == 0) { return true }
+    }
+    false
+}
+/// The first of the parameters `p` whose argument in `a` does not fit, or how many there are. `c` and `l` are the arguments of the type and of the method.
+@overflow(wrap) fn unsatisfied(p: [u32], a: [u32], c: [u32], l: [u32], vm: VM) -> u64 needs { Os } { let i: u64 = 0; while i < a.len() && i < p.len() { if !satisfied(p[i], a[i], c, l, vm) { return i }; i += 1 }; p.len() }
 /// .NET: System.RuntimeTypeHandle.IsByRefLike(System.RuntimeType)
 pub fn typeIsRefLike(t: RuntimeType, vm: VM) -> bool needs { Os } { let c = classIn(t.r); let (k, row) = homeOf(c, vm); k != NOWHERE_K && row != 0 && hasAttribute(k, (row << 5) | 3, "IsByRefLikeAttribute", vm) }
 /// Whether something has an attribute with that name, which no file need have as a class.
@@ -120,13 +138,22 @@ pub fn typeForgets(t: Loc, h: i64, vm: VM) -> i64 { freeHandle(h, vm); 0 }
     put(mut b, why)
     try { thrown(MissingMethodException.new_String(newText8(b.view_of(), vm, mut th)?, vm, mut th)?.r) } catch { e => e }
 }
+@cold fn notForDelegates(c: u32, vm: VM, mut th: Th) -> Ex needs { Os } {
+    let b: Vec<u8> = Vec.new()
+    put(mut b, "Cannot dynamically create an instance of type '")
+    let _ = anyName(c, 1, vm, mut b)
+    put(mut b, "'. Reason: Type is not supported.")
+    try { thrown(ArgumentException.new_String(newText8(b.view_of(), vm, mut th)?, vm, mut th)?.r) } catch { e => e }
+}
 /// .NET: System.RuntimeType.CreateInstanceDefaultCtor(System.Boolean,System.Boolean)
 @overflow(wrap) pub fn typeMake(t: RuntimeType, public_: bool, wrap: bool, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
     RuntimeType.CreateInstanceCheckThis(t, vm, mut th)?
     let c = classIn(t.r)
     let kind = kindOfType(c, vm)
     if (kind & K_NULLABLE) != 0 { return Object.null }
+    if c == C_Str { fail cannotMake(c, "Uninitialized Strings cannot be created.", vm, mut th) }
     if elementOf(c, vm) != 0 || (kind & 7) != 0 { fail cannotMake(c, "Type is not supported.", vm, mut th) }
+    if baseOf(c, vm) == C_MulticastDelegate { fail notForDelegates(c, vm, mut th) }
     if (kind & K_INTERFACE) != 0 { fail cannotMake(c, "Cannot create an instance of an interface.", vm, mut th) }
     if (typeFlags(t, vm) & 0x80) != 0 { fail cannotMake(c, "Cannot create an abstract class.", vm, mut th) }
     let h = makerOf(c, vm)
@@ -212,13 +239,15 @@ pub fn moduleSelf(m: QCallModule, out: ObjectHandleOnStack, vm: VM) needs { Os }
 /// The name of the file.
 /// .NET: QCall!RuntimeModule_GetScopeName
 @overflow(wrap) pub fn moduleName_(m: QCallModule, out: StringHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } { let k = (m.v_module - 1).to_u32(); let b: Vec<u8> = Vec.new(); putName(k, cell(k, 0, 1, 1, vm), vm, mut b); vm.putLat(locOf(out.v_ptr), 0, newText8(b.view_of(), vm, mut th)?.r) }
-/// The arguments of a generic method between brackets, as messages have them.
+/// The short name, which a parameter has as well.
+fn bareName(c: u32, vm: VM, mut out: Vec<u8>) -> bool needs { Os } { anyName(c, 0, vm, mut out) }
+/// The arguments of a generic method between brackets, as messages have them. The lowest bit of `how` says that namespaces belong to it.
 /// .NET: QCall!RuntimeMethodHandle_ConstructInstantiation
 @overflow(wrap) pub fn methodBrackets(m: RuntimeMethodHandleInternal, how: i32, out: StringHandleOnStack, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     let b: Vec<u8> = Vec.new()
     b.push('[')
     let first = true
-    for x in methodParameters(m.m_handle, vm) { if !first { b.push(',') }; first = false; let _ = anyName(x, 1, vm, mut b) }
+    for x in methodParameters(m.m_handle, vm) { if !first { b.push(',') }; first = false; let _ = if how & 1 == 0 { bareName(x, vm, mut b) } else { anyName(x, 1, vm, mut b) } }
     b.push(']')
     vm.putLat(locOf(out.v_ptr), 0, newText8(b.view_of(), vm, mut th)?.r)
 }
@@ -255,11 +284,12 @@ pub fn assemblyModules(a: QCallAssembly, load: i32, files: i32, out: ObjectHandl
     th.sp = sf
 }
 /// A type by its name, with its assembly behind a comma or in the core. Null if there is none.
-fn typeWithName(k: u32, name: Str, vm: VM) -> Type needs { Os } fails { Ex } {
-    if name.r == 0 { fail nullRef() }
+fn typeWithName(k: u32, name: Str, vm: VM) -> Type needs { Os } fails { Ex } { if name.r == 0 { fail nullRef() }; typeWithNameOf(k, name, true, vm)? }
+/// The same. `core` says whether a type without an assembly can be in the core.
+fn typeWithNameOf(k: u32, name: Str, core: bool, vm: VM) -> Type needs { Os } fails { Ex } {
     let b: Vec<u8> = Vec.new()
     name.utf8(vm, mut b)
-    let c = typeByText(k, b.view_of(), vm)
+    let c = typeByText(k, b.view_of(), core, vm)
     if c == 0 { Type.null } else { Type { r: typeOf(c).r } }
 }
 fn coreTables() -> u32 { let of: [u32] = MEMBERS_OF; let n = assemblyNamed("System.Private.CoreLib"); if n < of.len() { of[n] } else { NOWHERE_K } }
@@ -272,10 +302,10 @@ pub fn typeInAttribute(name: Str, m: RuntimeModule, vm: VM) -> RuntimeType needs
 }
 // Without an assembly, .NET looks into that of the caller first.
 /// .NET: System.Type.GetType(System.String)
-pub fn typeNamed(name: Str, vm: VM) -> Type needs { Os } fails { Ex } { let of: [u32] = MEMBERS_OF; let t = typeWithName(of[MAIN_ASSEMBLY.to_u64()], name, vm)?; if t.r == 0 { typeWithName(coreTables(), name, vm)? } else { t } }
+pub fn typeNamed(name: Str, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } { if name.r == 0 { fail nullNamed("typeName", vm, mut th) }; let of: [u32] = MEMBERS_OF; typeWithNameOf(of[MAIN_ASSEMBLY.to_u64()], name, true, vm)? }
 /// .NET: System.Type.GetType(System.String,System.Boolean)
 pub fn typeNamedOr(name: Str, throws: bool, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
-    let t = typeNamed(name, vm)?
+    let t = typeNamed(name, vm, mut th)?
     if t.r != 0 || !throws { return t }
     let b: Vec<u8> = Vec.new()
     name.utf8(vm, mut b)

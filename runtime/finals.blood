@@ -57,7 +57,7 @@ pub fn allocFinal(cls: u32, n: u32, vm: VM, mut th: Th) -> u32 needs { Os } fail
 /// The same where only the running program knows the class.
 @inline(always) pub fn allocAny(cls: u32, n: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } { if (fact(cls, F_KIND) & K_FINAL) != 0 { allocFinal(cls, n, vm, mut th)? } else { alloc(cls, n, vm, mut th)? } }
 /// Each of them needs memory outside of the heap, and often a handle. So the next collection comes early if there are many.
-const FINAL_MANY: u32 = 1048576
+const FINAL_MANY: u32 = 131072
 @overflow(wrap) fn VM.final(vm: VM, o: u32) -> bool needs { Os } {
     vm.spin(G_FINAL_LOCK)
     let y = vm.pile(G_FINAL_ALL, o)
@@ -97,15 +97,16 @@ const FINAL_MANY: u32 = 1048576
             if !vm.found(o, color) {
                 let h = vm.ld(o)
                 if (h & QUIET_BIT) != 0 { vm.st(o, h & ~QUIET_BIT); continue }
-                let due = vm.pile(if (fact(h & CLASS_MASK, F_KIND) & K_CRITICAL) != 0 { G_FINAL_LATE } else { G_FINAL_DUE }, o)
+                if vm.pile(if (fact(h & CLASS_MASK, F_KIND) & K_CRITICAL) != 0 { G_FINAL_LATE } else { G_FINAL_DUE }, o) { continue }
                 reach(o, color, vm, mut work)
-                if due { continue }
             }
             let _ = vm.pile(G_FINAL_ALL, o)
         }
         if c == last { break }
         c = vm.ld(c)
     }
+    // Only now: an object that stands in the list twice gets its finalizer called twice, as in .NET.
+    markFinals(color, vm, mut work)
 }
 /// Behind a collection: wakes the thread if there is something to do for it.
 pub fn VM.callFinals(vm: VM) needs { Os } {

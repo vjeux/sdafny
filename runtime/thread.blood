@@ -37,6 +37,8 @@ pub const RUNNING: u32 = 1
 /// It does not touch the heap now: it waits, or is in a system call.
 pub const OUTSIDE: u32 = 2
 
+// Each thread waits at its own gate. There are three more, see below.
+
 // Why a thread waits.
 pub const W_ENTER: u32 = 1
 pub const W_PULSE: u32 = 2
@@ -56,8 +58,6 @@ pub const M_AGAIN: u32 = 0xf800
 pub const M_WAITERS: u32 = 0x10000
 
 @derive(Copy) pub struct Park {
-    /// Each thread waits at its own gate. There are two more, see below.
-    pub gates: Gates
     /// Threads that wait, in 64 queues by the object they wait for: first and last one, and a lock.
     pub heads: [std.sync.Atomic<u32>]
     pub tails: [std.sync.Atomic<u32>]
@@ -72,7 +72,7 @@ pub const GATE_IDLE: u32 = THREADS + 1
 /// Opens when there is something to do for the thread that calls finalizers.
 pub const GATE_FINAL: u32 = THREADS + 2
 pub const GATES: u32 = THREADS + 3
-pub fn Park.new(t: Tables) -> Park { Park { gates: Gates { all: t.gates.view_of() }, heads: t.heads.view_of(), tails: t.tails.view_of(), locks: t.locks.view_of() } }
+pub fn Park.new(t: Tables) -> Park needs { Os } { Os.gates(GATES); Park { heads: t.heads.view_of(), tails: t.tails.view_of(), locks: t.locks.view_of() } }
 
 @inline(always) @overflow(wrap) pub fn VM.t(vm: VM, id: u32, k: u32) -> u32 { vm.ldv(THREAD_TABLE + id * T_WORDS + k) }
 @inline(always) @overflow(wrap) pub fn VM.setT(vm: VM, id: u32, k: u32, v: u32) { vm.stv(THREAD_TABLE + id * T_WORDS + k, v) }
@@ -218,7 +218,13 @@ pub fn VM.interrupt(vm: VM, id: u32) needs { Os } {
 }
 @inline(always) @overflow(wrap) pub fn Th.lock(mut th: Th, o: u32, vm: VM) needs { Os } { if !vm.cas(o + 1, 0, th.id) { let _ = th.lockSlow(o, -1, vm) } }
 /// False if the time is over, which is given in nanoseconds: below 0 there is no limit.
-@overflow(wrap) pub fn Th.lockSlow(mut th: Th, o: u32, nanos: i64, vm: VM) -> bool needs { Os } {
+@overflow(wrap) pub fn Th.lockSlow(mut th: Th, o: u32, nanos: i64, vm: VM) -> bool needs { Os } { th.lockOr(o, nanos, false, vm) == L_MINE }
+// What [[Th.lockOr]] answers.
+pub const L_LATE: u32 = 0
+pub const L_MINE: u32 = 1
+pub const L_STOPPED: u32 = 2
+/// The same. `alert`: if it has to wait, `Interrupt` can end that.
+@overflow(wrap) pub fn Th.lockOr(mut th: Th, o: u32, nanos: i64, alert: bool, vm: VM) -> u32 needs { Os } {
     let spins: u32 = 0
     let until = if nanos > 0 { clockNanos(1) + nanos } else { 0 }
     loop {
@@ -227,25 +233,26 @@ pub fn VM.interrupt(vm: VM, id: u32) needs { Os } {
         if a == o + 1 && (h & (H_SYNC | H_HASH)) != 0 { continue }
         let owner = h & M_OWNER
         if owner == th.id {
-            if (h & M_AGAIN) != M_AGAIN { if vm.cas(a, h, h + M_ONE) { return true } else { continue } }
+            if (h & M_AGAIN) != M_AGAIN { if vm.cas(a, h, h + M_ONE) { return L_MINE } else { continue } }
             // The rest is counted in a block.
             if a == o + 1 { vm.inflate(o, h); continue }
             vm.st(a + 3, vm.ld(a + 3) + 1)
-            return true
+            return L_MINE
         }
-        if owner == 0 { if vm.cas(a, h, h | th.id) { return true } else { continue } }
-        if nanos == 0 { return false }
+        if owner == 0 { if vm.cas(a, h, h | th.id) { return L_MINE } else { continue } }
+        if nanos == 0 { return L_LATE }
         spins += 1
         if spins < 200 { if (spins & 15) == 0 && vm.ldv(G_STOP) != 0 { th.stopped(vm) }; continue }
         let left: i64 = -1
-        if nanos > 0 { left = until - clockNanos(1); if left <= 0 { return false } }
+        if nanos > 0 { left = until - clockNanos(1); if left <= 0 { return L_LATE } }
         let b = bucket(o)
         vm.park.lock(b)
         h = vm.ldv(a)
         if a != vm.lockAt(o) || (h & M_OWNER) == 0 || (h & M_WAITERS) == 0 && !vm.cas(a, h, h | M_WAITERS) { vm.park.unlock(b); continue }
         vm.join(th.id, o, W_ENTER)
+        if alert && vm.t(th.id, T_INTERRUPT) != 0 { vm.remove(th.id, W_STOPPED); vm.release(th.id) }
         vm.park.unlock(b)
-        let _ = th.sit(o, left, vm)
+        if th.sit(o, left, vm) == W_STOPPED && alert { return L_STOPPED }
         spins = 0
     }
 }
@@ -271,7 +278,9 @@ pub fn VM.interrupt(vm: VM, id: u32) needs { Os } {
     vm.park.unlock(b)
     if w != 0 { vm.release(w) }
 }
-@inline(always) pub fn Th.owns(th: Th, o: u32, vm: VM) -> bool { (vm.ldv(vm.lockAt(o)) & M_OWNER) == th.id }
+/// What the lock says now. Another thread can give the object a block at any moment: then the word at its old place has the number of the block.
+@overflow(wrap) fn VM.lockNow(vm: VM, o: u32) -> u32 { loop { let a = vm.lockAt(o); let h = vm.ldv(a); if a != o + 1 || (h & (H_SYNC | H_HASH)) == 0 { return h } } }
+@inline(always) pub fn Th.owns(th: Th, o: u32, vm: VM) -> bool { (vm.lockNow(o) & M_OWNER) == th.id }
 /// `Monitor.Pulse`: wakes the thread that waits longest. False if there is none.
 pub fn VM.pulse(vm: VM, o: u32) -> bool needs { Os } {
     let b = bucket(o)
@@ -294,7 +303,7 @@ pub fn VM.pulse(vm: VM, o: u32) -> bool needs { Os } {
     let a = vm.lockAt(o)
     let more: u32 = 0
     if a != o + 1 { more = vm.getU(a, 12); vm.putU(a, 12, 0) }
-    let again = vm.ldv(a) & M_AGAIN
+    let again = vm.lockNow(o) & M_AGAIN
     if again != 0 { loop { a = vm.lockAt(o); let h = vm.ldv(a); if a == o + 1 && (h & (H_SYNC | H_HASH)) != 0 { continue }; if vm.cas(a, h, h & ~M_AGAIN) { break } } }
     let _ = th.unlock(o, vm)
     let why = th.sit(o, nanos, vm)
@@ -316,11 +325,12 @@ pub fn Th.sleep(mut th: Th, nanos: i64, vm: VM) -> u32 needs { Os } {
 
 // ---------------------------------------------------------------- threads
 
-/// Starts a thread that runs what [[threadMain]] says, with so many bytes of stack or 0. The number of the thread, or 0 if there are too many, or if the system has none for us.
+/// Starts a thread that runs what [[threadMain]] says, with so many bytes of stack or 0. The number of the thread, or 0 if the system has none for us.
 @overflow(wrap) pub fn VM.newThread(vm: VM, object: u32, back: bool, deep: u64, mut th: Th) -> u32 needs { Os } {
     let id: u32 = 2
     while id < FINALIZER && (vm.t(id, T_STATE) != FREE || !vm.cas(THREAD_TABLE + id * T_WORDS + T_STATE, FREE, OUTSIDE)) { id += 1 }
-    if id == FINALIZER || !vm.seat(id, object, back, deep) { return 0 }
+    if id == FINALIZER { missing("more than 1,997 threads at the same time") }
+    if !vm.seat(id, object, back, deep) { return 0 }
     id
 }
 /// Starts the thread that calls finalizers.

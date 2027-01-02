@@ -83,8 +83,19 @@ __attribute__((visibility("hidden"))) double fmod(double a, double b) { return s
 __attribute__((visibility("hidden"))) float fmodf(float a, float b) { return sd_fmodf(a, b); }
 #endif
 
+/// Gives the terminal its settings back if the program has changed them: see pal_console.c. .NET does this whenever a program ends by itself.
+extern void UninitializeTerminal(void);
+/// The first thread, once it has nothing more to do: see `sd_rest` in threads.c. It never holds a lock.
+static pthread_t first;
+static volatile sig_atomic_t resting;
+void sd_resting(void) { first = pthread_self(); resting = 1; }
 /// Somebody asks the program to end. .NET ends by itself then, with the exit code that a shell shows for this. (It also tells those who have asked to know, which nobody in Dafny does.)
-static void asked(int signal) { _exit(128 + signal); }
+/// The thread that the signal interrupts can hold any lock, so the first one does it.
+static void asked(int signal) {
+  if (resting && !pthread_equal(pthread_self(), first)) { int e = errno; pthread_kill(first, signal); errno = e; return; }
+  if (resting) UninitializeTerminal();
+  _exit(128 + signal);
+}
 
 /// Takes the addresses for the heap, of which the program uses the first `bytes`. Where the system limits addresses (`ulimit -v`), it
 /// takes no more than these. Then a wrong index, which only a mistake in the runtime could make, is not sure to stop the program.
@@ -120,6 +131,7 @@ static size_t used, ready;
 /// In front of each piece stands its size as a power of two, and behind that how far it is from its beginning.
 static size_t *head(void *p) { return (size_t *) ((char *) p - HEAD); }
 void *sd_malloc(size_t n) {
+  if (n > NATIVE) { errno = ENOMEM; return 0; }
   int k = 5;
   while (k < SIZES && (size_t) 1 << k < n + HEAD) k++;
   if (k == SIZES) { errno = ENOMEM; return 0; }
@@ -163,6 +175,7 @@ void *sd_realloc(void *p, size_t n) {
 }
 void *sd_aligned_alloc(size_t to, size_t n) {
   if (to <= HEAD) return sd_malloc(n);
+  if (n > NATIVE || to > NATIVE) { errno = ENOMEM; return 0; }
   char *p = sd_malloc(n + to);
   if (!p) return 0;
   char *q = (char *) (((size_t) p + to - 1) & -to);
@@ -248,8 +261,16 @@ void sd_listen(int kind) {
   if (kind == 3) SystemNative_SetPosixSignalHandler(on_signal);
 }
 
-/// Gives the first bytes of the heap memory.
-int sd_commit(size_t bytes) { return mprotect(heap, bytes, PROT_READ | PROT_WRITE); }
+/// Gives the first bytes of the heap memory. If the system has refused more before, there has to be as much again behind them: for the stacks of threads, and for solvers.
+int sd_commit(size_t bytes) {
+  static int refused;
+  if (refused) {
+    void *p = mmap(0, 2 * bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (p == MAP_FAILED) return -1;
+    munmap(p, 2 * bytes);
+  }
+  return refused = mprotect(heap, bytes, PROT_READ | PROT_WRITE);
+}
 /// From now on nothing can write to the first bytes, where the object with the number 0 would be: a check for null that is missing ends the program and does not go unnoticed.
 int sd_shield(void) { return mprotect(heap, 16384, PROT_READ); }
 
@@ -313,6 +334,7 @@ static SRWLOCK native = SRWLOCK_INIT;
 static Free *given[SIZES];
 static size_t used;
 void *sd_malloc(size_t n) {
+  if (n > NATIVE) return 0;
   int k = 5;
   while (k < SIZES && (size_t) 1 << k < n + HEAD) k++;
   if (k == SIZES) return 0;
@@ -462,6 +484,7 @@ void sd_exit(int code) {
 #if defined(__linux__)
   if (__llvm_profile_write_file) __llvm_profile_write_file();
 #endif
+  UninitializeTerminal();
   _exit(code);
 }
 /// Ends the program as .NET does when nobody catches an exception. Blood would print lines of its own about the signal. And no system has to write the memory to a file, with a large stack for each thread: what went wrong has been printed.

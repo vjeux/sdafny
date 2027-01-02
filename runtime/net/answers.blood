@@ -29,10 +29,12 @@ pub fn noTracing() -> bool { false }
 /// Nothing is being read back from a stream of objects.
 /// .NET: System.Runtime.Serialization.SerializationGuard.ThrowIfDeserializationInProgress(System.String,System.Int32&)
 pub fn noDeserialization(what: Str, slot: Loc) {}
-/// Whether a stream has its own old way of reading in the background. The library goes the long way if so, which is right for all of them.
+/// Whether a stream has its own old way of reading in the background. The library then goes the long way, where whoever asks waits while another one reads or writes.
 /// .NET: System.IO.Stream.HasOverriddenBeginEndRead()
+pub fn streamReadsOld(s: Stream, vm: VM) -> bool { streamIsOld(s, 1, vm) }
 /// .NET: System.IO.Stream.HasOverriddenBeginEndWrite()
-pub fn streamIsOld(s: Stream) -> bool { true }
+pub fn streamWritesOld(s: Stream, vm: VM) -> bool { streamIsOld(s, 2, vm) }
+@overflow(wrap) fn streamIsOld(s: Stream, way: u32, vm: VM) -> bool { let l: [u32] = OLD_STREAMS; let c = vm.cls(s.r); let i: u64 = 0; while i < l.len() { if l[i] == c { return l[i + 1] & way != 0 }; i += 2 }; false }
 
 // ---------------------------------------------------------------- delegates
 

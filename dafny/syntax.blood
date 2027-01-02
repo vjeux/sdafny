@@ -1,0 +1,24 @@
+namespace sdafny
+
+// `.dbin` files name the classes of Dafny's syntax tree. Without an assembly, .NET looks into the one that asks, which is Dafny's core here and not the program. Each file has the same few names again and again, so those that were found are kept: pairs of a name and its type.
+// makes: System.Object[]
+// shared: SYNTAX_TYPES
+const SYNTAX_NAMES: u32 = 1024
+/// .NET in Microsoft.Dafny.SyntaxDeserializer.ReadAbstract: System.Type.GetType(System.String)
+@overflow(wrap) pub fn syntaxType(name: Str, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    vm.root(sf, name.r)
+    if vm.ldv(SYNTAX_TYPES) == 0 { let l = newArr(C_Object_s, (SYNTAX_NAMES * 2).to_i64(), 4, vm, mut th)?; published(); let _ = vm.cas(SYNTAX_TYPES, 0, l) }
+    let n = vm.ld(name.r + 2)
+    let h = n
+    let i: u32 = 0
+    while i < n { h = h * 31 + vm.letter(name.r, i).to_u32(); i += 1 }
+    let at = vm.ldv(SYNTAX_TYPES) + 4 + (h & (SYNTAX_NAMES - 1)) * 2
+    // The name comes last, so whoever sees it sees the type of it.
+    let known = Str { r: vm.ldv(at) }
+    if known.r != 0 && Str.op_Equality(known, name, vm)? { return leave(Type { r: vm.ldv(at + 1) }, sf, mut th) }
+    let of: [u32] = MEMBERS_OF
+    let t = typeWithName(of[assemblyNamed("DafnyCore")], name, vm)?
+    if t.r != 0 && known.r == 0 && vm.cas(at + 1, 0, t.r) { published(); vm.stv(at, name.r) }
+    leave(t, sf, mut th)
+}

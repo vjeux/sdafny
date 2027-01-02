@@ -18,6 +18,8 @@ struct C {
     lost: bool,
     par: BTreeSet<Par>,
     gone: BTreeSet<Par>,
+    /// An address that was worked out from a number. A frame that has it does not keep the object: the collector only knows those that begin at an even word.
+    loose: bool,
     /// The line of the first collection that nobody kept it through.
     since: u32,
     /// The places in frames that have it, whichever way the program came here. Null needs none.
@@ -32,6 +34,7 @@ impl C {
             own: self.own || b.own,
             weak: self.weak && b.weak,
             num: self.num && b.num,
+            loose: self.loose || b.loose,
             lost: self.lost || b.lost,
             par: self.par.union(&b.par).cloned().collect(),
             gone: self.gone.union(&b.gone).cloned().collect(),
@@ -56,14 +59,19 @@ pub struct Ret {
     weak: bool,
     num: bool,
     lost: bool,
+    loose: bool,
 }
 #[derive(Clone, Default, PartialEq)]
 pub struct Sum {
     pub gc: bool,
     pub need: BTreeSet<Par>,
+    /// The same for an address that no frame can keep.
+    pub need2: BTreeSet<Par>,
     /// Arguments that are numbers, and used as the place of an object.
     pub deref: BTreeSet<u8>,
     pub ret: BTreeMap<String, Ret>,
+    /// What lent references are afterwards: always that argument, and whether no frame can keep it.
+    pub outs: BTreeMap<Par, (Option<Par>, bool)>,
     /// Lent numbers that come back as places of objects which may have been freed.
     pub spoiled: BTreeSet<Par>,
 }
@@ -199,6 +207,8 @@ pub struct Look<'a> {
     pub errors: BTreeSet<(u32, String)>,
     pub unknown: BTreeSet<String>,
     frames: HashMap<u32, u64>,
+    /// Places that `stackalloc` has for itself.
+    rooms: BTreeSet<Slot>,
     /// Words of a frame that the collector does not look at: numbers that others have the address of.
     plain: Vec<(u32, u64, u64)>,
     ret: String,
@@ -210,14 +220,14 @@ pub struct Look<'a> {
 const TEMP: u32 = 1 << 30;
 
 impl<'a> Look<'a> {
-    pub fn fun(w: &'a World, f: &Fun, most: usize) -> Seen {
+    pub fn fun(w: &'a World, f: &Fun, most: usize, loose: bool) -> Seen {
         let st = St { cls: vec![C::default()], ..Default::default() };
-        let mut l = Look { w, most, st, dead: false, env: vec![], temps: 0, loops: vec![], tries: vec![], line: f.line, me: Sum::default(), lent: vec![], errors: BTreeSet::new(), unknown: BTreeSet::new(), frames: HashMap::new(), plain: vec![], ret: f.ret.clone(), calls: BTreeSet::new(), why: vec![] };
+        let mut l = Look { w, most, st, dead: false, env: vec![], temps: 0, loops: vec![], tries: vec![], line: f.line, me: Sum::default(), lent: vec![], errors: BTreeSet::new(), unknown: BTreeSet::new(), frames: HashMap::new(), rooms: BTreeSet::new(), plain: vec![], ret: f.ret.clone(), calls: BTreeSet::new(), why: vec![] };
         // While a thread is outside, others can collect.
         l.me.gc = matches!(f.name.as_str(), "Th.outside" | "Th.inside" | "Th.collectFor");
         for (i, p) in f.params.iter().enumerate() {
             let num = no_place(&f.name, i);
-            let at = w.refs(&p.ty).into_iter().map(|(q, weak)| (q.clone(), l.new(C { weak, num, par: BTreeSet::from([(i as u8, q)]), ..Default::default() }))).collect();
+            let at = w.refs(&p.ty).into_iter().map(|(q, weak)| (q.clone(), l.new(C { weak, num, loose, par: BTreeSet::from([(i as u8, q)]), ..Default::default() }))).collect();
             l.declare(&p.name, V { at, ty: p.ty.clone() });
             if p.lent && p.ty != "Th" {
                 l.lent.push(i as u32);
@@ -335,12 +345,16 @@ impl<'a> Look<'a> {
     }
     /// Another object at this place of the frame.
     fn keep(&mut self, k: Slot, c: u32) {
+        if self.rooms.contains(&k) {
+            self.say(format!("place {} is the one of a `stackalloc`", k.1));
+        }
         // It is there already. Then all that is known to be there stays.
-        if self.st.cls[c as usize].kept.contains(&k) {
+        let loose = self.st.cls[c as usize].loose;
+        if !loose && self.st.cls[c as usize].kept.contains(&k) {
             return;
         }
         self.st.cls.iter_mut().for_each(|c| { c.kept.remove(&k); });
-        if c != 0 {
+        if c != 0 && !loose {
             self.st.cls[c as usize].kept.insert(k);
         }
     }
@@ -377,14 +391,20 @@ impl<'a> Look<'a> {
                 continue;
             }
             let arg = if !k.own && k.par.len() == 1 { k.par.first().cloned() } else { None };
-            let mut r = Ret { arg, weak: k.weak, num: k.num, lost: k.weak && !k.num && (k.lost || !k.gone.is_empty()) };
+            let mut r = Ret { arg, weak: k.weak, num: k.num, loose: k.loose, lost: k.weak && !k.num && (k.lost || !k.gone.is_empty()) };
             if let Some(h) = self.me.ret.get(p) {
-                r = Ret { arg: r.arg.filter(|a| h.arg.as_ref() == Some(a)), weak: r.weak && h.weak, num: r.num && h.num, lost: r.lost || h.lost };
+                r = Ret { arg: r.arg.filter(|a| h.arg.as_ref() == Some(a)), weak: r.weak && h.weak, num: r.num && h.num, lost: r.lost || h.lost, loose: r.loose || h.loose };
             }
             self.me.ret.insert(p.clone(), r);
         }
         for k in self.lent.clone() {
             for (p, c) in self.get(k) {
+                if c != 0 {
+                    let x = &self.st.cls[c as usize];
+                    let arg = if !x.own && x.par.len() == 1 { x.par.first().cloned() } else { None };
+                    let new = match self.me.outs.get(&(k as u8, p.clone())) { Some(h) => (arg.filter(|a| h.0.as_ref() == Some(a)), x.loose || h.1), None => (arg, x.loose) };
+                    self.me.outs.insert((k as u8, p.clone()), new);
+                }
                 let x = &self.st.cls[c as usize];
                 if !x.weak {
                     self.used(c, "an argument that goes back");
@@ -1125,7 +1145,7 @@ impl<'a> Look<'a> {
                 } else if !k.weak {
                     self.used(*c, &format!("argument {} of {n}", i + 1));
                 }
-                if sum.need.contains(&(i as u8, p.clone())) && k.kept.is_empty() {
+                if (if k.loose { &sum.need2 } else { &sum.need }).contains(&(i as u8, p.clone())) && k.kept.is_empty() {
                     if k.own {
                         self.say(format!("argument {} of {n} is needed behind a collection, and nobody keeps it", i + 1));
                     }
@@ -1136,10 +1156,17 @@ impl<'a> Look<'a> {
         if sum.gc {
             self.collect();
         }
-        // These put what they make into the frame.
-        if n == "VM.hold" || n == "room" {
-            let v = if n == "room" { V { at: vec![(String::new(), self.new(C { own: true, ..Default::default() }))], ty: "u64".into() } } else { self.own("Ex") };
-            if let Some(k) = self.slot(&a[if n == "room" { 1 } else { 2 }].1) {
+        // These put what they make into the frame. What `room` gives stays there until the function ends, whatever happens meanwhile, if nothing else comes to its place.
+        if n == "room" {
+            match self.slot(&a[1].1) {
+                Some(k) => { self.rooms.insert(k); }
+                None => self.say("memory without a place in the frame".into()),
+            }
+            return V { at: vec![(String::new(), 0)], ty: "u64".into() };
+        }
+        if n == "VM.hold" {
+            let v = self.own("Ex");
+            if let Some(k) = self.slot(&a[2].1) {
                 self.keep(k, v.at[0].1);
             }
             return v;
@@ -1157,7 +1184,22 @@ impl<'a> Look<'a> {
                 path.reverse();
                 if let E::Var(v) = at {
                     if let Some(k) = self.var(v) {
-                        for (q, c) in new.at {
+                        for (q, mut c) in new.at {
+                            if let Some((arg, loose)) = sum.outs.get(&(i as u8, q.clone())).filter(|_| !q.ends_with("[]")) {
+                                // What came in comes back. Whoever gives it back had it to the end.
+                                if let Some((j, q2)) = arg {
+                                    c = self.get(t[*j as usize].0).into_iter().find(|x| x.0 == *q2).map_or(0, |x| x.1);
+                                    if c != 0 {
+                                        let k = &mut self.st.cls[c as usize];
+                                        (k.lost, k.since) = (false, 0);
+                                        k.gone.clear();
+                                    }
+                                }
+                                if *loose && c != 0 && !self.st.cls[c as usize].loose {
+                                    let k = self.st.cls[c as usize].clone();
+                                    c = self.new(C { loose: true, ..k });
+                                }
+                            }
                             let p = path.iter().cloned().chain((!q.is_empty()).then_some(q.clone())).collect::<Vec<_>>().join(".");
                             // What was in a list is still there.
                             if q.is_empty() && sum.spoiled.contains(&(i as u8, q.clone())) {
@@ -1201,6 +1243,13 @@ impl<'a> Look<'a> {
                 None => { self.new(C { own: true, weak, ..Default::default() }) },
             };
             at.push((p, c));
+        }
+        // An address from a number lies somewhere in an object, and nobody knows where that one begins.
+        for (p, c) in at.iter_mut().filter(|x| x.1 != 0) {
+            if matches!(n.as_str(), "locOf" | "placeAt" | "placeOf") || n != "Loc.by" && sum.ret.get(p).is_some_and(|r| r.loose) {
+                let k = self.st.cls[*c as usize].clone();
+                *c = self.new(C { loose: true, ..k });
+            }
         }
         // A number from memory, or an address that was worked out from a reference.
         // Nor is the object of a thread lost while it runs: the collector finds it in the table of threads.

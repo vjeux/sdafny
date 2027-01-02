@@ -99,6 +99,11 @@ struct Source { found: bool, sure: bool, from: u64, n: u64 }
     let wide = l.at(d, pe + 24, 2) == 0x20b
     let cli = l.at(d, pe + 24 + if wide { 224 } else { 208 }, 4)
     if !l.good || cli == 0 { return none }
+    // .NET takes no file that ends before its last section does.
+    let sections = pe + 24 + l.at(d, pe + 20, 2)
+    let k = l.at(d, pe + 6, 2)
+    while k > 0 { k -= 1; if l.at(d, sections + k * 40 + 20, 4) + l.at(d, sections + k * 40 + 16, 4) > d.len() { return none } }
+    if !l.good { return none }
     let h = l.place(d, pe, cli)
     let flags = l.at(d, h + 16, 4)
     // For one kind of machine alone, or with code for it.
@@ -167,6 +172,8 @@ struct Source { found: bool, sure: bool, from: u64, n: u64 }
                     } else if !(l.says(d, name, "System.Runtime") || l.says(d, name, "netstandard") || l.says(d, name, "mscorlib") || l.says(d, name, "System.Private.CoreLib")) { return unsure }
                     // One for a newer .NET than Dafny's: it raises an exception.
                     if version > 0x80000 { return none }
+                    // A file that only says what is in a library, as in `obj/Debug/net8.0/ref`. .NET does not load it.
+                    if l.says(d, l.cell(d, 1, class >> 3, 1), "ReferenceAssemblyAttribute") && l.says(d, l.cell(d, 1, class >> 3, 2), "System.Runtime.CompilerServices") { return none }
                 } else if (class & 7) != 0 { return unsure }
             } else if (ctor & 7) != 2 { return unsure }
         }

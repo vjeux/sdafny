@@ -162,7 +162,13 @@ fn run(a: &[String]) -> bool {
                     let to = out.join(&name);
                     let (code, seconds) = one(&program, &j[3..], &files.join(j[2]), &to, limit);
                     times.lock().unwrap().push((seconds, j[0]));
-                    let said = plain(read(&to).replace(files.to_str().unwrap(), "@"));
+                    let mut said = read(&to).replace(files.to_str().unwrap(), "@");
+                    if cfg!(windows) {
+                        // In JSON, and as an address (`file:///D:/...`), where another system has no letter for the disk.
+                        let place = files.to_str().unwrap();
+                        said = said.replace(&place.replace('\\', "\\\\"), "@").replace(&format!("/{}", place.replace('\\', "/")), "@");
+                    }
+                    let said = plain(said);
                     let want = plain(read(&trial.join("expected").join(&name)));
                     if code.to_string() == j[1] && said == want {
                         fs::remove_file(&to).unwrap();

@@ -47,6 +47,7 @@ pub fn assemblyEntry(vm: VM, mut th: Th) -> Assembly needs { Os } fails { Ex } {
     let d: [u32] = CLASS_DEFS
     let f: [u32] = DEF_FACTS
     let c = classIn(t.r)
+    if isMade(c) { let (k, _) = homeWith(c, vm); return RuntimeAssembly { r: assemblyObject(headOf(k, 2), vm, mut th)?.r } }
     while d[c.to_u64() * 2] >= 0xffffff00 { c = fact(c, F_ELEM) }
     RuntimeAssembly { r: assemblyObject(f[d[c.to_u64() * 2].to_u64() * 8 + 6], vm, mut th)?.r }
 }
@@ -124,12 +125,13 @@ pub fn assemblyName_(a: RuntimeAssembly, copied: bool, vm: VM, mut th: Th) -> As
 /// The class with that name, if the program has it. If it doesn't, nobody knows here whether the assembly does.
 /// .NET: System.Reflection.RuntimeAssembly.GetType(System.String,System.Boolean,System.Boolean)
 @overflow(wrap) pub fn assemblyType(a: RuntimeAssembly, name: Str, throws: bool, anyCase: bool, vm: VM, mut th: Th) -> Type needs { Os } fails { Ex } {
-    if name.r == 0 { fail nullRef() }
+    if name.r == 0 { fail nullNamed("name", vm, mut th) }
     let k = numberOf(a.r, vm)
     let want: Vec<u8> = Vec.new()
     name.utf8(vm, mut want)
+    if want.len() == 0 { fail emptyName(vm, mut th) }
     let of: [u32] = MEMBERS_OF
-    if of[k.to_u64()] != NOWHERE_K && !anyCase { let t = typeWithName(of[k.to_u64()], name, vm)?; if t.r != 0 || !throws { return t } }
+    if of[k.to_u64()] != NOWHERE_K && !anyCase { let t = typeWithNameOf(of[k.to_u64()], name, false, vm)?; if t.r != 0 || !throws { return t } }
     let d: [u32] = CLASS_DEFS
     let f: [u32] = DEF_FACTS
     let c: u32 = 1
@@ -170,10 +172,22 @@ fn sameLetters(a: [u8], b: [u8]) -> bool {
     while i < a.len() { if small(a[i]) != small(b[i]) { return false }; i += 1 }
     true
 }
+// uses: System.ArgumentException..ctor(System.String,System.String)
+@cold fn emptyName(vm: VM, mut th: Th) -> Ex needs { Os } {
+    let sf = th.enter(2, vm)
+    try {
+        let m = newText8("The value cannot be an empty string.", vm, mut th)?
+        vm.root(sf, m.r)
+        let e = ArgumentException.new_String_String(m, newText8("name", vm, mut th)?, vm, mut th)?
+        th.sp = sf
+        thrown(e.r)
+    } catch { e => e }
+}
+@cold fn nullNamed(what: str, vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ArgumentNullException.new_String(newText8(what, vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
 // uses: System.MissingMethodException..ctor(System.String)
 /// .NET: System.Activator.CreateInstance(System.Type)
 pub fn makeInstance(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
-    if t.r == 0 { fail nullRef() }
+    if t.r == 0 { fail nullNamed("type", vm, mut th) }
     let c = classIn(t.r)
     if !canMake(c) { return typeMake(RuntimeType { r: t.r }, true, true, vm, mut th)? }
     makeByClass(c, vm, mut th)?

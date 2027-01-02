@@ -54,8 +54,10 @@ fn parallel<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
 
 /// First without telling apart how the program came to a place. If that finds something, with up to so many ways, because it may only be there for a way that does not exist.
 fn look(w: &World, f: &parse::Fun, most: usize) -> Seen {
-    let l = Look::fun(w, f, 1);
-    if most == 1 || l.clean() { l } else { Look::fun(w, f, most) }
+    let l = Look::fun(w, f, 1, false);
+    let mut l = if most == 1 || l.clean() { l } else { Look::fun(w, f, most, false) };
+    l.sum.need2 = if l.sum.gc { Look::fun(w, f, 1, true).sum.need } else { l.sum.need.clone() };
+    l
 }
 /// How many ways to a place are told apart in one round after the other. The last ones take long, so they are only for programs that have few places left.
 const WAYS: [usize; 3] = [1, 24, 480];
@@ -115,6 +117,7 @@ fn check(all: Vec<(String, String)>) -> Found {
             let mut new = l.sum.clone();
             new.gc |= had.gc;
             new.need.extend(had.need.iter().cloned());
+            new.need2.extend(had.need2.iter().cloned());
             new.deref.extend(had.deref.iter().copied());
             new.spoiled.extend(had.spoiled.iter().cloned());
             if new != *had {
@@ -134,6 +137,7 @@ fn check(all: Vec<(String, String)>) -> Found {
             ways += 1;
             for s in w.sums.values_mut() {
                 s.need.clear();
+                s.need2.clear();
                 s.deref.clear();
                 s.spoiled.clear();
             }

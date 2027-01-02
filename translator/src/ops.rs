@@ -42,6 +42,14 @@ impl Emit<'_> {
         let Some(text) = text else { return };
         let after = std::mem::take(&mut self.after);
         let single = single && after.is_empty();
+        // If the call fails, the variable has to have what was written to the other one, too: a handler can read it, here or where it was lent from.
+        let seen = self.watched > 0 || self.u.vars.iter().any(|v| matches!(v.kind, VKind::Lent(_)));
+        let text = if !after.is_empty() && seen && (self.p.own_fx(s) | self.p.call_fx(s)) & FAILS != 0 {
+            let n = self.next();
+            format!("try {{ {text} }} catch {{ f{n} => {{ {}; fail f{n} }} }}", after.join("; "))
+        } else {
+            text
+        };
         match dst {
             Some(d) if single && text.len() < 140 && self.next_uses(d) => {
                 self.later.push(Later { v: d, text, lends: changes.clone() });
@@ -538,7 +546,8 @@ impl Emit<'_> {
             Op::Open(t) => {
                 let r = self.r(&val(&args[0]));
                 match t.nullable_of() {
-                    Some(u) => format!("{}.open(vm, {r}, {})?", self.ty(*t), self.class(u)),
+                    // Unlike a plain number, it has to be of exactly that type: no enum for its number.
+                    Some(u) => format!("{}.open(vm, {r}, {}, {})?", self.ty(*t), self.class(u), self.class(*t)),
                     None => match letter(*t) {
                         Some(l) => format!("vm.getUnboxed{l}({r}, {})?", self.class(*t)),
                         None => format!("{}.get(vm, vm.unbox({r}, {})?.o, {HEAD})", self.ty(*t), self.class(*t)),
@@ -570,6 +579,8 @@ impl Emit<'_> {
                 };
                 let id = self.p.target_ids[&(code, virt, t.shape())];
                 let r = self.r(&val(&args[0]));
+                // A method of an object needs one: `ldvirtftn` looks for it, and otherwise the constructor of the delegate.
+                let r = if m.0.def.is_static() { r } else if virt { format!("there({r})?") } else { format!("hasTarget({r}, vm, mut th)?") };
                 format!("{} {{ r: newDelegate({}, {r}, {id}, {}, vm, mut th)? }}", self.ty(*t), self.class(*t), row.unwrap_or("0".into()))
             }
             Op::Call(c) => return Some(self.call_text(c, args, ret)),

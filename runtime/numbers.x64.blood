@@ -1,0 +1,7 @@
+namespace sdafny
+
+// A number with a point as a whole one, as the processors of Intel and AMD do it, and .NET with them: what does not fit becomes the lowest number.
+@inline(always) @overflow(wrap) pub fn f64_i32(a: f64) -> i32 { if a > -2147483649.0f64 && a < 2147483648.0f64 { a.to_i32() } else { I32_MIN } }
+@inline(always) @overflow(wrap) pub fn f64_i64(a: f64) -> i64 { if a >= -9223372036854775808.0f64 && a < 9223372036854775808.0f64 { a.to_i64() } else { I64_MIN } }
+@inline(always) @overflow(wrap) pub fn f64_u32(a: f64) -> u32 { f64_i64(a).to_u32() }
+@inline(always) @overflow(wrap) pub fn f64_u64(a: f64) -> u64 { if a < 9223372036854775808.0f64 { f64_i64(a).to_u64() } else { f64_i64(a - 9223372036854775808.0f64).to_u64() + 9223372036854775808u64 } }

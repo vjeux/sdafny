@@ -21,37 +21,63 @@ namespace sdafny
 /// Where the first of these letters stands that is in no bracket, or the end.
 fn outside(t: [u8], want: u8) -> u64 { let deep: u32 = 0; let i: u64 = 0; while i < t.len() { let c = t[i]; if c == '[' { deep += 1 } else if c == ']' { deep -= 1 } else if c == want && deep == 0 { return i }; i += 1 }; i }
 fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' { a += 1 }; t[a..t.len()] }
-/// The type with a name as attributes and `Type.GetType` have it, with its assembly behind a comma. Without one it is in `k`, or in the core. 0 if there is none.
-@overflow(wrap) fn typeByText(k: u32, text: [u8], vm: VM) -> u32 needs { Os } {
+/// The type with a name as attributes and `Type.GetType` have it, with its assembly behind a comma. Without one it is in `k`, or, if `coreToo`, in the core. 0 if there is none.
+@overflow(wrap) fn typeByText(k: u32, whole: [u8], coreToo: bool, vm: VM) -> u32 needs { Os } {
     let of: [u32] = MEMBERS_OF
+    let text = trimmed(whole)
     let comma = outside(text, ',')
     let t = text[0..comma]
     let at = k
     if comma < text.len() {
         let a = trimmed(text[comma + 1..text.len()])
-        let n = assemblyNamed(a[0..outside(a, ',')])
+        let name = a[0..outside(a, ',')]
+        let n = assemblyNamed(name)
+        let all: [str] = MODULES
+        if n == all.len() { n = 0; while n < all.len() && !sameLetters(all[n], name) { n += 1 } }
         at = if n < of.len() { of[n] } else { NOWHERE_K }
+        // Many of .NET's assemblies only say in which one a type is now.
+        if isNets(name) && (at == NOWHERE_K || definitionNamed(at, t[0..bracket(t)], vm) == 0) {
+            n = 0
+            at = NOWHERE_K
+            while n < all.len() && at == NOWHERE_K { if of[n] != NOWHERE_K && isNets(all[n]) && definitionNamed(of[n], t[0..bracket(t)], vm) != 0 { at = of[n] }; n += 1 }
+        }
         if at == NOWHERE_K { return 0 }
     }
-    if t.len() > 2 && t[t.len() - 1] == ']' && t[t.len() - 2] == '[' { let e = typeByText(at, t[0..t.len() - 2], vm); return if e == 0 { 0 } else { arrayOfType(e, vm) } }
+    let last = if t.len() > 1 { t[t.len() - 1] } else { 0u8 }
+    if last == '&' || last == '*' { let e = typeByText(at, t[0..t.len() - 1], coreToo && comma == text.len(), vm); return if e == 0 { 0 } else { newType(if last == '&' { R_BYREF } else { R_POINTER }, e, 0, [], vm) } }
+    // `[]`, `[*]`, or a comma for each further dimension.
+    let from = t.len() - 1
+    if last == ']' {
+        while from > 0 && (t[from - 1] == ',' || t[from - 1] == '*') { from -= 1 }
+        if from > 1 && t[from - 1] == '[' {
+            let e = typeByText(at, t[0..from - 1], coreToo && comma == text.len(), vm)
+            let n = (t.len() - 1 - from).to_u32()
+            return if e == 0 { 0 } else if n == 0 { arrayOfType(e, vm) } else { arrayWith(e, if t[from] == '*' { 1 } else { n + 1 }, vm) }
+        }
+    }
     let open: u64 = 0
     while open < t.len() && t[open] != '[' { open += 1 }
     let core = of[assemblyNamed("System.Private.CoreLib")]
     let d = definitionNamed(at, t[0..open], vm)
-    if d == 0 && comma == text.len() && core != NOWHERE_K { d = definitionNamed(core, t[0..open], vm) }
+    if d == 0 && coreToo && comma == text.len() && core != NOWHERE_K { d = definitionNamed(core, t[0..open], vm) }
     if d == 0 || open == t.len() { return d }
     let l = t[open + 1..t.len() - 1]
     let args: Vec<u32> = Vec.new()
     while l.len() > 0 {
         let n = outside(l, ',')
         let x = trimmed(l[0..n])
-        let a = typeByText(at, if x.len() > 1 && x[0] == '[' { x[1..x.len() - 1] } else { x }, vm)
+        let a = typeByText(at, if x.len() > 1 && x[0] == '[' { x[1..x.len() - 1] } else { x }, coreToo && comma == text.len(), vm)
         if a == 0 { return 0 }
         args.push(a)
         l = if n < l.len() { l[n + 1..l.len()] } else { l[l.len()..l.len()] }
     }
+    if argumentsOf(d, vm).len() != args.len() { missing("the name of a generic type with another number of arguments") }
     genericWith(d, args.view_of(), vm)
 }
+/// Whether an assembly is one of .NET's own.
+fn isNets(name: [u8]) -> bool { name.len() > 7 && sameLetters(name[0..7], "System.") || sameLetters(name, "System") || sameLetters(name, "mscorlib") || sameLetters(name, "netstandard") }
+/// Where the name of a type ends and arguments, dimensions, or the signs for an address begin.
+fn bracket(t: [u8]) -> u64 { let i: u64 = 0; while i < t.len() && t[i] != '[' && t[i] != '&' && t[i] != '*' { i += 1 }; i }
 @overflow(wrap) fn definitionNamed(k: u32, t: [u8], vm: VM) -> u32 needs { Os } {
     if k == NOWHERE_K { return 0 }
     let end = outside(t, '+')
@@ -79,7 +105,7 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
     s.at += 1
     let b: Vec<u8> = Vec.new()
     let _ = s.text(vm, mut b)
-    let c = typeByText(k, b.view_of(), vm)
+    let c = typeByText(k, b.view_of(), true, vm)
     if c == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
     c
 }
@@ -90,7 +116,7 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
     if c == C_Type {
         let b: Vec<u8> = Vec.new()
         if !s.text(vm, mut b) { return 0 }
-        let t = typeByText(s.k, b.view_of(), vm)
+        let t = typeByText(s.k, b.view_of(), true, vm)
         if t == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
         return typeOf(t).r
     }
@@ -174,7 +200,7 @@ fn trimmed(t: [u8]) -> [u8] { let a: u64 = 0; while a < t.len() && t[a] == ' ' {
     if e != 0x55 { return Coded { kind: e, list: 0, number: 0 } }
     let b: Vec<u8> = Vec.new()
     let _ = s.text(vm, mut b)
-    let c = typeByText(s.k, b.view_of(), vm)
+    let c = typeByText(s.k, b.view_of(), true, vm)
     if c == 0 { put(mut b, ", a type in an attribute"); missing(b.view_of()) }
     let number = (kindOfType(c, vm) >> K_ELEMENT_AT) & 0x1f
     let t = newText8(b.view_of(), vm, mut th)?.r
@@ -292,8 +318,29 @@ fn sameText(t: u32, want: [u8], vm: VM) -> bool { let b: Vec<u8> = Vec.new(); (S
 /// Every attribute that a compiler let somebody write is visible where it stands.
 /// .NET: QCall!RuntimeMethodHandle_IsCAVisibleFromDecoratedType
 pub fn attributeVisible(a: QCallTypeHandle, m: RuntimeMethodHandleInternal, t: QCallTypeHandle, from: QCallModule) -> i32 { 1 }
-/// Whether a type has an attribute, by the tables.
-@overflow(wrap) fn attributeIn(c: u32, want: u32, vm: VM) -> bool needs { Os } {
+/// What `[AttributeUsage]` of an attribute says about classes below the one that has it. Without that they have it, too.
+@overflow(wrap) fn isInherited(a: u32, vm: VM) -> bool needs { Os } {
+    let (k, row) = homeWith(a, vm)
+    let r = firstRow(k, T_ATTRIBUTE, 0, row, 5, vm)
+    while r <= rowsIn(k, T_ATTRIBUTE) && cell(k, T_ATTRIBUTE, r, 0, vm) >> 5 == row {
+        if cell(k, T_ATTRIBUTE, r, 0, vm) & 31 == 3 {
+            let v = cell(k, T_ATTRIBUTE, r, 1, vm)
+            let p = if v & 7 == 2 { ownerIn(k, T_DEF, 5, v >> 3, vm) << 3 } else { cell(k, T_MEMBER, v >> 3, 0, vm) }
+            let t = if p & 7 == 0 { T_DEF } else if p & 7 == 1 { T_REF } else { 0u32 }
+            if t != 0 && nameIs(k, cell(k, t, p >> 3, 1, vm), "AttributeUsageAttribute", vm) {
+                let (at, _) = blobAt(k, cell(k, T_ATTRIBUTE, r, 2, vm), vm)
+                let s = Cursor { at: at + 6, k: k }
+                let n = s.bits(2, vm)
+                while n > 0 { s.at += 2; let b: Vec<u8> = Vec.new(); let _ = s.text(vm, mut b); let x = s.next(vm) != 0; if std.bytes.eq(b.view_of(), "Inherited") { return x }; n -= 1 }
+                return true
+            }
+        }
+        r += 1
+    }
+    true
+}
+/// Whether a type has an attribute, by the tables. `own` is false for a class above the one that somebody asked about.
+@overflow(wrap) fn attributeIn(c: u32, want: u32, own: bool, vm: VM) -> bool needs { Os } {
     let (k, row) = homeWith(c, vm)
     if row == 0 { return false }
     let r = firstRow(k, T_ATTRIBUTE, 0, row, 5, vm)
@@ -301,7 +348,7 @@ pub fn attributeVisible(a: QCallTypeHandle, m: RuntimeMethodHandleInternal, t: Q
         if cell(k, T_ATTRIBUTE, r, 0, vm) & 31 == 3 {
             let v = cell(k, T_ATTRIBUTE, r, 1, vm)
             let a = if v & 7 == 2 { typeInRow(k, ownerIn(k, T_DEF, 5, v >> 3, vm), vm) } else { namedType(memberRef((startAtOf(k, 2) + (v >> 3) * 2).to_u64()), vm) }
-            if a != 0 && typeCasts(a, want, 0, vm) { return true }
+            if a != 0 && typeCasts(a, want, 0, vm) && (own || isInherited(a, vm)) { return true }
         }
         r += 1
     }

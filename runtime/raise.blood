@@ -8,13 +8,14 @@ namespace sdafny
 // uses: System.OverflowException..ctor()
 // uses: System.ArrayTypeMismatchException..ctor()
 // uses: System.ArithmeticException..ctor()
-// uses: System.OutOfMemoryException..ctor()
 // uses: System.OutOfMemoryException..ctor(System.String)
+// uses: System.OverflowException..ctor(System.String)
 // uses: System.InvalidCastException..ctor(System.String)
 // uses: System.TypeInitializationException..ctor(System.String,System.Exception)
 // uses virtual: System.Object.ToString()
 
 // place: EXCEPTION_TRACE System.Exception._stackTrace
+// place: EXCEPTION_RESULT System.Exception._HResult
 
 /// The object of an exception that arrived in a handler. It stays alive at the place `at` of the frame.
 /// From then on it says that somebody has thrown it. .NET puts the call stack into that field; here it only must not be null, so the object itself is there.
@@ -24,7 +25,7 @@ pub fn VM.hold(vm: VM, e: Ex, at: u32, mut th: Th) -> Ex needs { Os } {
     vm.putL(r, EXCEPTION_TRACE, r)
     Ex { v: r.to_u64() }
 }
-/// Makes the object. If that fails too, it is the exception which said so.
+/// Makes the object. If that fails too, it is the exception which said so. Without any memory it is the one that is there since the beginning.
 fn raised(e: Ex, vm: VM, mut th: Th) -> u32 needs { Os } {
     let x = e
     let n: u32 = 0
@@ -33,8 +34,7 @@ fn raised(e: Ex, vm: VM, mut th: Th) -> u32 needs { Os } {
         try { return made(x, vm, mut th)? } catch { y => { th.sp = sp; if (y.v >> 63) == 0 { return y.ref() }; x = y } }
         n += 1
     }
-    died("There is not even memory for an exception.\n")
-    0
+    vm.ld(G_NO_ROOM)
 }
 fn made(e: Ex, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
     let a = (e.v >> 4).to_u32() & CLASS_MASK
@@ -47,19 +47,23 @@ fn made(e: Ex, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
         EX_STORE => ArrayTypeMismatchException.new(vm, mut th)?.r,
         EX_FINITE => ArithmeticException.new(vm, mut th)?.r,
         EX_LENGTH => OutOfMemoryException.new_String(newText8("Array dimensions exceeded supported range.", vm, mut th)?, vm, mut th)?.r,
+        EX_LONG => OverflowException.new_String(newText8("Array dimensions exceeded supported range.", vm, mut th)?, vm, mut th)?.r,
         EX_CAST => {
             let t: Vec<u8> = Vec.new()
             put(mut t, "Unable to cast object of type '")
-            typeName(a, mut t)
+            nameForCast(a, mut t)
             put(mut t, "' to type '")
-            typeName(b, mut t)
+            nameForCast(b, mut t)
             put(mut t, "'.")
             InvalidCastException.new_String(newText8(t.view_of(), vm, mut th)?, vm, mut th)?.r
         },
         EX_METHOD => { let t: Vec<u8> = Vec.new(); put(mut t, "a method of "); typeName(a, mut t); missing(t.view_of()); 0 },
-        _ => OutOfMemoryException.new(vm, mut th)?.r,
+        _ => noRoom(vm, mut th)?,
     }
 }
+// makes: System.OutOfMemoryException
+/// .NET makes this one without its constructor, so its message is the general one: see `CreatePreallocatedException` in appdomain.cpp.
+fn noRoom(vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } { let r = alloc(C_OutOfMemoryException, fact(C_OutOfMemoryException, F_SIZE), vm, mut th)?; vm.putI(r, EXCEPTION_RESULT, -2147024882); r }
 pub fn put(mut t: Vec<u8>, b: [u8]) { for x in b { t.push(x) } }
 
 /// The initializer of a class has failed. Whoever uses the class gets the same exception from then on.
@@ -67,7 +71,8 @@ pub fn initFailed(flag: u32, cls: u32, e: Ex, vm: VM, mut th: Th) -> Ex needs { 
     let sf = th.enter(2, vm)
     let x = vm.hold(e, sf, mut th)
     let t: Vec<u8> = Vec.new()
-    typeName(cls, mut t)
+    let d: [u32] = CLASS_DEFS
+    ownName(d[cls.to_u64() * 2], mut t)
     let r = try { let s = newText8(t.view_of(), vm, mut th)?; TypeInitializationException.new_String_Exception(s, Exception { r: x.ref() }, vm, mut th)?.r } catch { y => vm.hold(y, sf + 1, mut th).ref() }
     // A handle keeps it, and the word behind the flag says which one.
     let h = try { newHandle(r, HANDLE_NORMAL, 0, vm)? } catch { y => 0i64 }
@@ -82,6 +87,8 @@ fn badType(flag: u32, vm: VM) -> Ex { Ex { v: vm.ld(vm.ld(flag + 1)).to_u64() } 
 pub fn uncaught(e: Ex, vm: VM, mut th: Th) needs { Os } {
     let sf = th.enter(4, vm)
     let x = vm.hold(e, sf, mut th)
+    // `DefaultCatchHandler` in excep.cpp
+    if vm.cls(x.ref()) == C_OutOfMemoryException { write(2, "Out of memory.\n"); Os.abort() }
     let s = try { Object.ToString_v(Object { r: x.ref() }, vm, mut th)? } catch { y => Str.null }
     let t: Vec<u8> = Vec.new()
     put(mut t, "Unhandled exception. ")

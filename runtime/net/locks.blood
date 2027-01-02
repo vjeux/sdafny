@@ -3,14 +3,23 @@ namespace sdafny
 // `lock`, and what threads do for a moment.
 
 // uses: System.Threading.SynchronizationLockException..ctor()
-// uses: System.ArgumentNullException..ctor(System.String)
+// uses: System.ArgumentNullException..ctor()
+// uses: System.ArgumentOutOfRangeException..ctor()
 /// .NET: System.Threading.Monitor.Enter(System.Object)
-@inline(always) pub fn monitorEnter(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; th.lock(o.r, vm) }
-@cold fn nullLock(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ArgumentNullException.new_String(newText8("obj", vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
+@inline(always) pub fn monitorEnter(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; if !vm.cas(o.r + 1, 0, th.id) { entered(o.r, vm, mut th)? } }
+/// Waits for a lock. Somebody can call `Interrupt` then.
+fn entered(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if th.lockOr(o, -1, true, vm) == L_STOPPED { fail interrupted(vm, mut th) } }
+@cold fn nullLock(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ArgumentNullException.new(vm, mut th)?.r) } catch { e => e } }
 /// .NET: System.Threading.Monitor.ReliableEnter(System.Object,System.Boolean&)
-@inline(always) pub fn monitorEnterMark(o: Object, mut taken: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; th.lock(o.r, vm); taken = true }
+@inline(always) pub fn monitorEnterMark(o: Object, mut taken: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; if !vm.cas(o.r + 1, 0, th.id) { entered(o.r, vm, mut th)? }; taken = true }
 /// .NET: System.Threading.Monitor.ReliableEnterTimeout(System.Object,System.Int32,System.Boolean&)
-@overflow(wrap) pub fn monitorTry(o: Object, ms: i32, mut taken: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; taken = th.lockSlow(o.r, if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm) }
+@overflow(wrap) pub fn monitorTry(o: Object, ms: i32, mut taken: bool, vm: VM, mut th: Th) needs { Os } fails { Ex } {
+    if o.r == 0 { fail nullLock(vm, mut th) }
+    if ms < -1 { fail (try { thrown(ArgumentOutOfRangeException.new(vm, mut th)?.r) } catch { e => e }) }
+    let r = th.lockOr(o.r, if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, true, vm)
+    if r == L_STOPPED { fail interrupted(vm, mut th) }
+    taken = r == L_MINE
+}
 /// .NET: System.Threading.Monitor.Exit(System.Object)
 @inline(always) pub fn monitorExit(o: Object, vm: VM, mut th: Th) needs { Os } fails { Ex } { if o.r == 0 { fail nullLock(vm, mut th) }; if !th.unlock(o.r, vm) { fail notOwner(vm, mut th) } }
 @cold fn notOwner(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(SynchronizationLockException.new(vm, mut th)?.r) } catch { e => e } }
@@ -42,4 +51,4 @@ pub fn spinsMost() -> i32 { 7 }
 /// .NET: QCall!ThreadNative_YieldThread
 pub fn threadYield(vm: VM, mut th: Th) -> i32 needs { Os } { th.outside(vm); Os.giveWay(); th.inside(vm); 1 }
 /// .NET: System.Threading.Thread.SleepInternal(System.Int32)
-@overflow(wrap) pub fn threadSleep(ms: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if ms == 0 { let _ = threadYield(vm, mut th); return () }; if th.sleep(if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm) == W_STOPPED { fail interrupted(vm, mut th) } }
+@overflow(wrap) pub fn threadSleep(ms: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } { if vm.t(th.id, T_INTERRUPT) != 0 { fail interrupted(vm, mut th) }; if ms == 0 { let _ = threadYield(vm, mut th); return () }; if th.sleep(if ms < 0 { -1 } else { ms.to_i64() * 1000000 }, vm) == W_STOPPED { fail interrupted(vm, mut th) } }

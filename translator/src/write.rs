@@ -637,7 +637,7 @@ fn types(p: &Program) -> String {
                 None => format!("{}.get(vm, o, {HEAD})", p.names.ty(u)),
             };
             writeln!(s, "pub fn {n}.box(v: {n}, cls: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{ if v.{h} {{ {of} }} else {{ Object.null }} }}").unwrap();
-            writeln!(s, "pub fn {n}.open(vm: VM, r: u32, cls: u32) -> {n} fails {{ Ex }} {{ if r == 0 {{ return {n}.zero }}; let o = vm.unbox(r, cls)?.o; {n} {{ {h}: true, {v}: {read} }} }}").unwrap();
+            writeln!(s, "pub fn {n}.open(vm: VM, o: u32, cls: u32, whole: u32) -> {n} fails {{ Ex }} {{ if o == 0 {{ return {n}.zero }}; if vm.cls(o) != cls {{ fail vm.badCast(o, whole) }}; {n} {{ {h}: true, {v}: {read} }} }}").unwrap();
             s.push_str(&keep_box(p, t));
         } else {
             writeln!(s, "@overflow(wrap) pub fn {n}.box(v: {n}, cls: u32, vm: VM, mut th: Th) -> Object needs {{ Os }} fails {{ Ex }} {{ let r = alloc(cls, {}, vm, mut th)?; {n}.put(vm, r, {HEAD}, v); published(); Object {{ r: r }} }}", layout::object(t)).unwrap();
@@ -766,7 +766,7 @@ fn tables(p: &Program, used: &HashSet<String>) -> String {
         }
         let parent = t.above().and_then(|x| p.ids.get(&x)).copied().unwrap_or(0);
         let elem = match t.0.k {
-            Kind::Array(e) | Kind::Multi(e, _) => p.ids.get(&e).copied().unwrap_or(0),
+            Kind::Array(e) | Kind::Multi(e, _) | Kind::ByRef(e) | Kind::Ptr(e) => p.ids.get(&e).copied().unwrap_or(0),
             _ => 0,
         };
         let class = i > 0 && matches!(t.0.k, Kind::Def(..)) && !t.is_interface() && !t.is_delegate() && !t.is_value();
@@ -786,7 +786,7 @@ fn tables(p: &Program, used: &HashSet<String>) -> String {
         }
         let more = more | (object && t.has_finalizer()) as u32 * (1 << 23 | (t.chain().any(|c| c.is_def("System.Runtime.ConstrainedExecution", "CriticalFinalizerObject")) as u32) << 22);
         let bits = t.is_value() && object && layout::plain(*t);
-        if t.is_struct() && object && !bits && !layout::own_equality(*t, false) {
+        if t.is_struct() && object && !bits {
             structs.extend([id, struct_fields.len() as u32 / 3]);
             for (_, f, at) in &layout::layout(*t).fields {
                 struct_fields.extend([*at, if f.is_ref() { 0 } else { element_kind(*f) }, id_of(Some(*f))]);
@@ -1230,7 +1230,7 @@ pub fn main(p: &Program, all: &[Vec<Meth>], one: bool) -> String {
         s.push_str("/// The method that the program begins with.\npub fn programMain(args: Arr, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {\n");
         let m = all[0][0];
         let e = call(m, "    ", &mut s);
-        s.push_str(&if m.sig().ret.is_void() { format!("    {e}\n    0\n}}\n") } else { format!("    {e}\n}}\n") });
+        s.push_str(&if m.sig().ret.is_void() { format!("    {e}\n    exitCode(vm)\n}}\n") } else { format!("    {e}\n}}\n") });
         return s;
     }
     // Tests: each one is a method that gives a number, or several that give 100 or nothing.
@@ -1244,7 +1244,7 @@ pub fn main(p: &Program, all: &[Vec<Meth>], one: bool) -> String {
         for m in l {
             let e = call(*m, "    ", &mut s);
             if l.len() == 1 && m.0.def.attributes("FactAttribute").is_empty() {
-                writeln!(s, "    {}", if m.sig().ret.is_void() { format!("{e}\n    0") } else { e }).unwrap();
+                writeln!(s, "    {}", if m.sig().ret.is_void() { format!("{e}\n    exitCode(vm)") } else { e }).unwrap();
             } else if m.sig().ret == Ty::prim(Prim::I4) {
                 writeln!(s, "    let r: i32 = {e}\n    if r != 100 {{ return r }}").unwrap();
             } else {
@@ -1371,6 +1371,13 @@ fn names(p: &Program) -> String {
     s.push_str(&numbers("ENUM_NAMES", &enum_names));
     s.push_str(&table("ENUM_VALUES", "u64", enum_values.iter().chain([&0]).map(|b| b.to_string())));
     s.push_str(&bytes("DEF_TEXT", &text));
+    // Streams with the old way of reading (1) or writing (2) in the background as their own.
+    let stream = Ty::named("System.IO", "Stream");
+    let old = p.classes.iter().enumerate().skip(1).filter(|(_, t)| matches!(t.0.k, Kind::Def(..)) && !t.is_interface() && t.fits(stream)).flat_map(|(i, t)| {
+        let own = |names: [&str; 2]| t.slots().iter().any(|s| s.decl.0.owner == stream && names.contains(&s.decl.name()) && s.runs.0.owner != stream);
+        [i as u32, own(["BeginRead", "EndRead"]) as u32 | (own(["BeginWrite", "EndWrite"]) as u32) << 1]
+    }).collect::<Vec<u32>>();
+    s.push_str(&numbers("OLD_STREAMS", &old.chunks(2).filter(|x| x[1] != 0).flatten().copied().chain([0, 0]).collect::<Vec<_>>()));
     for (n, l) in natives::texts_on() {
         let w = l.iter().map(|x| x.len()).max().unwrap_or(0);
         let all = l.iter().flat_map(|x| (0..w).map(move |i| x.get(i).cloned().flatten()));

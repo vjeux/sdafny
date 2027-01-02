@@ -58,6 +58,35 @@ pub fn Str.utf8(s: Str, vm: VM, mut out: Vec<u8>) { let u: Vec<u16> = Vec.new();
     while i < end { if !first { out.push(',') }; first = false; typeName(args[i.to_u64()], mut out); i += 1 }
     out.push(']')
 }
+/// The name of a type as .NET's own code in C++ writes it when a cast fails: without the types around it and then also without the namespace, but its arguments with all of that.
+@overflow(wrap) pub fn nameForCast(c: u32, mut out: Vec<u8>) {
+    if c == 0 || c >= CLASS_COUNT { put(mut out, "?"); return () }
+    let d: [u32] = CLASS_DEFS
+    let k = c.to_u64() * 2
+    let def = d[k]
+    if def >= 0xffffff00 {
+        nameForCast(fact(c, F_ELEM), mut out)
+        let n = def & 0xff
+        if n == 0xfe { out.push('&') } else if n == 0xff { out.push('*') } else { dimensions(n, mut out) }
+        return ()
+    }
+    ownName(def, mut out)
+    let args: [u32] = CLASS_ARGS
+    let i = d[k + 1]
+    let end = d[k + 3]
+    if i == end { return () }
+    out.push('[')
+    let first = true
+    while i < end { if !first { out.push(',') }; first = false; typeName(args[i.to_u64()], mut out); i += 1 }
+    out.push(']')
+}
+/// The name of a definition, with its namespace if no other type is around it.
+@overflow(wrap) pub fn ownName(def: u32, mut out: Vec<u8>) {
+    let f: [u32] = DEF_FACTS
+    let t: [u8] = DEF_TEXT
+    let k = def.to_u64() * 8
+    if f[k + 4] == 0 { defName(def, mut out) } else { put(mut out, t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()]) }
+}
 /// `[]` or `[,]`. An array with one dimension that need not begin at 0 is `[*]`.
 @overflow(wrap) pub fn dimensions(n: u32, mut out: Vec<u8>) {
     out.push('[')
@@ -107,11 +136,13 @@ pub fn Str.utf8(s: Str, vm: VM, mut out: Vec<u8>) { let u: Vec<u16> = Vec.new();
     let n = f[d[k.to_u64() * 2].to_u64() * 8 + 6].to_u64() * 2
     put(mut out, t[a[n].to_u64()..(a[n] + a[n + 1]).to_u64()])
 }
+/// The name of a type. What means something else there has a stroke in front of it: the compiler puts the names of interfaces into those of some classes, with a comma between their arguments.
+@overflow(wrap) pub fn putEscaped(t: [u8], mut out: Vec<u8>) { for c in t { if c == ',' || c == '[' || c == ']' || c == '&' || c == '*' || c == '+' || c == '\\' { out.push('\\') }; out.push(c) } }
 /// The name of a definition with that of its namespace, or of the type around it.
 @overflow(wrap) pub fn defName(def: u32, mut out: Vec<u8>) {
     let f: [u32] = DEF_FACTS
     let t: [u8] = DEF_TEXT
     let k = def.to_u64() * 8
     if f[k + 4] != 0 { defName(f[k + 4] - 1, mut out); out.push('+') } else if f[k + 3] != 0 { put(mut out, t[f[k + 2].to_u64()..(f[k + 2] + f[k + 3]).to_u64()]); out.push('.') }
-    put(mut out, t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()])
+    putEscaped(t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()], mut out)
 }

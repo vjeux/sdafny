@@ -185,6 +185,10 @@ impl Builder {
             }
         }
         let o = self.make(ty, Op::Load(p, volatile), vec![]);
+        // An address that comes out of a field stays one. As a number it would lose its object, and the collector would not see that somebody needs it.
+        if let Kind::ByRef(t) = ty.0.k {
+            return Self::at(o, t);
+        }
         Val::Op(o, plain(ty))
     }
     fn store(&mut self, p: Place, ty: Ty, v: Val, volatile: bool) {
@@ -1213,10 +1217,11 @@ impl Builder {
         let i = self.number(i, Prim::I);
         let a = self.pop();
         let a = self.to(a, Ty::array(t));
+        // .NET looks at the index first.
+        let o = self.make(Ty::byref(t), Op::ElemAddr(t), vec![a.clone(), i]);
         if t.is_ref() && !self.readonly && !t.tdef().is_some_and(|d| d.sealed()) {
-            self.act(Op::Exactly(t), vec![a.clone()]);
+            self.act(Op::Exactly(t), vec![a]);
         }
-        let o = self.make(Ty::byref(t), Op::ElemAddr(t), vec![a, i]);
         Place { base: Base::Loc(o, t), path: vec![] }
     }
     fn elem_type(&self, said: Option<Prim>, below: usize) -> Ty {
@@ -1439,7 +1444,8 @@ impl Builder {
                     // What the stack has: 32 bits, which count as a number without a sign if they get longer without one.
                     let no_sign = if exact { un } else { matches!(to, Prim::U8 | Prim::U) };
                     let s = if no_sign { unsigned(stacked(from)) } else { stacked(from) };
-                    if exact || stacked(from) == Prim::I4 && stacked(to) == Prim::I8 {
+                    // `conv.r4` and `conv.r8` see a number with a sign, whatever it was before: only `conv.r.un` takes it as one without.
+                    if exact || stacked(from) == Prim::I4 && stacked(to) == Prim::I8 || matches!(to, Prim::R4 | Prim::R8) && matches!(from, Prim::U8 | Prim::U) {
                         o = self.convert(o, from, s);
                         from = s;
                     }
@@ -2065,6 +2071,10 @@ impl Builder {
         let vals = self.stack.split_off(self.stack.len() - takes.len());
         if t.is_delegate() {
             let Val::Func(f, virt) = vals[1] else { return self.missing("a delegate for an unknown method") };
+            // Who calls a delegate does not know what it stands for. So the class has to be there before, as for a call.
+            if f.0.def.is_static() && self.m.0.owner != f.0.owner && exact_start(f.0.owner) {
+                self.start(f.0.owner);
+            }
             let o = self.to(vals[0].clone(), Ty::object());
             // Nobody overrides a method of a struct.
             let o = self.make(t, Op::Delegate(t, f, virt && !f.0.owner.is_value()), vec![o]);

@@ -48,6 +48,8 @@ pub struct Emit<'a> {
     count: u32,
     /// Lines that have to follow the statement: a variable of one class was lent as one of another.
     pub after: Vec<String>,
+    /// How many `try` the code is in.
+    pub watched: u32,
 }
 
 /// The letter for the functions that read and write such a value.
@@ -187,6 +189,7 @@ pub fn function(p: &Program, f: Fun, texts: &[String]) -> String {
         caught: vec![],
         count: 0,
         after: vec![],
+        watched: 0,
     };
     let _ = texts;
     e.whole()
@@ -639,7 +642,9 @@ impl<'a> Emit<'a> {
             if regions[*h].part == Part::Finally {
                 self.line(&format!("let x{n}: Ex = NO_EX"));
                 self.line("try {");
+                self.watched += 1;
                 self.inner(b);
+                self.watched -= 1;
                 self.line(&format!("}} catch {{ {e} => {{"));
                 self.depth += 1;
                 self.line(&format!("th.sp = sf + {}", self.frame));
@@ -656,7 +661,9 @@ impl<'a> Emit<'a> {
             }
         }
         self.line("try {");
+        self.watched += 1;
         self.inner(b);
+        self.watched -= 1;
         self.line(&format!("}} catch {{ {e} => {{"));
         self.depth += 1;
         self.line(&format!("th.sp = sf + {}", self.frame));
@@ -708,7 +715,17 @@ impl<'a> Emit<'a> {
                 }
                 Part::Filter(v, _) => {
                     self.line("if which == 0 {");
+                    // An exception in the condition of a handler ends there, and counts as "no".
+                    let fails = self.can_fail(when);
+                    if fails {
+                        self.depth += 1;
+                        self.line("try {");
+                    }
                     self.handler(v, &o, when);
+                    if fails {
+                        self.line(&format!("}} catch {{ _ => {{ ok = false; th.sp = sf + {} }} }}", self.frame));
+                        self.depth -= 1;
+                    }
                     self.line(&format!("    if ok {{ which = {} }}", i + 1));
                     self.line("}");
                     self.line(&format!("if which == {} {{", i + 1));

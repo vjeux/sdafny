@@ -327,9 +327,9 @@ impl TDef {
     pub fn attribute_types(&self) -> Vec<Ty> {
         self.module.attribute_types((TYPE_DEF as u32) << 24 | self.row)
     }
-    /// Whether a class that extends one with this attribute has it, too: nothing or `true` for the setting `Inherited` of its `[AttributeUsage]`.
+    /// Whether a class that extends one with this attribute has it, too: nothing or `true` for the setting `Inherited` of its `[AttributeUsage]`. What a class above it says does not count.
     pub fn inherited(&'static self) -> bool {
-        self.own().chain().find_map(|t| t.tdef()?.attributes("AttributeUsageAttribute").first().copied()).is_none_or(|v| !v.windows(10).any(|w| &w[..9] == b"Inherited" && w[9] == 0))
+        self.attributes("AttributeUsageAttribute").first().is_none_or(|v| !v.windows(10).any(|w| &w[..9] == b"Inherited" && w[9] == 0))
     }
 }
 
@@ -1405,6 +1405,10 @@ impl Ty {
         self.0.slots.get_or_init(|| {
             let mut v: Vec<Slot> = self.parent().map(|p| p.slots().to_vec()).unwrap_or_default();
             let Kind::Def(d, args) = self.0.k else { return v };
+            // Which method overrides which one is settled for the definition: in `B<U> : A<U>`, `F(U)` stays another one than `F(int)`, also in a `B<int>`.
+            if !args.is_empty() && self != d.own() {
+                return d.own().slots().iter().map(|s| Slot { decl: s.decl.with(args, &[]), runs: s.runs.with(args, &[]), also: s.also.clone() }).collect();
+            }
             for m in d.methods.iter().filter(|m| m.is_virtual() && !m.is_static()) {
                 let me = Meth::open(m, self);
                 let old = if m.flags & NEWSLOT == 0 { v.iter().rposition(|s| s.runs.0.def.name == m.name && s.runs.sig() == me.sig()) } else { None };
@@ -1457,6 +1461,8 @@ impl Ty {
         if let (Kind::Array(e), Some(d)) = (self.0.k, m.0.owner.tdef()) {
             if d.params == 1 && d.ns == "System.Collections.Generic" {
                 let h = core().find("System", "SZArrayHelper").unwrap();
+                // As in .NET, a `uint[]` that stands for an `IEnumerable<int>` has an enumerator for `int`. Code for classes gets to know the elements from the array.
+                let e = if e.is_value() { m.0.owner.args()[0] } else { e };
                 return h.methods.iter().find(|x| x.name == m.0.def.name).map(|x| Meth::new(x, Ty::def(h, &[]), &[e]));
             }
         }
@@ -1468,7 +1474,7 @@ impl Ty {
                     .iter()
                     .find(|(_, decl)| decl.0.def == m.0.def && decl.0.owner.with(args, &[]) == i)
                     .map(|(b, _)| Meth::open(b.0.def, b.0.owner.with(args, &[])))
-                    .or_else(|| if k.declared().contains(&i) { k.public_virtual(Meth::open(m.0.def, i)) } else { None })
+                    .or_else(|| k.implements(m.0.def, i))
             };
             // What a class names itself comes in the order of its declaration, those of its interfaces included.
             let found = what(m.0.owner).or_else(|| k.interfaces().iter().filter(|i| **i != m.0.owner && i.varies(m.0.owner)).find_map(|i| what(*i)));
@@ -1477,34 +1483,92 @@ impl Ty {
                 return (!f.0.def.is_abstract()).then(|| Meth::new(f.0.def, f.0.owner, m.0.args));
             }
         }
-        let has = self.interfaces();
-        let i = if has.contains(&m.0.owner) { m.0.owner } else { *has.iter().find(|i| i.varies(m.0.owner))? };
-        self.runs_default(Meth::open(m.0.def, i), m.0.args)
+        self.runs_default(Meth::open(m.0.def, m.0.owner), m.0.args)
     }
-    /// A public virtual method of a class, or of those that it extends, with the name and signature of another.
-    fn public_virtual(self, want: Meth) -> Option<Meth> {
-        self.chain().find_map(|k| {
-            let d = k.tdef()?;
-            d.methods.iter().filter(|m| m.is_virtual() && !m.is_static() && m.public() && m.name == want.0.def.name).map(|m| Meth::open(m, k)).find(|m| m.sig() == want.sig())
+    /// The method of a class or of one above it that stands for one of an interface by its name, if the class has something to say about that: `MethodTableBuilder::PlaceInterfaceMethods` in .NET.
+    fn implements(self, want: &'static MDef, i: Ty) -> Option<Meth> {
+        let Kind::Def(d, args) = self.0.k else { return None };
+        // The signatures are compared in terms of the definition. In a `C<int> : I<int>`, `F(int)` is another one than `F(T)`.
+        let own = d.own();
+        let open = own.declared().into_iter().find(|x| x.with(args, &[]) == i);
+        let above = own.parent().filter(|p| p.interfaces().iter().any(|x| x.with(args, &[]) == i));
+        let (to, named) = match (open, above) {
+            (Some(x), _) => (x, d.interfaces().iter().any(|n| n.with(args, &[]) == i)),
+            // What an abstract class has left open.
+            (None, Some(p)) if p.tdef()?.is_abstract() => (*p.interfaces().iter().find(|x| x.with(args, &[]) == i)?, false),
+            _ => return None,
+        };
+        let to = Meth::open(want, to);
+        let of = |k: Ty| k.tdef()?.methods.iter().filter(|m| m.is_virtual() && !m.is_static() && m.public() && m.name == want.name).map(|m| Meth::open(m, k)).find(|m| m.sig() == to.sig());
+        // One that the class above has already is only looked for again if the class names it, and then only in the class itself.
+        let found = match above {
+            Some(p) if !named && (!p.tdef()?.is_abstract() || p.with(args, &[]).runs_in_class(want, i)) => None,
+            Some(_) => of(own),
+            None => own.chain().find_map(of),
+        };
+        found.map(|f| f.with(args, &[]))
+    }
+    /// Whether a class or one above it has something for a method of an interface.
+    fn runs_in_class(self, m: &'static MDef, i: Ty) -> bool {
+        self.chain().any(|k| {
+            let Kind::Def(d, args) = k.0.k else { return false };
+            d.impls().iter().any(|(_, decl)| decl.0.def == m && decl.0.owner.with(args, &[]) == i) || k.implements(m, i).is_some()
         })
     }
-    /// What the interfaces themselves have for a method that no class has.
+    /// What the interfaces themselves have for a method that no class has: `MethodTable::FindDefaultInterfaceImplementation` in .NET. First for the very interface, then for one that fits.
     fn runs_default(self, want: Meth, args: &[Ty]) -> Option<Meth> {
-        let mut all: Vec<(Ty, Meth)> = vec![];
-        for &i in self.interfaces() {
-            let Kind::Def(d, a) = i.0.k else { continue };
-            if i == want.0.owner && !want.0.def.is_abstract() {
-                all.push((i, want));
+        let to = want.0.owner;
+        let has = |i: Ty, varied: bool| -> Option<Meth> {
+            let Kind::Def(d, a) = i.0.k else { return None };
+            if i == to || varied && i.varies(to) {
+                return (!want.0.def.is_abstract()).then(|| Meth::open(want.0.def, i));
             }
-            for (body, decl) in d.impls() {
-                if decl.0.def == want.0.def && decl.0.owner.with(a, &[]) == want.0.owner {
-                    all.push((i, Meth::open(body.0.def, body.0.owner.with(a, &[]))));
+            d.impls()
+                .iter()
+                .find(|(_, decl)| decl.0.def == want.0.def && { let o = decl.0.owner.with(a, &[]); o == to || varied && o.varies(to) })
+                .map(|(body, _)| Meth::open(body.0.def, body.0.owner.with(a, &[])))
+        };
+        for varied in [false, true] {
+            if varied && to.tdef()?.variance.iter().all(|v| *v == 0) {
+                return None;
+            }
+            let mut all: Vec<Option<(Ty, Meth)>> = vec![];
+            for k in self.chain() {
+                let from = k.parent().map_or(0, |p| p.interfaces().len());
+                for &i in &k.interfaces()[from..] {
+                    let Some(m) = has(i, varied) else { continue };
+                    let (mut put, mut finer) = (true, false);
+                    for c in all.iter_mut() {
+                        let Some((o, _)) = *c else { continue };
+                        if o == i {
+                            put = false;
+                            break;
+                        }
+                        if varied && o.tdef() == i.tdef() {
+                            continue;
+                        }
+                        if i.fits(o) {
+                            *c = (!finer).then_some((i, m));
+                            (finer, put) = (true, false);
+                        } else if o.fits(i) {
+                            put = false;
+                            break;
+                        }
+                    }
+                    if put {
+                        all.push(Some((i, m)));
+                    }
                 }
             }
+            let mut left = all.into_iter().flatten();
+            let Some((i, best)) = left.next() else { continue };
+            // With several, .NET throws an `AmbiguousImplementationException`.
+            if !varied && left.any(|(o, _)| o != i) {
+                return None;
+            }
+            return (!best.0.def.is_abstract()).then(|| Meth::new(best.0.def, best.0.owner, args));
         }
-        // The one that no other one refines.
-        let best = all.iter().find(|(i, _)| !all.iter().any(|(k, _)| k != i && k.interfaces().contains(i)))?.1;
-        (!best.0.def.is_abstract()).then(|| Meth::new(best.0.def, best.0.owner, args))
+        None
     }
 
     /// The method that a type has for a static one of an interface.
@@ -1516,12 +1580,6 @@ impl Ty {
             for (body, decl) in d.impls() {
                 if decl.0.def == m.0.def && decl.0.owner.with(args, &[]) == i {
                     return Some(Meth::new(body.0.def, body.0.owner.with(args, &[]), m.0.args));
-                }
-            }
-            for s in d.methods.iter().filter(|s| s.is_static() && s.public() && s.name == m.0.def.name) {
-                let s = Meth::open(s, k);
-                if s.sig() == want.sig() {
-                    return Some(Meth::new(s.0.def, k, m.0.args));
                 }
             }
         }

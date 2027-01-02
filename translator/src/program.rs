@@ -417,7 +417,8 @@ impl Program {
         for s in u.blocks.iter().flat_map(|b| &b.stms) {
             match &s.op {
                 Op::Alloc(t) | Op::NewMulti(t) | Op::Cast(t) | Op::Is(t) | Op::IsA(t) | Op::TypeOf(t) | Op::Unbox(t) if t.0.any => v.push(Look::Class(*t)),
-                Op::Box(t) | Op::Open(t) if t.0.any => v.push(Look::Class(t.nullable_of().unwrap_or(*t))),
+                Op::Box(t) if t.0.any => v.push(Look::Class(t.nullable_of().unwrap_or(*t))),
+                Op::Open(t) if t.0.any => v.extend([Look::Class(t.nullable_of().unwrap_or(*t)), Look::Class(*t)]),
                 Op::Exactly(t) if t.0.any => v.push(Look::Class(*t)),
                 Op::NewArr(t) if t.0.any => v.push(Look::Class(Ty::array(*t))),
                 Op::Start(t) if t.0.any => v.push(Look::Statics(*t)),
@@ -875,7 +876,8 @@ impl Program {
         self.spread_effects();
         // Loops that would let the collector wait look by themselves. That changes what a function needs.
         let all: Vec<Fun> = self.r.codes.keys().copied().collect();
-        let new = parallel(&all, |f| crate::polls::missing(&self.r.codes[f].unit, |s| (self.own_fx(s) | self.call_fx(s)) & GC != 0));
+        let sure = self.looking(&all);
+        let new = parallel(&all, |f| crate::polls::missing(&self.r.codes[f].unit, |s| self.looks_now(s, &sure)));
         for (f, l) in all.into_iter().zip(new) {
             for b in l {
                 let b = &mut self.r.codes.get_mut(&f).unwrap().unit.blocks[b];
@@ -883,6 +885,35 @@ impl Program {
             }
         }
         self.spread_effects();
+    }
+    /// Whether a statement looks each time whether the collector waits, and not only if something else happens: the initializer of a class runs once, and a method can make an object in one of its branches.
+    fn looks_now(&self, s: &Stm, sure: &HashSet<Fun>) -> bool {
+        let fun = |m: Meth, f: Fun| natives::of(m).map_or_else(|| sure.contains(&self.code(f)), |n| n.fx & GC != 0);
+        match &s.op {
+            Op::Start(_) => false,
+            Op::New(m) => sure.contains(&self.code(Fun::New(*m))),
+            Op::Call(c) if c.by_class => self.slots.get(&c.m.shape()).is_some_and(|s| s.arms.iter().chain(s.exact.iter().flat_map(|e| &self.r.calls[e])).all(|(_, t)| fun(*t, Fun::Code(*t, 0)))),
+            Op::Call(c) => fun(c.m, Fun::Code(c.m, c.lent)),
+            Op::Invoke(_) => false,
+            _ => self.own_fx(s) & GC != 0,
+        }
+    }
+    /// The functions that look on every way through them: those with a frame do at their start, and the others if their first block does.
+    fn looking(&self, all: &[Fun]) -> HashSet<Fun> {
+        let framed = parallel(all, |f| {
+            let u = &self.r.codes[f].unit;
+            self.fun_fx(*f) & GC != 0 && (u.vars.iter().any(|v| v.framed) || u.regions.len() > 1 || crate::live::roots(self, *f, u).words > 0)
+        });
+        let mut sure: HashSet<Fun> = all.iter().zip(framed).filter(|x| x.1).map(|x| *x.0).collect();
+        loop {
+            let left: Vec<Fun> = all.iter().filter(|f| !sure.contains(f) && self.fun_fx(**f) & GC != 0).copied().collect();
+            let more = parallel(&left, |f| self.r.codes[f].unit.blocks[0].stms.iter().any(|s| self.looks_now(s, &sure)));
+            let n = sure.len();
+            sure.extend(left.into_iter().zip(more).filter(|x| x.1).map(|x| x.0));
+            if sure.len() == n {
+                return sure;
+            }
+        }
     }
     fn spread_effects(&mut self) {
         let mut own: HashMap<Fun, u32> = HashMap::new();

@@ -46,11 +46,11 @@ pub fn fullFence() { std.sync.fence(std.sync.Ordering.SeqCst) }
 /// .NET: System.GC._Collect(System.Int32,System.Int32)
 pub fn gcCollect(generation: i32, mode: i32, vm: VM, mut th: Th) needs { Os } { th.collect(vm) }
 /// .NET: System.GC._CollectionCount(System.Int32,System.Int32)
-pub fn gcCount(generation: i32, special: i32, vm: VM) -> i32 { vm.ldv(G_ROUNDS).to_i32() }
+pub fn gcCount(generation: i32, special: i32, vm: VM) -> i32 { if generation > 2 { 0 } else { vm.ldv(G_ROUNDS).to_i32() } }
 /// .NET: System.GC.GetMaxGeneration()
 pub fn gcMaxGeneration() -> i32 { 2 }
 /// .NET: System.GC.GetGeneration(System.Object)
-pub fn gcGeneration(o: Object) -> i32 { 0 }
+pub fn gcGeneration(o: Object, vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } { if o.r == 0 { fail nullNamed("obj", vm, mut th) }; 0 }
 /// Bytes of objects that the last collection has found, and what was used up since then.
 /// .NET: System.GC.GetTotalMemory()
 @overflow(wrap) pub fn gcTotal(vm: VM) -> i64 { ((vm.ld(G_ALIVE).to_u64() + vm.ld(G_SPENT).to_u64()) * LINE.to_u64() * 4).to_i64() }
@@ -91,10 +91,11 @@ pub fn handleCas(h: i64, new: Object, old: Object, vm: VM) -> Object { published
 pub fn pairAlloc(o: Object, second: Object, vm: VM) -> i64 fails { Ex } { newHandle(o.r, HANDLE_PAIR, second.r, vm)? }
 /// .NET: System.Runtime.DependentHandle.InternalGetTarget(System.IntPtr)
 pub fn pairFirst(h: i64, vm: VM) -> Object { Object { r: vm.ldv(slotOf(h)) } }
+/// Without a first object there is none: the collector does not keep it then, and the word can name memory that has something else in it by now.
 /// .NET: System.Runtime.DependentHandle.InternalGetDependent(System.IntPtr)
-@overflow(wrap) pub fn pairSecond(h: i64, vm: VM) -> Object { Object { r: vm.ldv(slotOf(h) + 2) } }
+@overflow(wrap) pub fn pairSecond(h: i64, vm: VM) -> Object { Object { r: if vm.ldv(slotOf(h)) != 0 { vm.ldv(slotOf(h) + 2) } else { 0 } } }
 /// .NET: System.Runtime.DependentHandle.InternalGetTargetAndDependent(System.IntPtr,System.Object&)
-@overflow(wrap) pub fn pairBoth(h: i64, mut second: Object, vm: VM) -> Object { second = Object { r: vm.ldv(slotOf(h) + 2) }; Object { r: vm.ldv(slotOf(h)) } }
+@overflow(wrap) pub fn pairBoth(h: i64, mut second: Object, vm: VM) -> Object { let first = vm.ldv(slotOf(h)); second = Object { r: if first != 0 { vm.ldv(slotOf(h) + 2) } else { 0 } }; Object { r: first } }
 /// .NET: System.Runtime.DependentHandle.InternalSetTargetToNull(System.IntPtr)
 pub fn pairEmpty(h: i64, vm: VM) { vm.stv(slotOf(h), 0) }
 /// .NET: System.Runtime.DependentHandle.InternalSetDependent(System.IntPtr,System.Object)

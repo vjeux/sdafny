@@ -370,6 +370,21 @@ impl Reach {
                     self.uses(Use::Named(f.1));
                 }
             }
+            // And its hash is that of the first field of its first field, whatever `GetHashCode` that one has.
+            let mut inner: Vec<Ty> = layout::layout(t).fields.iter().map(|f| f.1).collect();
+            while let Some(f) = inner.pop() {
+                if f.is_struct() && !f.0.any && !layout::plain(f) {
+                    for x in &layout::layout(f).fields {
+                        if x.1.is_value() && !x.1.0.any {
+                            self.uses(Use::Named(x.1));
+                            if matches!(x.1.number(), Some(Prim::R4 | Prim::R8)) {
+                                self.make(x.1);
+                            }
+                            inner.push(x.1);
+                        }
+                    }
+                }
+            }
         }
         for d in counts_as(t) {
             self.made_by_def.entry(d).or_default().push(t);

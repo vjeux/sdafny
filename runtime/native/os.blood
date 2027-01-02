@@ -31,6 +31,9 @@ pub shareable extern service Os {
     fn shared() -> u64 = "sd_shared";
     fn fork(id: u32, stack: u64) -> i32 = "sd_fork";
     fn rest() -> () = "sd_rest";
+    fn gates(n: u32) -> () = "sd_gates";
+    fn release(gate: u32) -> () = "sd_release";
+    fn acquire(gate: u32, nanos: i64) -> i32 = "sd_acquire";
     fn clear(at: u64, n: u64) -> () = "sd_clear";
     fn words(to: u64, @ptr from_: [u32], n: u64) -> () = "sd_words";
     fn move_(to: u64, from_: u64, n: u64) -> () = "sd_move";

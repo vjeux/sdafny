@@ -36,6 +36,9 @@ fn accents(text: &str) -> BTreeMap<u32, u32> {
     class.keys().chain(parts.keys()).map(|c| (*c, end(*c, false) << 8 | end(*c, true))).filter(|x| x.1 != 0).collect()
 }
 
+/// Accents that ICU 74 doesn't take for letters whose weights depend on what stands before them. Found by asking it about each one between U+0438 and U+0306, which go together across it. For those with a class of 230 or more, it makes no difference.
+const LATE: [(usize, usize); 37] = [(0x7fd, 0x7fd), (0x899, 0x89b), (0x8cf, 0x8d3), (0xc3c, 0xc3c), (0xd3b, 0xd3c), (0xeba, 0xeba), (0x1715, 0x1715), (0x1abf, 0x1ac0), (0x1ac3, 0x1ac4), (0x1aca, 0x1aca), (0x1df7, 0x1dfa), (0xa82c, 0xa82c), (0x10efd, 0x10eff), (0x10f46, 0x10f47), (0x10f4b, 0x10f4b), (0x10f4d, 0x10f50), (0x10f83, 0x10f83), (0x10f85, 0x10f85), (0x11070, 0x11070), (0x1133b, 0x1133b), (0x11442, 0x11442), (0x11446, 0x11446), (0x11839, 0x1183a), (0x1193d, 0x1193e), (0x11943, 0x11943), (0x119e0, 0x119e0), (0x11a34, 0x11a34), (0x11a47, 0x11a47), (0x11a99, 0x11a99), (0x11c3f, 0x11c3f), (0x11d42, 0x11d42), (0x11d44, 0x11d45), (0x11d97, 0x11d97), (0x11f41, 0x11f42), (0x16ff0, 0x16ff1), (0x1e4ee, 0x1e4ee), (0x1e94a, 0x1e94a)];
+
 /// The constants. `dir` is that of the runtime.
 pub fn tables(dir: &Path, table: impl Fn(&str, &str, Vec<String>) -> String) -> String {
     let file = std::fs::read(dir.join("net/icu/ucadata-unihan.icu")).unwrap();
@@ -64,6 +67,8 @@ pub fn tables(dir: &Path, table: impl Fn(&str, &str, Vec<String>) -> String) -> 
     ends.chunks(2).for_each(|x| on[x[0] as usize..x[1] as usize].fill(true));
     on[0xdc00..0xe000].fill(true);
     accents.iter().filter(|x| *x.1 > 0xff).for_each(|x| on[*x.0 as usize] = true);
+    // ICU has that set ready in `collunsafe.h`, which was last made for Unicode 8. So it misses the accents that came later, and its answers depend on that.
+    LATE.iter().for_each(|(a, b)| on[*a..=*b].fill(false));
     for lead in 0..0x400 {
         let c = 0x10000 + lead * 0x400;
         if on[c..c + 0x400].contains(&true) {

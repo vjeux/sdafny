@@ -22,7 +22,7 @@ pub const Arr.null: Arr = Arr { r: 0 }
 pub const ARRAY_MOST: u64 = 2147483591
 /// Words of an array with `n` elements of `size` bytes each, an even number.
 @inline(always) @overflow(wrap) pub fn arrayWords(n: u32, size: u32) -> u64 { 4 + ((n.to_u64() * size.to_u64() + 7) >> 3 << 1) }
-@cold fn badLength(n: i64) -> Ex { if n < 0 { Ex { v: EX_OVERFLOW } } else { Ex { v: EX_LENGTH } } }
+@cold fn badLength(n: i64) -> Ex { if n < 0 { Ex { v: EX_OVERFLOW } } else if n > 0x7fffffff { Ex { v: EX_LONG } } else { Ex { v: EX_LENGTH } } }
 /// A new array of the class `cls`.
 @inline(always) @overflow(wrap) pub fn newArr(cls: u32, n: i64, size: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
     if n.to_u64() > ARRAY_MOST { fail badLength(n) }
@@ -38,17 +38,20 @@ pub const ARRAY_MOST: u64 = 2147483591
     let rank: u64 = ((fact(cls, F_KIND) >> K_RANK_AT) & 63).to_u64()
     let low = dims.len() != rank
     let n: i64 = 1
+    let wide = false
     let i: u64 = 0
     while i < rank {
         let d = if low { dims[i * 2 + 1] } else { dims[i] }
         if d < 0 { fail Ex { v: EX_OVERFLOW } }
         // As in .NET, the largest number of an element has to be an `int`, too.
         if low && d > 0 && dims[i * 2].to_i64() + d.to_i64() - 1 > 0x7fffffff { fail thrown(ArgumentOutOfRangeException.new_String_String(Str.null, newText8("Higher indices will exceed Int32.MaxValue because of large lower bound and/or length.", vm, mut th)?, vm, mut th)?.r) }
-        n = mulx_i64(n, d.to_i64())?
+        if d.to_u64() > ARRAY_MOST { wide = true }
+        n = n * d.to_i64()
+        if n > 0xffffffff { fail Ex { v: EX_LENGTH } }
         i += 1
     }
     let extra = multiHead(rank.to_u32())
-    if n.to_u64() > ARRAY_MOST { fail badLength(n) }
+    if wide { fail Ex { v: EX_LENGTH } }
     let w = arrayWords(n.to_u32(), size) + (extra >> 2).to_u64()
     if w > vm.size.to_u64() { fail Ex { v: EX_MEMORY } }
     let r = alloc(cls, w.to_u32(), vm, mut th)?
@@ -118,9 +121,12 @@ pub const ARRAY_MOST: u64 = 2147483591
     if n == 0 { return 0 }
     if n > 1073741824 { died("Stack overflow.\n") }
     let w = 4 + ((n + 7) >> 3 << 1)
+    // In a loop, what the same `stackalloc` gave before is still in use: then a list at its place keeps both.
+    let again = vm.ld(at) != 0
+    if again { let l = newArr(C_Object_s, 2, 4, vm, mut th)?; vm.st(l + 4, vm.ld(at)); vm.st(at, l) }
     let r = alloc(C_Byte_s, w.to_u32(), vm, mut th)?
     vm.putU(r, 8, n.to_u32())
-    vm.st(at, r)
+    if again { vm.st(vm.ld(at) + 5, r) } else { vm.st(at, r) }
     ptrTo(r, 16)
 }
 
@@ -129,6 +135,8 @@ pub const ARRAY_MOST: u64 = 2147483591
 /// Whether an object of the class `k` can stand for one of the type `c`.
 @overflow(wrap) pub fn sub(k: u32, c: u32) -> bool {
     if k == c { return true }
+    // Interfaces stand outside of the range of `Object`. Only pointers and addresses are no objects.
+    if c == C_Object { let e = (fact(k, F_KIND) >> K_ELEMENT_AT) & 0x1f; return e != 0xf && e != 0x10 && e != 0x1b }
     if (fact(c, F_KIND) & K_CLASS) != 0 { return k > c && k <= fact(c, F_LAST) }
     // Ranges of numbers, one behind the other.
     let l: [u32] = CLASS_FITS
@@ -192,6 +200,10 @@ pub const ARRAY_MOST: u64 = 2147483591
 
 // ---------------------------------------------------------------- delegates
 
+/// The object that a delegate for one of its methods is made for. There has to be one.
+@inline(always) pub fn hasTarget(r: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } { if r == 0 { fail noTarget(vm, mut th)? }; r }
+@cold fn noTarget(vm: VM, mut th: Th) -> Ex needs { Os } fails { Ex } { thrown(ArgumentException.new_String(newText8("Delegate to an instance method cannot have null 'this'.", vm, mut th)?, vm, mut th)?.r) }
+// uses: System.ArgumentException..ctor(System.String)
 /// A delegate for a function, by its number in `gen/delegates.blood`, with the object that it is called for, and the row of exact types that it gets. The caller keeps the object alive.
 @overflow(wrap) pub fn newDelegate(cls: u32, target: u32, id: u32, row: u32, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
     let r = alloc(cls, fact(cls, F_SIZE), vm, mut th)?

@@ -91,6 +91,8 @@ pub fn verifyOnce(c: CliCompilation, seed: Nullable_1_Int32, vm: VM, mut th: Th)
 @overflow(wrap) fn aheadFits(o: DafnyOptions, vm: VM, mut th: Th) -> u32 needs { Os } fails { Ex } {
     let c = CommandLineOptions { r: o.r }
     if CommandLineOptions.get_PrintFile(c, vm).r != 0 || CommandLineOptions.get_ProverLogFilePath(c, vm).r != 0 { return 0 }
+    // `--sprint -` prints each part of a proof when that begins, and with `--pprint FILE` each implementation writes the whole file again, so that the last one counts.
+    if CommandLineOptions.get_PrintSplitFile(c, vm).r != 0 || CommandLineOptions.get_PrintPassiveFile(c, vm).r != 0 { return 0 }
     if CommandLineOptions.get_VerifySnapshots(c, vm) > 0 || CommandLineOptions.get_Trace(c, vm) || CommandLineOptions.get_EmitDebugInformation(c, vm) { return 0 }
     if CommandLineOptions.get_PrintProverWarnings(c, vm) != 0 || CommandLineOptions.get_TrackVerificationCoverage(c, vm) { return 0 }
     if o.ExtractCounterexample_(vm) || o.ShowProofObligationExpressions_(vm) { return 0 }

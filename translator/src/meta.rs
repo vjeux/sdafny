@@ -188,6 +188,11 @@ fn u32_at(d: &[u8], at: usize) -> u32 {
 }
 
 impl Module {
+    /// Whether it has code for processors by ARM. .NET's files for Linux and Macs say so in a way of their own, by another number for each system that is mixed into that of the processor.
+    pub fn is_arm(&self) -> bool {
+        let pe = u32_at(self.data, 0x3c) as usize;
+        [0xaa64, 0xaa64 ^ 0x7b79, 0xaa64 ^ 0x4644].contains(&u16_at(self.data, pe + 4))
+    }
     /// An assembly; none if the file is no .NET one.
     pub fn assembly(path: &Path) -> Option<Module> {
         let data: &'static [u8] = Box::leak(fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).into_boxed_slice());

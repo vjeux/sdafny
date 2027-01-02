@@ -195,25 +195,31 @@ pub fn icuEnds(h: i64, what: u64, n: i32, text: u64, k: i32, options: i32, match
 /// .NET: System.Globalization.TextInfo.NeedsTurkishCasing(System.String)
 pub fn turkish(name: Str) -> bool { false }
 
-fn changed(c: u32, upper: bool) -> u32 { if c < 128 { return if upper { if c >= 97 && c <= 122 { c - 32 } else { c } } else if c >= 65 && c <= 90 { c + 32 } else { c } }; if c > 0x10ffff || (c >= 0xd800 && c < 0xe000) { return c }; let x = std.text.Char(c); let r: u32 = if upper { std.text.upper_char(x) } else { std.text.lower_char(x) }; r }
+/// Letters that got their other case after ICU 74 (Unicode 15.1), in pairs of the first one and the last one. Blood's library knows them.
+const NEW_CASES: [u32; 40] = [0x19b, 0x19b, 0x264, 0x264, 0x277, 0x277, 0x27c, 0x27c, 0x1c89, 0x1c8a, 0xa7cb, 0xa7cf, 0xa7d2, 0xa7d5, 0xa7da, 0xa7dd, 0xa7e2, 0xa7e2, 0xab4b, 0xab4c, 0xab6c, 0xab6d, 0x10d50, 0x10d65, 0x10d70, 0x10d85, 0x16ea0, 0x16eb8, 0x16ebb, 0x16ed3, 0x1df40, 0x1df41, 0x1df48, 0x1df4b, 0x1df4d, 0x1df4e, 0x1df51, 0x1df52, 0x1df68, 0x1df7f]
+@overflow(wrap) fn isNewCase(c: u32) -> bool { if c < 0x19b { return false }; let i: u64 = 0; while i < 40 { if c >= NEW_CASES[i] && c <= NEW_CASES[i + 1] { return true }; i += 2 }; false }
+fn changed(c: u32, upper: bool) -> u32 { if c < 128 { return if upper { if c >= 97 && c <= 122 { c - 32 } else { c } } else if c >= 65 && c <= 90 { c + 32 } else { c } }; if c > 0x10ffff || (c >= 0xd800 && c < 0xe000) || isNewCase(c) { return c }; let x = std.text.Char(c); let r: u32 = if upper { std.text.upper_char(x) } else { std.text.lower_char(x) }; r }
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_ChangeCase
+pub fn icuCase(from: u64, n: i32, to: u64, k: i32, upper: i32, vm: VM) fails { Ex } { vm.changeCase(from, n, to, upper != 0, false)? }
+/// The invariant culture leaves a capital `I` with a dot and a small one without as they are, all others take ICU's answer.
 /// .NET: libSystem.Globalization.Native!GlobalizationNative_ChangeCaseInvariant
-@overflow(wrap) pub fn icuCase(from: u64, n: i32, to: u64, k: i32, upper: i32, vm: VM) fails { Ex } {
+pub fn icuCaseInvariant(from: u64, n: i32, to: u64, k: i32, upper: i32, vm: VM) fails { Ex } { vm.changeCase(from, n, to, upper != 0, true)? }
+@overflow(wrap) fn VM.changeCase(vm: VM, from: u64, n: i32, to: u64, upper: bool, plain: bool) fails { Ex } {
     let i: u64 = 0
     while i < n.to_u64() {
         let c = vm.getCodd(from + i * 2)?.to_u32()
         if (c & 0xfc00) == 0xd800 && i + 1 < n.to_u64() {
             let d = vm.getCodd(from + i * 2 + 2)?.to_u32()
             if (d & 0xfc00) == 0xdc00 {
-                let r = changed(0x10000 + ((c & 0x3ff) << 10) + (d & 0x3ff), upper != 0) - 0x10000
+                let r = changed(0x10000 + ((c & 0x3ff) << 10) + (d & 0x3ff), upper) - 0x10000
                 vm.putCodd(to + i * 2, (0xd800 | (r >> 10)).to_u16())?
                 vm.putCodd(to + i * 2 + 2, (0xdc00 | (r & 0x3ff)).to_u16())?
                 i += 2
                 continue
             }
         }
-        // As .NET says, `i` without a dot and the letter for the Kelvin sign and the like keep to the invariant culture.
-        let r = if c == 0x131 || c == 0x130 { c } else { changed(c, upper != 0) }
+        // ICU has a single letter for the small form of U+0130, Blood's library two.
+        let r = if c == 0x131 && upper { if plain { c } else { 0x49 } } else if c == 0x130 && !upper { if plain { c } else { 0x69 } } else { changed(c, upper) }
         vm.putCodd(to + i * 2, if r > 0xffff { c.to_u16() } else { r.to_u16() })?
         i += 1
     }

@@ -636,13 +636,14 @@ pub fn files(dir: &Path) -> Vec<std::path::PathBuf> {
     l.sort();
     l.into_iter().flat_map(|p| if p.is_dir() { files(&p) } else { vec![p] }).collect()
 }
-/// Whether a file or directory of the runtime is for the system that the program runs on. Some are only for one: `hashes.linux.blood`, or a directory `macos`. `unix` is for all but Windows, and so are .NET's C sources in `dotnet`.
+/// Whether a file or directory of the runtime is for the system that the program runs on. Some are only for one: `hashes.linux.blood`, or a directory `macos`, and `numbers.arm64.blood` only for one kind of processor. `unix` is for all but Windows, and so are .NET's C sources in `dotnet`.
 fn here(f: &Path) -> bool {
     let n = f.file_name().unwrap().to_str().unwrap();
     let of = if f.is_dir() { n } else { n.split('.').rev().nth(1).unwrap_or("") };
     match of {
         "linux" | "macos" | "windows" => of == system_name(),
         "unix" => target() != System::Windows,
+        "arm64" | "x64" => (of == "arm64") == is_arm(),
         "dotnet" => !f.is_dir() || target() != System::Windows,
         _ => true,
     }
@@ -667,6 +668,10 @@ pub fn target() -> System {
             System::Linux
         }
     })
+}
+/// Whether .NET's core is made for processors by ARM.
+pub fn is_arm() -> bool {
+    core().m.is_arm()
 }
 pub fn system_name() -> &'static str {
     match target() {

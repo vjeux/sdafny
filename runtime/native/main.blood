@@ -35,9 +35,15 @@ pub fn main() -> u8 needs { std.sys.Env } {
     let stacks: u64 = 268435456
     let end: u64 = 4227858432
     let words = std.num.min<u64>(most / 4 + HEAP_START.to_u64(), end - stacks) / BLOCK.to_u64() * BLOCK.to_u64()
+    if provide { Os } { Os.reserve(WHOLE * 4, words * 4) } != 0 { provide { Os } { write(2, "sDafny: the system gives no memory\n") }; return 1 }
+    // Most systems only count memory that is in use. Where they count what may be used (`ulimit -d`, or Linux without "overcommit"), all of the machine's memory is too much, and .NET, which asks for it bit by bit, does not fail. So the heap gets smaller until the system agrees, see `sd_commit`.
+    while provide { Os } { Os.commit(words * 4) } != 0 {
+        let heap = (words - HEAP_START.to_u64()) / 2 / BLOCK.to_u64() * BLOCK.to_u64()
+        if heap < 4194304 { provide { Os } { write(2, "sDafny: the system gives no memory\n") }; return 1 }
+        words = HEAP_START.to_u64() + heap
+    }
     // Half of the other addresses, at most four times as many as it has memory, are for large objects that find no place in the heap: see `elsewhere` in runtime/gc.blood.
     let more = std.num.min<u64>(4 * (words - HEAP_START.to_u64()), (end - stacks - words) / 2) / BLOCK.to_u64()
-    if provide { Os } { Os.reserve(WHOLE * 4, words * 4) } != 0 || provide { Os } { Os.commit(words * 4) } != 0 { provide { Os } { write(2, "sDafny: the system gives no memory\n") }; return 1 }
     // These stay until the program ends, and so does this function: all threads look at them.
     let tables = Tables.new(words.to_u32(), more.to_u32(), count, move env, move args)
     provide { std.Unsafe } { provide { Os } {

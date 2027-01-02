@@ -8,7 +8,7 @@ namespace sdafny
 // place: THREAD_HELPER System.Threading.Thread._startHelper
 // place: HELPER_STACK System.Threading.Thread+StartHelper._maxStackSize
 
-// Threads as objects. A Thread object has a field for .NET's own runtime: here its lowest bits say how far the thread is, bit 4 and 5 whether the program may end without it and whether it belongs to the pool, and from bit 8 on stands its number in the table of threads while it runs.
+// Threads as objects. A Thread object has a field for .NET's own runtime: here its lowest bits say how far the thread is, bit 4 to 6 whether the program may end without it, whether it belongs to the pool, and whether somebody has called `Interrupt` before it had a number, and from bit 8 on stands its number in the table of threads while it runs.
 
 const S_MADE: u64 = 1
 const S_RUNS: u64 = 2
@@ -16,19 +16,21 @@ const S_ENDED: u64 = 3
 const S_HOW: u64 = 7
 const S_BACK: u64 = 16
 const S_POOL: u64 = 32
+const S_STOP: u64 = 64
 @inline(always) fn VM.token(vm: VM, o: u32) -> u64 { vm.getQv(o, THREAD_TOKEN) }
 @inline(always) fn VM.tokenSet(vm: VM, o: u32, v: u64) { vm.putQv(o, THREAD_TOKEN, v) }
 fn VM.tokenBits(vm: VM, o: u32, clear: u64, set: u64) { let m: [std.sync.Atomic<u64>] = vm.wide.view_of(); let a = (o.to_u64() * 4 + THREAD_TOKEN.to_u64()) >> 3; loop { let v = m[a].load(std.sync.Ordering.SeqCst); let (_, ok) = m[a].compare_exchange(v, (v & ~clear) | set, std.sync.Ordering.SeqCst, std.sync.Ordering.SeqCst); if ok { return () } } }
 
 // uses: System.Threading.ThreadStateException..ctor(System.String)
 // uses: System.Threading.ThreadInterruptedException..ctor()
+// uses: System.ArgumentOutOfRangeException..ctor(System.String,System.String)
 @cold fn badState(t: str, vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ThreadStateException.new_String(newText8(t, vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
 const DEAD: str = "Thread is dead; state cannot be accessed."
 /// A wait has ended because somebody has called `Interrupt`.
 @cold pub fn interrupted(vm: VM, mut th: Th) -> Ex needs { Os } { vm.setT(th.id, T_INTERRUPT, 0); try { thrown(ThreadInterruptedException.new(vm, mut th)?.r) } catch { e => e } }
 
 /// .NET: System.Threading.Thread.Initialize()
-pub fn threadInit(t: Thread, vm: VM) { vm.putI(t.r, THREAD_NUMBER, (vm.add(G_THREAD_NUMBER, 1) + 2).to_i32()); vm.tokenSet(t.r, S_MADE) }
+pub fn threadInit(t: Thread, vm: VM) { vm.putI(t.r, THREAD_NUMBER, (vm.add(G_THREAD_NUMBER, 1) + 2).to_i32()); vm.putI(t.r, THREAD_PRIORITY, 2); vm.tokenSet(t.r, S_MADE) }
 /// The object of this thread. The main one, and those that the program did not make, have none before somebody asks.
 // makes: System.Threading.Thread
 /// .NET: System.Threading.Thread.GetCurrentThreadNative()
@@ -67,6 +69,7 @@ pub fn threadNumber(vm: VM, mut th: Th) -> i32 { let o = vm.t(th.id, T_OBJ); if 
 pub fn threadStart(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     if o != 0 && vm.cls(o) == C_Thread {
         vm.tokenBits(o, 0, th.id.to_u64() << 8)
+        if (vm.token(o) & S_STOP) != 0 { vm.setT(th.id, T_INTERRUPT, 1) }
         Thread.StartCallback(Thread { r: o }, vm, mut th)?
         return
     }
@@ -75,7 +78,7 @@ pub fn threadStart(o: u32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
     vm.root(sf, o)
     let t = Thread { r: alloc(C_Thread, fact(C_Thread, F_SIZE), vm, mut th)? }
     // The one that calls finalizers takes no number away from the others.
-    if th.id == FINALIZER { vm.putI(t.r, THREAD_NUMBER, 0x7fffffff); vm.putI(t.r, THREAD_PRIORITY, 4) } else { threadInit(t, vm); vm.putI(t.r, THREAD_PRIORITY, 2) }
+    if th.id == FINALIZER { vm.putI(t.r, THREAD_NUMBER, 0x7fffffff); vm.putI(t.r, THREAD_PRIORITY, 4) } else { threadInit(t, vm) }
     vm.tokenSet(t.r, S_RUNS | S_BACK | (th.id.to_u64() << 8))
     published()
     vm.setT(th.id, T_OBJ, t.r)
@@ -90,9 +93,17 @@ pub fn threadEnded(o: u32, vm: VM) needs { Os } {
     loop { let w = vm.waiting(o, W_EVENT, 0); if w == 0 { break }; vm.remove(w, W_CALLED); vm.release(w) }
     vm.park.unlock(b)
 }
+@cold fn noSuchTime(vm: VM, mut th: Th) -> Ex needs { Os } fails { Ex } {
+    let sf = th.enter(2, vm)
+    let a = newText8("millisecondsTimeout", vm, mut th)?
+    vm.root(sf, a.r)
+    let b = newText8("Number must be either non-negative and less than or equal to Int32.MaxValue or -1.", vm, mut th)?
+    leave(thrown(ArgumentOutOfRangeException.new_String_String(a, b, vm, mut th)?.r), sf, mut th)
+}
 /// .NET: System.Threading.Thread.Join(System.Int32)
 @overflow(wrap) pub fn threadJoin(t: Thread, ms: i32, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
     if t.r == 0 { fail nullRef() }
+    if ms < -1 { fail noSuchTime(vm, mut th)? }
     if (vm.token(t.r) & S_HOW) == S_MADE { fail badState("Thread has not been started.", vm, mut th) }
     let b = bucket(t.r)
     vm.park.lock(b)
@@ -142,7 +153,12 @@ pub fn threadState(t: Thread, vm: VM) -> i32 fails { Ex } {
     if id != 0 && vm.t(id, T_WHY) != 0 && vm.t(id, T_WHY) < 0x1000000 { r | 32 } else { r }
 }
 /// .NET: System.Threading.Thread.Interrupt()
-pub fn threadInterrupt(t: Thread, vm: VM) needs { Os } fails { Ex } { if t.r == 0 { fail nullRef() }; let v = vm.token(t.r); if (v & S_HOW) == S_RUNS && (v >> 8) != 0 { vm.interrupt((v >> 8).to_u32()) } }
+pub fn threadInterrupt(t: Thread, vm: VM) needs { Os } fails { Ex } {
+    if t.r == 0 { fail nullRef() }
+    if (vm.token(t.r) & S_HOW) == S_MADE { vm.tokenBits(t.r, 0, S_STOP) }
+    let v = vm.token(t.r)
+    if (v & S_HOW) == S_RUNS && (v >> 8) != 0 { vm.interrupt((v >> 8).to_u32()) }
+}
 /// .NET: QCall!ThreadNative_InformThreadNameChange
 pub fn threadName(t: ThreadHandle, name: u64, n: i32) {}
 /// .NET: System.Threading.Thread.GetNativeHandle()
@@ -165,6 +181,7 @@ pub fn exitCodeSet(n: i32, vm: VM) { vm.stv(G_EXIT, n.to_u32()) }
 /// Whoever wants to know that the program ends hears of it, once, and then it ends. Other threads do not matter any more.
 /// .NET: QCall!Environment_Exit
 pub fn exitNow(code: i32, vm: VM, mut th: Th) needs { Os } {
+    vm.stv(G_EXIT, code.to_u32())
     if vm.cas(G_LEAVES, 0, th.id) {
         try { AppContext.OnProcessExit(vm, mut th)? } catch { e => { uncaught(e, vm, mut th) } }
     } else if vm.ldv(G_LEAVES) != th.id {
@@ -172,5 +189,5 @@ pub fn exitNow(code: i32, vm: VM, mut th: Th) needs { Os } {
         th.outside(vm)
         while true { vm.nap(1000000) }
     }
-    Os.exit(code)
+    Os.exit(vm.ldv(G_EXIT).to_i32())
 }

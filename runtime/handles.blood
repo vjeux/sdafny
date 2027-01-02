@@ -67,7 +67,9 @@ const HANDLE_NONE: u32 = 0xffffffff
 // ---------------------------------------------------------------- locks and hashes
 
 // The second word of an object is its lock, or its hash, or the number of a block that has both: four words, the lock, the hash, the object, and how often its owner has entered beyond what the lock can count. A free one has the next free one there.
-pub const SYNC_MOST: u32 = 65536
+/// They are only free again after a collection, so one comes after each `SYNC_MANY` that are new.
+pub const SYNC_MOST: u32 = 8388608
+const SYNC_MANY: u32 = 1048576
 pub const H_HASH: u32 = 0x40000000
 pub const H_SYNC: u32 = 0x80000000
 /// .NET's hashes of objects have 26 bits.
@@ -80,6 +82,7 @@ pub const HASH_MASK: u32 = 0x3ffffff
         let n = vm.ld(G_SYNC_END)
         assert n < SYNC_MOST
         vm.st(G_SYNC_END, n + 1)
+        if (n + 1) % SYNC_MANY == 0 { vm.stv(G_BUDGET, 0) }
         a = SYNCS + n * 4
     }
     vm.st(a, 0)

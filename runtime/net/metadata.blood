@@ -212,11 +212,30 @@ pub fn typeVirtuals(t: RuntimeType, vm: VM) -> i32 needs { Os } { let (_, n) = v
     while up > 0 { c = baseOf(c, vm); up -= 1 }
     methodHandle(c, v & 0xffffff, 0)
 }
+// uses: System.Security.VerificationException..ctor(System.String)
 /// The same method for a class with other arguments, or with its own ones.
 /// .NET: System.RuntimeMethodHandle.GetStubIfNeeded(System.RuntimeMethodHandleInternal,System.RuntimeType,System.RuntimeType[])
-@overflow(wrap) pub fn methodWith(m: RuntimeMethodHandleInternal, t: RuntimeType, l: Arr, vm: VM) -> RuntimeMethodHandleInternal needs { Os } {
+@overflow(wrap) pub fn methodWith(m: RuntimeMethodHandleInternal, t: RuntimeType, l: Arr, vm: VM, mut th: Th) -> RuntimeMethodHandleInternal needs { Os } fails { Ex } {
     let a: Vec<u32> = Vec.new()
     if l.r != 0 { let i: u32 = 0; while i < vm.ld(l.r + 2) { a.push(classIn(vm.ld(l.r + 4 + i))); i += 1 } }
+    if a.len() != 0 && listFrom(m.m_handle) == 0 {
+        let p = methodParameters(m.m_handle, vm)
+        let i = unsatisfied(p.view_of(), a.view_of(), argumentsOf(classIn(t.r), vm).view_of(), a.view_of(), vm)
+        if i < p.len() {
+            let b: Vec<u8> = Vec.new()
+            put(mut b, "Method ")
+            let _ = anyName(classIn(t.r), 1, vm, mut b)
+            b.push('.')
+            let (k, _) = homeWith(classIn(t.r), vm)
+            putName(k, methodCell(m.m_handle, 3, vm), vm, mut b)
+            put(mut b, ": type argument '")
+            let _ = anyName(a[i], 1, vm, mut b)
+            put(mut b, "' violates the constraint of type parameter '")
+            let _ = anyName(p[i], 1, vm, mut b)
+            put(mut b, "'.")
+            fail thrown(VerificationException.new_String(newText8(b.view_of(), vm, mut th)?, vm, mut th)?.r)
+        }
+    }
     methodHandle(classIn(t.r), rowFrom(m.m_handle), if a.len() == 0 { listFrom(m.m_handle) } else { newType(R_LIST, 0, 0, a.view_of(), vm) })
 }
 /// .NET: System.RuntimeMethodHandle.GetMethodFromCanonical(System.RuntimeMethodHandleInternal,System.RuntimeType)

@@ -57,8 +57,10 @@ pub const HEAP_START: u32 = (MAIN_BASE + MAIN_STACK + BLOCK - 1) / BLOCK * BLOCK
     let th = Th.new(1, MAIN_BASE, low, vm)
     th.sync(vm)
     let code = try { ran(vm, mut th)? } catch { e => { uncaught(e, vm, mut th); 134 } }
+    // What other threads do until then, and who hears of the end, can still change it.
+    vm.stv(G_EXIT, code.to_u32())
     th.awaitUsers(vm)
-    exitNow(code, vm, mut th)
+    exitNow(vm.ldv(G_EXIT).to_i32(), vm, mut th)
     code.to_u8()
 }
 fn ran(vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
@@ -76,4 +78,4 @@ fn ran(vm: VM, mut th: Th) -> i32 needs { Os } fails { Ex } {
     code
 }
 /// What has to be there before the program begins.
-fn begun(vm: VM, mut th: Th) needs { Os } fails { Ex } {}
+fn begun(vm: VM, mut th: Th) needs { Os } fails { Ex } { vm.st(G_NO_ROOM, noRoom(vm, mut th)?) }

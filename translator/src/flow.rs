@@ -62,6 +62,8 @@ pub struct Flow<'a> {
 }
 
 const DOOR: usize = 1 << 20;
+/// The label around the code of a `finally` or a `fault`.
+const DONE: usize = DOOR * 4;
 
 /// The code of a method.
 pub fn structure(u: &Unit) -> Vec<Node> {
@@ -496,7 +498,11 @@ impl<'a> Flow<'a> {
                             Part::Filter(_, w) => self.region(w),
                             _ => vec![],
                         };
-                        let code = self.region(*h);
+                        // The end of a `finally` or a `fault` can stand in front of other code, like a `throw` that several ways lead to. So it leaves a block around all of it.
+                        let mut code = self.region(*h);
+                        if matches!(self.u.regions[*h].part, Part::Finally | Part::Fault) {
+                            code = vec![Node::Block(DONE + *h, code)];
+                        }
                         (*h, when, code)
                     })
                     .collect();
@@ -541,7 +547,7 @@ impl<'a> Flow<'a> {
             End::Ret(v) => vec![Node::Ret(v)],
             End::Throw(o) => vec![Node::Throw(o)],
             End::Again => vec![Node::Again],
-            End::Done => vec![],
+            End::Done => vec![Node::Exit(DONE + r)],
             End::Filtered(o) => vec![Node::Filtered(o)],
             End::Fail(s) => vec![Node::Fail(s)],
             End::None => panic!("{}: a block without an end", self.u.m),

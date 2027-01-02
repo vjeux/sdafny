@@ -1,0 +1,7 @@
+namespace sdafny
+
+// A number with a point as a whole one, as ARM processors do it, and .NET with them: what does not fit becomes the nearest number that does, and what is no number 0.
+@inline(always) @overflow(wrap) pub fn f64_i32(a: f64) -> i32 { if a >= 2147483647.0f64 { 2147483647 } else if a > -2147483648.0f64 { a.to_i32() } else if a <= -2147483648.0f64 { I32_MIN } else { 0 } }
+@inline(always) @overflow(wrap) pub fn f64_i64(a: f64) -> i64 { if a >= 9223372036854775808.0f64 { 9223372036854775807 } else if a > -9223372036854775808.0f64 { a.to_i64() } else if a <= -9223372036854775808.0f64 { I64_MIN } else { 0 } }
+@inline(always) @overflow(wrap) pub fn f64_u32(a: f64) -> u32 { if a >= 4294967295.0f64 { 4294967295 } else if a >= 1.0f64 { a.to_i64().to_u32() } else { 0 } }
+@inline(always) @overflow(wrap) pub fn f64_u64(a: f64) -> u64 { if a >= 18446744073709551616.0f64 { 18446744073709551615 } else if a >= 9223372036854775808.0f64 { (a - 9223372036854775808.0f64).to_i64().to_u64() + 9223372036854775808u64 } else if a >= 1.0f64 { a.to_i64().to_u64() } else { 0 } }

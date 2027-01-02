@@ -80,6 +80,7 @@ fn VM.wakeEvents(vm: VM) needs { Os } fails { Ex } {
 }
 /// Waits for one of the handles at an address, or for all of them.
 @overflow(wrap) fn Th.waitFor(mut th: Th, list: u64, n: u32, all: bool, ms: i32, vm: VM) -> i32 needs { Os } fails { Ex } {
+    if vm.t(th.id, T_INTERRUPT) != 0 { fail interrupted(vm, mut th) }
     let b = bucket(EVENTS)
     vm.park.lock(b)
     let r = vm.tryPass(list, n, all, th.id)?

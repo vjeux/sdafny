@@ -98,6 +98,8 @@ pub const G_HANDLE_END: u32 = CONTROL + 16 * 16 + 2
 pub const G_EXIT: u32 = CONTROL + 17 * 16
 /// For the hashes of objects: what the next thread begins with, see [[identity]].
 pub const G_SEED: u32 = CONTROL + 17 * 16 + 1
+/// The exception for the moment when there is not even memory for an exception. .NET has one ready, too.
+pub const G_NO_ROOM: u32 = CONTROL + 17 * 16 + 2
 /// Where in `part` to look next for a gap of 2, 3 to 4, 5 to 8, ... 257 to 512 lines, 16 words apart.
 pub const G_GAPS: u32 = CONTROL + 18 * 16
 pub const GAPS: u32 = 9
@@ -142,7 +144,6 @@ pub struct Tables {
     free: Vec<std.sync.Atomic<u32>>
     room: Vec<std.sync.Atomic<u32>>
     counts: Vec<std.sync.Atomic<u32>>
-    gates: Vec<std.sync.Semaphore>
     heads: Vec<std.sync.Atomic<u32>>
     tails: Vec<std.sync.Atomic<u32>>
     locks: Vec<std.sync.Atomic<u32>>
@@ -159,7 +160,6 @@ pub fn Tables.new(size: u32, more: u32, count: bool, move env: Vec<u8>, move arg
         free: Vec.zeroed_atomic_u32(n)
         room: Vec.zeroed_atomic_u32(n)
         counts: Vec.zeroed_atomic_u32(if count { CLASS_COUNT.to_u64() * 2 } else { 0 })
-        gates: Vec.from_fn(GATES.to_u64()) { i => std.sync.Semaphore.new(0) }
         heads: Vec.zeroed_atomic_u32(64)
         tails: Vec.zeroed_atomic_u32(64)
         locks: Vec.zeroed_atomic_u32(1040)
@@ -400,6 +400,8 @@ fn VM.short(vm: VM) -> bool needs { Os } { Os.available() < std.num.min<u64>(vm.
         if r == NONE { fail Ex { v: EX_MEMORY } }
         b = if r != OTHER { r } else if spent(vm) { 0 } else { largeRun(blocksOf(n), n, B_LARGE, vm) }
     }
+    // A place in an object has 31 bits for the bytes behind its beginning, see `Loc`.
+    if n >= 536870912 { missing("an array of more than 2 GiB") }
     vm.st(b * BLOCK, cls | th.color)
     b * BLOCK
 }
@@ -488,8 +490,9 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     }
     if r == NONE && vm.gc.counts.len() > 0 { write(2, "no room for $n words\n") }
     vm.trim()
-    vm.stv(G_STOP, 0)
+    // Before the others go on: one of them may have asked for this collection, too, and wait for the finalizers next.
     vm.callFinals()
+    vm.stv(G_STOP, 0)
     r
 }
 /// From now on the program collects after so many megabytes, not after 512.
@@ -537,6 +540,7 @@ pub fn Th.collect(mut th: Th, vm: VM) needs { Os } { let _ = th.collectFor(0, B_
     let l: [u32] = STATIC_REFS
     for a in l { reach(vm.ld(a), color, vm, mut work) }
     reach(vm.ld(G_ENV), color, vm, mut work)
+    reach(vm.ld(G_NO_ROOM), color, vm, mut work)
     // What the library knows about a type.
     let c: u32 = 1
     while c < CLASS_COUNT + vm.ld(G_MORE) { reach(vm.ld(TYPES_AT + c * TYPE_WORDS + 2), color, vm, mut work); c += 1 }

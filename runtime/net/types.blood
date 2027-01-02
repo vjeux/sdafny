@@ -9,9 +9,11 @@ namespace sdafny
 
 // What .NET's files call the kinds of types.
 /// .NET: System.RuntimeTypeHandle.GetCorElementType(System.RuntimeType)
-pub fn typeKind(t: RuntimeType, vm: VM) -> u8 needs { Os } { ((kindOfType(classIn(t.r), vm) >> K_ELEMENT_AT) & 0x1f).to_u8() }
+pub fn typeKind(t: RuntimeType, vm: VM) -> u8 needs { Os } { let k = kindOfType(classIn(t.r), vm); if (k & K_ENUM) != 0 { 0x11 } else { ((k >> K_ELEMENT_AT) & 0x1f).to_u8() } }
 /// .NET: System.Enum.InternalGetCorElementType(System.Runtime.CompilerServices.MethodTable*)
-pub fn enumKind(t: u64) -> u8 { ((fact(classAt(t.to_i64()), F_KIND) >> K_ELEMENT_AT) & 0x1f).to_u8() }
+pub fn enumKind(t: u64, vm: VM) -> u8 needs { Os } { ((fact(enumOf(classAt(t.to_i64()), vm), F_KIND) >> K_ELEMENT_AT) & 0x1f).to_u8() }
+/// The enum itself for one in a generic type with arguments that only the running program knows.
+fn enumOf(c: u32, vm: VM) -> u32 needs { Os } { if !isMade(c) { return c }; let w = wholeOf(c, vm); if isMade(w) { missing("an enum that only the running program knows") }; w }
 @inline(always) fn typeOrNull(c: u32) -> RuntimeType { if c == 0 { RuntimeType.null } else { typeOf(c) } }
 /// .NET: System.RuntimeTypeHandle.GetElementType(System.RuntimeType)
 pub fn typeElement(t: RuntimeType, vm: VM) -> RuntimeType { typeOrNull(elementOf(classIn(t.r), vm)) }
@@ -34,7 +36,7 @@ pub fn typeHas(t: RuntimeType, o: Object, vm: VM) -> bool needs { Os } { o.r != 
 /// .NET: System.RuntimeTypeHandle.IsEquivalentTo(System.RuntimeType,System.RuntimeType)
 pub fn typeSame(a: RuntimeType, b: RuntimeType) -> bool { a.r == b.r }
 /// .NET: System.RuntimeTypeHandle.GetAttributes(System.RuntimeType)
-@overflow(wrap) pub fn typeFlags(t: RuntimeType, vm: VM) -> i32 needs { Os } { if isMade(classIn(t.r)) { let (k, r) = homeWith(classIn(t.r), vm); return if r == 0 { 0x2101 } else { cell(k, T_DEF, r, 0, vm).to_i32() } }; let d: [u32] = CLASS_DEFS; let k = d[classIn(t.r).to_u64() * 2]; if k >= 0xffffff00 { return 0x2101 }; let f: [u32] = DEF_FACTS; f[k.to_u64() * 8 + 5].to_i32() }
+@overflow(wrap) pub fn typeFlags(t: RuntimeType, vm: VM) -> i32 needs { Os } { if isMade(classIn(t.r)) { let (k, r) = homeWith(classIn(t.r), vm); return if r != 0 { cell(k, T_DEF, r, 0, vm).to_i32() } else if baseOf(classIn(t.r), vm) == C_Array { 0x2101 } else { 1 } }; let d: [u32] = CLASS_DEFS; let k = d[classIn(t.r).to_u64() * 2]; if k >= 0xfffffffe { return 1 }; if k >= 0xffffff00 { return 0x2101 }; let f: [u32] = DEF_FACTS; f[k.to_u64() * 8 + 5].to_i32() }
 
 /// Its name (0), what `ToString` says (1), or the whole name (2).
 /// .NET: System.RuntimeType.GetCachedName(System.TypeNameKind)
@@ -62,7 +64,7 @@ pub fn typeText(t: RuntimeType, kind: i32, vm: VM, mut th: Th) -> Str needs { Os
     let f: [u32] = DEF_FACTS
     let t: [u8] = DEF_TEXT
     let k = def.to_u64() * 8
-    put(mut out, t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()])
+    putEscaped(t[f[k].to_u64()..(f[k] + f[k + 1]).to_u64()], mut out)
 }
 /// .NET: System.RuntimeType.get_Namespace()
 @overflow(wrap) pub fn typeSpace(t: RuntimeType, vm: VM, mut th: Th) -> Str needs { Os } fails { Ex } {
@@ -114,10 +116,24 @@ fn VM.give(vm: VM, to: ObjectHandleOnStack, r: u32) { vm.putLat(locOf(to.v_ptr),
         vm.give(out, typeOf(r).r)
         return ()
     }
-    if !allSatisfied(c, a.view_of(), vm) { fail thrown(TypeLoadException.new(vm, mut th)?.r) }
+    let p = argumentsOf(c, vm)
+    let i = unsatisfied(p.view_of(), a.view_of(), a.view_of(), [], vm)
+    if i < p.len() {
+        let b: Vec<u8> = Vec.new()
+        put(mut b, "GenericArguments[")
+        put(mut b, "$i")
+        put(mut b, "], '")
+        let _ = anyName(a[i], 1, vm, mut b)
+        put(mut b, "', on '")
+        let _ = anyName(c, 1, vm, mut b)
+        put(mut b, "' violates the constraint of type parameter '")
+        let _ = anyName(p[i], 1, vm, mut b)
+        put(mut b, "'.")
+        fail thrown(TypeLoadException.new_String(newText8(b.view_of(), vm, mut th)?, vm, mut th)?.r)
+    }
     vm.give(out, typeOf(genericWith(c, a.view_of(), vm)).r)
 }
-// uses: System.TypeLoadException..ctor()
+// uses: System.TypeLoadException..ctor(System.String)
 @overflow(wrap) fn withOnly(c: u32, l: [u32]) -> u32 { let d: [u32] = CLASS_DEFS; let args: [u32] = CLASS_ARGS; let i: u32 = 0; while i < INSTANCE_COUNT { let x = instanceAt(i.to_u64() * 2 + 1); if instanceAt(i.to_u64() * 2) == c { let from = d[x.to_u64() * 2 + 1].to_u64(); let n: u64 = 0; while n < l.len() && args[from + n] == l[n] { n += 1 }; if n == l.len() { return x } }; i += 1 }; 0 }
 @cold fn notGeneric(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(InvalidOperationException.new_String(newText8("This operation is only valid on generic types.", vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
 /// .NET: System.RuntimeType.GetGenericTypeDefinition()
@@ -156,6 +172,7 @@ pub fn typeInterfaces(t: RuntimeType, vm: VM, mut th: Th) -> Arr needs { Os } fa
 pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex } {
     if t.r == 0 { fail nullLock(vm, mut th) }
     let c = classIn(t.r)
+    if isMade(c) { let b: Vec<u8> = Vec.new(); put(mut b, "an object without a constructor: "); let _ = anyName(c, 1, vm, mut b); missing(b.view_of()) }
     if (fact(c, F_KIND) & K_NULLABLE) != 0 { c = more(c, M_INNER) }
     if (fact(c, F_KIND) & 0xff) != K_PLAIN || (fact(c, F_KIND) & K_MADE) == 0 { missingClass("an object without a constructor: ", c) }
     Object { r: allocAny(c, fact(c, F_SIZE), vm, mut th)? }
@@ -170,11 +187,12 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
 /// The values of an enum in the order of the program, as numbers without a sign, and their names.
 /// .NET: QCall!Enum_GetValuesAndNames
 @overflow(wrap) pub fn enumValues(t: QCallTypeHandle, values: ObjectHandleOnStack, names: ObjectHandleOnStack, wantNames: i32, vm: VM, mut th: Th) needs { Os } fails { Ex } {
-    let c = classAt(t.v_handle)
+    let c = enumOf(classAt(t.v_handle), vm)
     let e: [u32] = ENUMS
     let a: u64 = 0
     let z = e.len() / 3
     while a < z { let m = (a + z) / 2; if e[m * 3] < c { a = m + 1 } else { z = m } }
+    if e[a * 3] != c { missingClass("the names of ", c) }
     let from = e[a * 3 + 1].to_u64()
     let n = e[a * 3 + 2].to_u64()
     let kind = (fact(c, F_KIND) >> K_ELEMENT_AT) & 0x1f
@@ -205,6 +223,8 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
 
 // ---------------------------------------------------------------- attributes
 
+// names: System.SerializableAttribute
+// names: System.Attribute
 /// Whether a type has an attribute of a class, or of one that extends it.
 /// .NET: System.Reflection.CustomAttribute.IsDefined(System.RuntimeType,System.RuntimeType,System.Boolean)
 @overflow(wrap) pub fn attributeHas(t: RuntimeType, a: RuntimeType, inherit: bool, vm: VM) -> bool needs { Os } {
@@ -212,8 +232,10 @@ pub fn typeEmpty(t: Type, vm: VM, mut th: Th) -> Object needs { Os } fails { Ex 
     let want = classIn(a.r)
     let c = classIn(t.r)
     if elementOf(c, vm) != 0 || recordKind(c, vm) == R_VARIABLE { return false }
+    // No table has this one: it is a flag of the type.
+    if (want == C_SerializableAttribute || want == C_Attribute || want == C_Object) && (typeFlags(t, vm) & 0x2000) != 0 { return true }
     let own = true
-    while isMade(c) || isMade(want) { if attributeIn(c, want, vm) { return true }; if !inherit || c == 0 { return false }; c = baseOf(c, vm); own = false; if c == 0 { return false } }
+    while isMade(c) || isMade(want) { if attributeIn(c, want, own, vm) { return true }; if !inherit || c == 0 { return false }; c = baseOf(c, vm); own = false; if c == 0 { return false } }
     while c != 0 {
         let i: u64 = 0
         while i * 3 < l.len() { if l[i * 3] == c && sub(l[i * 3 + 1], want) && (own || l[i * 3 + 2] != 0) { return true }; i += 1 }

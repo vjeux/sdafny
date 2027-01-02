@@ -32,14 +32,23 @@ fn entryOf(e: [u16], name: [u16]) -> Option<(u64, u64)> {
     let k = vm.wide_text(name)?
     let (i, end) = entryOf(e.view_of(), k.view_of()) ?? { vm.setT(th.id, T_ERRNO, 203); return 0 }
     let i = i + k.len() + 1
-    // An entry without `=` has no value.
-    if k.len() == 0 || i > end { vm.setT(th.id, T_ERRNO, 203); return 0 }
+    // No variable has a name with `=` in it. An entry without one has no value.
+    if k.len() == 0 || k.contains('=') || i > end { vm.setT(th.id, T_ERRNO, 203); return 0 }
     vm.setT(th.id, T_ERRNO, 0)
     let l = (end - i).to_u32()
     if l + 1 > n { return l + 1 }
     let to = p
     while i <= end { vm.putCodd(to, e[i])?; to += 2; i += 1 }
     l
+}
+/// The environment without an entry. The last one takes its place.
+fn without(e: [u16], from: u64, end: u64) -> Vec<u16> {
+    let r: Vec<u16> = Vec.new()
+    let last = e.len() - 1
+    while last > 0 && e[last - 1] != 0 { last -= 1 }
+    for c in e[0..from] { r.push(c) }
+    if last > end { for c in e[last..] { r.push(c) }; for c in e[end + 1..last] { r.push(c) } }
+    r
 }
 /// Without a value, this takes the variable away.
 /// .NET: QCall!SetEnvironmentVariableW
@@ -51,12 +60,10 @@ fn entryOf(e: [u16], name: [u16]) -> Option<(u64, u64)> {
         let r: Vec<u16> = Vec.new()
         let at = entryOf(e.view_of(), k.view_of())
         if p == 0 {
-            let (from, end) = at ?? { vm.setT(th.id, T_ERRNO, 203); return 0 }
-            // The last one takes its place.
-            let last = e.len() - 1
-            while last > 0 && e[last - 1] != 0 { last -= 1 }
-            for c in e[0..from] { r.push(c) }
-            if last > end { for c in e[last..] { r.push(c) }; for c in e[end + 1..last] { r.push(c) } }
+            let _ = at ?? { vm.setT(th.id, T_ERRNO, 203); return 0 }
+            // All entries with this name go, if the program got several.
+            r = e
+            loop { let (from, end) = entryOf(r.view_of(), k.view_of()) ?? { break }; r = without(r.view_of(), from, end) }
         } else {
             let (from, to) = at ?? (e.len(), e.len())
             for c in e[0..from] { r.push(c) }

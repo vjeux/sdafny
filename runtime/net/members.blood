@@ -412,15 +412,18 @@ const R_LIST: u32 = 8
 /// Whether something of one type can stand where the other one is wanted.
 @overflow(wrap) pub fn typeCasts(a: u32, b: u32, deep: u32, vm: VM) -> bool needs { Os } {
     if a == b { return true }
-    if !byTables(a, vm) && !byTables(b, vm) { return sub(a, b) }
-    // Types can ask for each other without an end: .NET says no then.
-    if deep > 100 { return false }
     let ka = kindOfType(a, vm)
     let kb = kindOfType(b, vm)
     let ea = (ka >> K_ELEMENT_AT) & 0x1f
     let eb = (kb >> K_ELEMENT_AT) & 0x1f
-    if ea == 0xf || ea == 0x10 || eb == 0xf || eb == 0x10 || eb == 0x13 || eb == 0x1e { return false }
+    // An address or a pointer fits another one of its kind if what it leads to does.
+    if ea == 0xf || ea == 0x10 { return ea == eb && deep <= 100 && elementCasts(elementOf(a, vm), elementOf(b, vm), deep, vm) }
+    // An interface, too, though no range of classes has it.
     if b == C_Object { return true }
+    if !byTables(a, vm) && !byTables(b, vm) { return sub(a, b) }
+    // Types can ask for each other without an end: .NET says no then.
+    if deep > 100 { return false }
+    if eb == 0xf || eb == 0x10 || (eb == 0x13 || eb == 0x1e) && ea != 0x13 && ea != 0x1e { return false }
     if ea == 0x13 || ea == 0x1e {
         for x in constraintsOf(a, vm) { if typeCasts(x, b, deep + 1, vm) { return true } }
         return b == C_ValueType && (cell(vm.ld(recordOf(a) + 1), T_GENERIC, vm.ld(recordOf(a) + 2), 1, vm) & 8) != 0
@@ -431,6 +434,7 @@ const R_LIST: u32 = 8
         if ea == 0x1d && isList(wholeOf(b, vm)) { let l = argumentsOf(b, vm); return l.len() == 1 && elementCasts(elementOf(a, vm), l[0], deep, vm) }
         return false
     }
+    if ea == 0x1d && eb == 0x14 && (kb >> K_RANK_AT) & 63 == 1 { return elementCasts(elementOf(a, vm), elementOf(b, vm), deep, vm) }
     if ea == eb && (ea == 0x1d || ea == 0x14 && ((ka ^ kb) >> K_RANK_AT) & 63 == 0) { return elementCasts(elementOf(a, vm), elementOf(b, vm), deep, vm) }
     let x = a
     while x != 0 { if typeVaries(x, b, deep, vm) { return true }; x = baseOf(x, vm) }
@@ -448,11 +452,26 @@ fn unsigned(e: u32) -> u32 { if e >= 4 && e <= 11 { (e - 4) / 2 + 4 } else if e 
     if a == b { return true }
     let ka = kindOfType(a, vm)
     let kb = kindOfType(b, vm)
-    if (ka & K_VALUE) == 0 && (kb & K_VALUE) == 0 { return typeCasts(a, b, deep + 1, vm) }
+    if (ka & K_VALUE) == 0 { return isReference(a, ka, vm) && typeCasts(a, b, deep + 1, vm) }
     // Numbers of the same size count as the same in arrays, whatever sign they have.
     let x = (ka >> K_ELEMENT_AT) & 0x1f
     let y = (kb >> K_ELEMENT_AT) & 0x1f
     (ka & kb & K_VALUE) != 0 && x != 0x11 && unsigned(x) == unsigned(y)
+}
+/// Whether all values of a type are objects, and not numbers, structs or addresses. Of a parameter that is known if it has to be a class, or to extend one.
+@overflow(wrap) fn isReference(c: u32, kind: u32, vm: VM) -> bool needs { Os } {
+    let e = (kind >> K_ELEMENT_AT) & 0x1f
+    if e != 0x13 && e != 0x1e { return (kind & K_VALUE) == 0 && e != 0xf && e != 0x10 }
+    parameterFlags(c, vm) & 4 != 0 || extendsClass(c, 0, vm)
+}
+@overflow(wrap) fn parameterFlags(c: u32, vm: VM) -> u32 needs { Os } { cell(vm.ld(recordOf(c) + 1), T_GENERIC, vm.ld(recordOf(c) + 2), 1, vm) }
+/// Whether the argument for a parameter has to extend a class that no struct extends.
+@overflow(wrap) fn extendsClass(c: u32, deep: u32, vm: VM) -> bool needs { Os } {
+    if deep > 100 { return false }
+    for x in constraintsOf(c, vm) {
+        if recordKind(x, vm) == R_VARIABLE { if extendsClass(x, deep + 1, vm) { return true } } else if x != C_Object && x != C_ValueType && x != C_Enum && kindOfType(x, vm) & (K_INTERFACE | K_VALUE) == 0 { return true }
+    }
+    false
 }
 /// The same type, or one that only differs in arguments that may.
 @overflow(wrap) fn typeVaries(a: u32, b: u32, deep: u32, vm: VM) -> bool needs { Os } {
@@ -468,7 +487,9 @@ fn unsigned(e: u32) -> u32 { if e >= 4 && e <= 11 { (e - 4) / 2 + 4 } else if e 
     while i < x.len() {
         if x[i] != y[i] {
             let way = cell(k, T_GENERIC, g + i.to_u32(), 1, vm) & 3
-            if way == 0 || (kindOfType(x[i], vm) & K_VALUE) != 0 || (kindOfType(y[i], vm) & K_VALUE) != 0 { return false }
+            if way == 0 { return false }
+            let from = if way == 1 { x[i] } else { y[i] }
+            if !isReference(from, kindOfType(from, vm), vm) { return false }
             if !(if way == 1 { typeCasts(x[i], y[i], deep + 1, vm) } else { typeCasts(y[i], x[i], deep + 1, vm) }) { return false }
         }
         i += 1
@@ -504,12 +525,12 @@ fn unsigned(e: u32) -> u32 { if e >= 4 && e <= 11 { (e - 4) / 2 + 4 } else if e 
     }
     if recordKind(c, vm) == R_VARIABLE { if mode == 2 { return false }; let k = vm.ld(recordOf(c) + 1); putName(k, cell(k, T_GENERIC, vm.ld(recordOf(c) + 2), 3, vm), vm, mut out); return true }
     let (k, row) = homeWith(c, vm)
-    if mode == 0 { putName(k, cell(k, T_DEF, row, 1, vm), vm, mut out); return true }
+    if mode == 0 { defNameIn(k, row, vm, mut out); return true }
     let definition = (kindOfType(c, vm) & K_DEFINITION) != 0
     if mode == 2 && !definition && typeIsOpenAt(c, vm) { return false }
     let o = outerOf(c, vm)
     if o != 0 { let _ = anyName(wholeOf(o, vm), 3, vm, mut out); out.push('+') } else if vm.byteIn(nameAt(k, cell(k, T_DEF, row, 2, vm), vm)) != 0 { putName(k, cell(k, T_DEF, row, 2, vm), vm, mut out); out.push('.') }
-    putName(k, cell(k, T_DEF, row, 1, vm), vm, mut out)
+    defNameIn(k, row, vm, mut out)
     if mode == 3 || mode == 2 && definition { return true }
     let a = argumentsOf(c, vm)
     if a.len() == 0 { return true }
@@ -528,6 +549,7 @@ fn unsigned(e: u32) -> u32 { if e >= 4 && e <= 11 { (e - 4) / 2 + 4 } else if e 
     if mode == 0 { shortName(c, mut out) } else if mode == 2 { wholeName(c, mut out) } else { typeName(c, mut out) }
     true
 }
+fn defNameIn(k: u32, row: u32, vm: VM, mut out: Vec<u8>) needs { Os } { let b: Vec<u8> = Vec.new(); putName(k, cell(k, T_DEF, row, 1, vm), vm, mut b); putEscaped(b.view_of(), mut out) }
 /// The whole name of the assembly that a type comes from.
 @overflow(wrap) fn moduleName(c: u32, vm: VM, mut out: Vec<u8>) needs { Os } {
     if !isMade(c) { assemblyName(c, mut out); return () }

@@ -169,6 +169,7 @@ pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut 
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCTrigger
 // fields: Boogie.VCExpr Microsoft.Boogie.VCExprAST.VCExprLiteral
 // fields: Boogie.Provers.SMTLib Microsoft.Boogie.ProverInterface
+// fields: Boogie.Provers.SMTLib Microsoft.Boogie.ProverOptions
 // fields: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibProverContext
 // fields: Boogie.Provers.SMTLib Microsoft.Boogie.SMTLib.SMTLibSolverOptions
 // fields: Boogie.VCExpr Microsoft.Boogie.TypeErasure.MapTypeAbstractionBuilder
@@ -199,6 +200,8 @@ pub fn askStore(m: MapTypeAbstractionBuilder, t: MapType, out: Loc, vm: VM, mut 
 fn keeps(p: SMTLibProcessTheoremProver, vm: VM, mut th: Th) -> bool needs { Os } fails { Ex } {
     let o = p.libOptions_(vm)
     if vm.cls(p.AxBuilder_(vm).r) != C_TypeAxiomBuilderArguments || !p.options_(vm).UseWeights_(vm) { return false }
+    // In batch mode the namer is made anew just before the question is written, and then it is the seed of this question that counts.
+    if (ProverOptions { r: p.options_(vm).r }).RandomSeed_(vm) != 0 { return false }
     if CoreOptions.get_Trace_v(CoreOptions { r: o.r }, vm)? || SMTLibOptions.get_EmitDebugInformation_v(o, vm)? || SMTLibOptions.get_TrackVerificationCoverage_v(o, vm)? { return false }
     vm.cls(SMTLibProcessTheoremProver.get_Namer_v(p, vm, mut th)?.r) == C_NormalizeNamer
 }

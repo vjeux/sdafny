@@ -13,6 +13,8 @@
 #include <unistd.h>
 #endif
 #include <stdint.h>
+#include <stdlib.h>
+#include <time.h>
 
 /// What all threads share: a `VM`, see heap.blood. The first thread writes it here before there are others.
 static _Alignas(16) char shared[1024];
@@ -43,5 +45,77 @@ int32_t sd_fork(uint32_t id, uint64_t stack) {
   pthread_attr_destroy(&a);
   return !e;
 }
-void sd_rest(void) { for (;;) pause(); }
+void sd_resting(void);
+void sd_rest(void) { sd_resting(); for (;;) pause(); }
+#endif
+
+// Gates: each one counts how often it may be passed, and threads wait until it is more than 0. Blood has semaphores, too, but there every thread that waits wakes up 20 times a second and looks. With the hundred threads that the language server has, that were 2,000 times
+// a second as long as an editor is open; .NET's threads sleep.
+#if defined(_WIN32)
+typedef struct { SRWLOCK lock; CONDITION_VARIABLE open; uint64_t count; } Gate;
+#else
+typedef struct { pthread_mutex_t lock; pthread_cond_t open; uint64_t count; } Gate;
+#endif
+static Gate *gates;
+void sd_gates(uint32_t n) {
+  gates = calloc(n, sizeof(Gate));
+  if (!gates) abort();
+#if !defined(_WIN32)
+  pthread_condattr_t a;
+  pthread_condattr_init(&a);
+#if !defined(__APPLE__)
+  pthread_condattr_setclock(&a, CLOCK_MONOTONIC); // somebody can set the time of day
+#endif
+  for (uint32_t i = 0; i < n; i++) pthread_mutex_init(&gates[i].lock, 0), pthread_cond_init(&gates[i].open, &a);
+  pthread_condattr_destroy(&a);
+#endif
+}
+int64_t sd_clock(int id);
+#if defined(_WIN32)
+void sd_release(uint32_t i) {
+  Gate *g = &gates[i];
+  AcquireSRWLockExclusive(&g->lock);
+  g->count++;
+  ReleaseSRWLockExclusive(&g->lock);
+  WakeConditionVariable(&g->open);
+}
+/// Waits until the gate lets it pass. 0 if the time was over before, which is given in nanoseconds; with 0 there is no limit.
+int32_t sd_acquire(uint32_t i, int64_t nanos) {
+  Gate *g = &gates[i];
+  int64_t until = nanos ? sd_clock(1) + nanos : 0, left = 0;
+  AcquireSRWLockExclusive(&g->lock);
+  while (!g->count && (!nanos || (left = until - sd_clock(1)) > 0)) SleepConditionVariableSRW(&g->open, &g->lock, nanos ? (DWORD) (left / 1000000 + 1 < INFINITE ? left / 1000000 + 1 : INFINITE - 1) : INFINITE, 0);
+  int32_t r = g->count != 0;
+  if (r) g->count--;
+  ReleaseSRWLockExclusive(&g->lock);
+  return r;
+}
+#else
+void sd_release(uint32_t i) {
+  Gate *g = &gates[i];
+  pthread_mutex_lock(&g->lock);
+  g->count++;
+  pthread_cond_signal(&g->open);
+  pthread_mutex_unlock(&g->lock);
+}
+/// Waits until the gate lets it pass. 0 if the time was over before, which is given in nanoseconds; with 0 there is no limit.
+int32_t sd_acquire(uint32_t i, int64_t nanos) {
+  Gate *g = &gates[i];
+  int64_t until = nanos ? sd_clock(1) + nanos : 0, left = 0;
+  pthread_mutex_lock(&g->lock);
+  while (!g->count && (!nanos || (left = until - sd_clock(1)) > 0)) {
+    if (!nanos) { pthread_cond_wait(&g->open, &g->lock); continue; }
+#if defined(__APPLE__)
+    struct timespec t = {left / 1000000000, left % 1000000000};
+    pthread_cond_timedwait_relative_np(&g->open, &g->lock, &t);
+#else
+    struct timespec t = {until / 1000000000, until % 1000000000};
+    pthread_cond_timedwait(&g->open, &g->lock, &t);
+#endif
+  }
+  int32_t r = g->count != 0;
+  if (r) g->count--;
+  pthread_mutex_unlock(&g->lock);
+  return r;
+}
 #endif

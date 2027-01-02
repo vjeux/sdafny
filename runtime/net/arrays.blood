@@ -29,8 +29,16 @@ fn widens(from: u32, to: u32) -> bool {
     from == to || to < 14 && ((w >> to) & 1) != 0
 }
 /// The bits of a number at an address, as a number of another kind.
-@overflow(wrap) fn VM.widened(vm: VM, p: u64, from: u32, to: u32) -> u64 fails { Ex } {
+@overflow(wrap) fn VM.widened(vm: VM, p: u64, from: u32, to: u32, copy: bool) -> u64 fails { Ex } {
     let real = to == 12 || to == 13
+    if copy && real && (from == 10 || from == 11) {
+        // `PrimitiveWiden` takes the number with a sign and adds 2^64 then, so it rounds twice.
+        let v = vm.getJodd(p)?
+        if to == 12 { let f = v.to_f32(); if from == 11 && v < 0 { f += 18446744073709551616.0f32 }; return f.to_bits().to_u64() }
+        let d = v.to_f64()
+        if from == 11 && v < 0 { d += 18446744073709551616.0 }
+        return d.to_bits()
+    }
     let (bits, value): (u64, f64) = match from {
         2 | 5 => (vm.getYodd(p)?.to_u64(), vm.getYodd(p)?.to_f64()),
         3 | 7 => (vm.getCodd(p)?.to_u64(), vm.getCodd(p)?.to_f64()),
@@ -68,6 +76,7 @@ fn VM.putBits(vm: VM, p: u64, size: u32, v: u64) fails { Ex } { if size == 1 { v
 // uses: System.InvalidCastException..ctor(System.String)
 // uses: System.ArrayTypeMismatchException..ctor(System.String)
 // uses: System.NotSupportedException..ctor(System.String)
+// uses: System.ArgumentException..ctor(System.String)
 fn badElement(t: str, vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(InvalidCastException.new_String(newText8(t, vm, mut th)?, vm, mut th)?.r) } catch { e => e } }
 const NOT_DOWN: str = "At least one element in the source array could not be cast down to the destination array type."
 const NOT_STORED: str = "Object cannot be stored in an array of this type."
@@ -89,7 +98,7 @@ const NOT_STORED: str = "Object cannot be stored in an array of this type."
         let x = kindOf(e)
         let y = kindOf(f)
         if x == 0x11 || y == 0x11 || !widens(x, y) { fail badKind(vm, mut th) }
-        while k < n { vm.putBits(to + k * wide.to_u64(), wide, vm.widened(from + k * size.to_u64(), x, y)?)?; k += 1 }
+        while k < n { vm.putBits(to + k * wide.to_u64(), wide, vm.widened(from + k * size.to_u64(), x, y, true)?)?; k += 1 }
         return ()
     }
     if isValue(e) {
@@ -130,8 +139,9 @@ fn badKind(vm: VM, mut th: Th) -> Ex needs { Os } { try { thrown(ArrayTypeMismat
     // An enum goes into an array of numbers, but no number into one of enums.
     let k = vm.cls(o.r)
     let to = if (fact(e, F_KIND) & K_ENUM) != 0 { 0x11 } else { kindOf(e) }
-    if !isValue(k) || kindOf(k) == 0x11 || to == 0x11 || !widens(kindOf(k), to) { fail badElement(NOT_STORED, vm, mut th) }
-    vm.putBits(p, size, vm.widened(ptrTo(o.r, 8), kindOf(k), to)?)?
+    if !isValue(k) || kindOf(k) == 0x11 || to == 0x11 { fail badElement(NOT_STORED, vm, mut th) }
+    if !widens(kindOf(k), to) { fail thrown(ArgumentException.new_String(newText8("Cannot widen from source type to target type either because the source type is a not a primitive type or the conversion cannot be accomplished.", vm, mut th)?, vm, mut th)?.r) }
+    vm.putBits(p, size, vm.widened(ptrTo(o.r, 8), kindOf(k), to, false)?)?
 }
 
 /// The class of the arrays with elements of the class `c` and so many dimensions, 0 for one that is no `T[,]`.
@@ -148,6 +158,7 @@ fn arrayOf(c: u32, rank: u32) -> u32 needs { Os } {
 /// .NET: System.Array.InternalCreate(System.RuntimeType,System.Int32,System.Int32*,System.Int32*)
 @overflow(wrap) pub fn arrayCreate(t: RuntimeType, rank: i32, lengths: u64, lows: u64, vm: VM, mut th: Th) -> Array needs { Os } fails { Ex } {
     let c = classIn(t.r)
+    if isMade(c) { let b: Vec<u8> = Vec.new(); put(mut b, "an array of "); let _ = anyName(c, 1, vm, mut b); put(mut b, ", which the program does not name"); missing(b.view_of()) }
     let e = c
     while kindOf(e) == 0x1d || kindOf(e) == 0x14 { e = fact(e, F_ELEM) }
     let bad = if (fact(e, F_KIND) & K_DEFINITION) != 0 { "Cannot create arrays of open type." } else if kindOf(e) == 1 { "Arrays of System.Void are not supported." } else if kindOf(e) == 0x10 { "Type is not supported." } else { "" }
