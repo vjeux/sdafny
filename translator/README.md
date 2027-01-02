@@ -37,6 +37,8 @@ In the order in which a program goes through:
 - **`ref` and `out`:** where a variable is only lent to a method that is called, it becomes a `mut` parameter in Blood. Else the variable lies in the frame, where it has an address.
 - **Exceptions** are Blood's own (`fails`). The runtime's ones, like the one for null, need no object until somebody catches them.
 
+[`audit`](audit/README.md) compares each function with the IL that it was made from, with a reader of its own.
+
 `survey` is older than the translator: it counts the kinds of operations in the C# sources of Dafny and Boogie, with the C# compiler's own library. It needs .NET 10, the release 4.11.0 of Dafny, and Dafny's sources of the same version, with the parser that Coco/R makes from `Dafny.atg`:
 
 ```

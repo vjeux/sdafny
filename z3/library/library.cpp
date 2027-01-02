@@ -63,7 +63,9 @@ void sdz_begin() {
 
 /// Does what these `n` bytes say, whole commands of which the first one stands in line `line`. Gives back 0, or one more than the program would give back if this has ended it.
 int sdz_run(char const * at, size_t n, int line) {
-    if (g_parser) smt2::set_line(g_parser, line);
+    // The parser is there before the first piece comes, so that this one has its line, too.
+    if (!g_parser) { g_piece->set(at, 0); parse_smt2_commands_with_parser(g_parser, *g_context, *g_piece, false); }
+    smt2::set_line(g_parser, line);
     g_piece->set(at, n);
     g_result = parse_smt2_commands_with_parser(g_parser, *g_context, *g_piece, false) && g_result;
     std::cout.flush();

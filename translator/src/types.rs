@@ -1461,8 +1461,8 @@ impl Ty {
         if let (Kind::Array(e), Some(d)) = (self.0.k, m.0.owner.tdef()) {
             if d.params == 1 && d.ns == "System.Collections.Generic" {
                 let h = core().find("System", "SZArrayHelper").unwrap();
-                // As in .NET, a `uint[]` that stands for an `IEnumerable<int>` has an enumerator for `int`. Code for classes gets to know the elements from the array.
-                let e = if e.is_value() { m.0.owner.args()[0] } else { e };
+                // As in .NET, a `uint[]` that stands for an `IEnumerable<int>` has an enumerator for `int`. For classes all but the enumerator is the code for `object`, so that `Contains` takes any object and asks for `Equals(object)`. The enumerator gets to know the elements from the array.
+                let e = if e.is_value() { m.0.owner.args()[0] } else if m.0.def.name != "GetEnumerator" { Ty::object() } else { e };
                 return h.methods.iter().find(|x| x.name == m.0.def.name).map(|x| Meth::new(x, Ty::def(h, &[]), &[e]));
             }
         }
@@ -1684,6 +1684,10 @@ impl Meth {
     }
     /// The method for any classes in the place of the ones it has as arguments.
     pub fn shape(self) -> Meth {
+        // What arrays have as lists is code for `object` in .NET, for all classes, and not code that asks for the class: see `runs_interface`.
+        if self.0.owner.is_def("System", "SZArrayHelper") && self.0.def.name != "GetEnumerator" {
+            return self;
+        }
         let o = match self.0.owner.0.k {
             Kind::Def(..) => self.0.owner.shape(),
             _ => self.0.owner,

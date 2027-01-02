@@ -6,3 +6,6 @@ target/
 /translator/survey/out/
 /translator/survey/obj/
 /translator/survey/bin/
+/translator/audit/out/
+/translator/audit/obj/
+/translator/audit/bin/

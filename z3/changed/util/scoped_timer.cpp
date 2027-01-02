@@ -16,6 +16,7 @@ Author:
 
 #include "util/scoped_timer.h"
 #include "util/rlimit.h"
+#include "util/gparams.h"
 #include <chrono>
 #include <climits>
 
@@ -30,13 +31,18 @@ struct scoped_timer_state {
 extern "C" void sdz_look();
 // The mark shall be set at this time, in nanoseconds of the steady clock. 0: no timer runs.
 extern "C" void sdz_alarm(long long at);
-// The timers that run, the youngest one first. The last one belongs to the whole command.
+// The timers that run, the youngest one first. If there is a time limit, the last one belongs to the whole command. Without one it belongs to a tactic that tries something for some seconds, and then the command goes on.
 static scoped_timer_state * g_running = nullptr;
 // Its time is over.
 static bool g_over = false;
 // How many steps this Z3 has taken, see library.cpp. And the command ends, if the program around this one agrees: then this does not come back.
 extern "C" unsigned long long sdz_steps();
 extern "C" void sdz_stop(unsigned long long steps);
+
+static bool has_limit() {
+    unsigned ms = gparams::get_ref().get_uint("timeout", 0);
+    return ms != 0 && ms != UINT_MAX;
+}
 
 static void set_alarm() {
     scoped_timer_state * first = nullptr;
@@ -54,7 +60,7 @@ void look_at_timers() {
             s->over = true;
             s->eh->operator()(TIMEOUT_EH_CALLER);
         }
-        if (s->over && !s->next)
+        if (s->over && !s->next && has_limit())
             g_over = true;
     }
     set_alarm();
