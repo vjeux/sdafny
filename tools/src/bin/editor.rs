@@ -775,10 +775,10 @@ fn type_in(cmd: &[String], file: &Path, text: &str, rounds: usize, slowly: bool,
     s.tell("initialized", "{}");
     s.tell("textDocument/didOpen", &format!("{{\"textDocument\":{{\"uri\":{},\"languageId\":\"dafny\",\"version\":1,\"text\":{}}}}}", quoted(&name), quoted(text)));
     s.rest(&name, 1)?;
-    // What it said last, without the number of the version.
+    // What it said last, without the number of the version. Messages about the file sometimes have none, with .NET as well.
     let state = |s: &Server| {
         // No messages at all, or a list without any.
-        LAST.iter().map(|m| s.last(m, &name).filter(|x| !x.raw.contains("\"diagnostics\":[]")).map_or("nothing".into(), |x| in_order(&x.j))).map(|t| t.split("\"version\":").map(|p| p.trim_start_matches(|c: char| c.is_ascii_digit())).collect::<String>() + "\n").collect::<String>()
+        LAST.iter().map(|m| s.last(m, &name).filter(|x| !x.raw.contains("\"diagnostics\":[]")).map_or("nothing".into(), |x| in_order(&x.j))).map(|t| t.split("\"version\":").map(|p| p.trim_start_matches(|c: char| c.is_ascii_digit())).enumerate().map(|(i, p)| if i == 0 { p } else { p.strip_prefix(',').unwrap_or(p) }).collect::<String>() + "\n").collect::<String>()
     };
     r.first = state(&s);
     let fine = s.last(LAST[2], &name).is_some_and(|m| m.j.get("params").get("status").str() == "ResolutionSucceeded");

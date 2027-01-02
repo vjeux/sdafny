@@ -18,4 +18,6 @@ written --jobs jobs/format.tsv --base DAFNY-SOURCES/Source/IntegrationTests/Test
 - **`run`** (2,275): the same programs built and started, with the compilers of those languages. 5,919 and 3,432 seconds, most of it in the other compilers. That needs `node` with `bignumber.js`, `go`, `java`, `python3`, `g++`, `cargo` and .NET's SDK.
 - **`lines`** (702): every `RUN` line of the tests with one of these commands, with all of its options.
 
-What differs in the last three and is not Dafny's own chance: the call stacks of .NET, where a test makes the compiler crash.
+- **`options`** (6,431): each option of each command, those that only `--help-internal` names as well, with values that are right and some that are not. They work on the small files in [options](options), with a copy of `DafnyPrelude.bpl` beside them as `prelude.bpl`. In the list, `Z3` stands for the path of Dafny's Z3. 6,346 do the same. 46 would need a .NET program (`--plugin`) and 11 a Z3 with a command line (`--solver-option C:`), and end with a message that says so.
+
+What differs in the last four and is not Dafny's own chance: the call stacks of .NET, where a test makes the compiler crash.

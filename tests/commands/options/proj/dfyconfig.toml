@@ -1,0 +1,7 @@
+includes = ["*.dfy", "sub/**/*.dfy"]
+excludes = ["**/skip.dfy"]
+[options]
+warn-shadowing = true
+show-snippets = false
+verification-time-limit = 15
+cores = 2

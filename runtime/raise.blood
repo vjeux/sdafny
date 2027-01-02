@@ -82,9 +82,9 @@ fn badType(flag: u32, vm: VM) -> Ex { Ex { v: vm.ld(vm.ld(flag + 1)).to_u64() } 
 pub fn uncaught(e: Ex, vm: VM, mut th: Th) needs { Os } {
     let sf = th.enter(4, vm)
     let x = vm.hold(e, sf, mut th)
-    write(2, "Unhandled exception. ")
     let s = try { Object.ToString_v(Object { r: x.ref() }, vm, mut th)? } catch { y => Str.null }
     let t: Vec<u8> = Vec.new()
+    put(mut t, "Unhandled exception. ")
     if s.r == 0 { typeName(vm.cls(x.ref()), mut t) } else { s.utf8(vm, mut t) }
     t.push('\n')
     write(2, t.view_of())
@@ -93,7 +93,14 @@ pub fn uncaught(e: Ex, vm: VM, mut th: Th) needs { Os } {
 /// Says why, and ends the program as .NET does when it cannot go on.
 @cold pub fn died(why: str) needs { Os } { write(2, why); Os.abort() }
 /// Something that this program cannot do yet. It says so and ends: going on could give a wrong answer.
-@cold pub fn missing(what: [u8]) needs { Os } { write(2, "sDafny cannot do this yet: "); write(2, what); write(2, "\n"); Os.exit(70) }
+@cold pub fn missing(what: [u8]) needs { Os } {
+    let t: Vec<u8> = Vec.new()
+    put(mut t, "sDafny cannot do this yet: "); put(mut t, what); t.push('\n')
+    // All solvers can come here at the same time. One of them says it.
+    Os.alone()
+    write(2, t.view_of())
+    Os.exit(70)
+}
 @cold pub fn notThere(what: str, vm: VM, mut th: Th) -> Ex needs { Os } { missing(what); Ex { v: EX_METHOD } }
 @cold pub fn absent(what: str, vm: VM, mut th: Th) needs { Os } fails { Ex } { missing(what) }
 pub fn write(fd: i32, b: [u8]) needs { Os } { let i: u64 = 0; while i < b.len() { let n = Os.write(fd, b[i..b.len()]); if n <= 0 { return () }; i += n.to_u64() } }

@@ -1,6 +1,6 @@
 # Z3 inside of sDafny
 
-**It gives the same answers as the official Z3, but it is not the default yet.** The steps in [the main README](../README.md) leave it out, so sDafny starts the official Z3 there. On most programs this one is faster, but [some hard proofs take longer](#how-fast-it-is).
+**It gives the same answers as the official Z3 and takes less time,** so it is what the releases of sDafny have. The steps in [the main README](../README.md#build) leave it out, because they are shorter that way; the ones [below](#build) make the same program as a release.
 
 Dafny starts [Z3](https://github.com/Z3Prover/z3) 4.12.1 as a program of its own, writes questions to it and reads its answers. sDafny can have it as a part of the program. It is still Z3: a translator turns its C++ sources into Blood, function by function, and nothing of its search is written anew. So it searches in the same steps, with the same counts for `rlimit`, and gives the same answers.
 
@@ -37,11 +37,16 @@ Each question goes to `small`. If something comes that Boogie does not send by i
 
 ## How fast it is
 
-- **On many programs:** on 2,922 programs from the internet, 9% less time by the clock than with the official Z3 beside sDafny, and 14% less processor time. In the middle it is 0.09 seconds instead of 0.11.
-- **On a single hard question** it is often behind. Four examples: 603 seconds instead of 557, 109 instead of 114, 47 instead of 44, and 45 instead of 35. In the last one, nearly all of the time goes into numbers with many digits. Since then, [such numbers](changed/util/mpn.cpp) are multiplied with two digits at a time, which takes a third to a half of the time, and written as text about 50 times as fast. That and the early beginning of `wide` are not in these numbers yet.
-- **When `small` is full,** its work was for nothing, and `wide`, which is 15 to 20% slower, begins anew. That came up in 56 of 29,628 programs, and took a third of a percent of the time of all.
+Measured with sDafny on all 30,846 programs from the internet, once with this Z3 and once with the official one:
 
-Of the 30 programs that lost the most in the first run over the corpus, 13 take 1.1 to 1.7 times as long as with the official Z3. This part becomes the default when that is gone.
+- **All together** 126,992 seconds by the clock instead of 138,968, 9% less. In the middle it is 0.16 seconds instead of 0.18, on a machine with many others at work.
+- **Where no proof reaches its time limit,** 17% less by the clock and 25% less processor time. These are 15,271 of the 15,808 programs for which both are known one by one.
+- **The 309 hardest** took 55,975 seconds instead of 62,770.
+- **Some are slower:** 387 of the 15,808 by more than half a second and 5%, and 1,091 are faster by as much. On a quiet machine the five worst take as long as with the official one, but for one: 311 seconds instead of 207.
+- **When `small` is full,** its work was for nothing, and `wide`, which is 15 to 20% slower, begins anew. That came up in 56 of 29,628 programs. Since `wide` begins early, most of that time is saved.
+- **It needs more memory,** because all solvers are in one process and each keeps copies of its beginnings.
+
+[Numbers with many digits](changed/util/mpn.cpp) are multiplied with two digits at a time and written as text about 50 times as fast. The original gets those from a part in assembler.
 
 ## What is where
 
@@ -73,10 +78,10 @@ tools/target/release/z3 build WORK wide
 Then sDafny is translated with one more directory, `z3/inside`, and gets both libraries before it is compiled:
 
 ```
-translator/target/release/translator write runtime,boogie,dafny,z3/inside out $DAFNY/Dafny.dll $DAFNY
+translator/target/release/translator write runtime,boogie,dafny,server,z3/inside out $DAFNY/Dafny.dll $DAFNY
 tools/target/release/z3 join WORK out
 (cd out && blood build -o ../sdafny)
-ln -s $DAFNY/DafnyPrelude.bpl $DAFNY/*.doo .
+ln -s $DAFNY/DafnyPrelude.bpl $DAFNY/DafnyRuntime.dll $DAFNY/DafnyLanguageServer.appsettings.json .
 ```
 
 For another system, `z3 build` and `z3 join` take one more word: `macos-arm64`, `macos-x64` or `windows-x64`. Blood can't make a library with everything in it for those on Linux. So the tool makes a shared one, keeps the pieces that the linker has put together for it, and gives their names an ending, so that the two libraries and the program don't get into each other's way.

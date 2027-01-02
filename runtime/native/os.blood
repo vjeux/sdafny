@@ -12,6 +12,8 @@ pub shareable extern service Os {
     fn available() -> u64 = "sd_available";
     fn exit(code: i32) -> () = "sd_exit";
     fn abort() -> () = "sd_abort";
+    /// Comes back to the first thread that calls it. All others wait there until the program ends.
+    fn alone() -> () = "sd_alone";
     /// The address of a place with an address and a length: those of the heap with `n` elements.
     fn view(n: u64) -> u64 = "sd_view";
     /// Takes the addresses for the heap, and gives a part of them memory.

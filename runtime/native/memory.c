@@ -475,6 +475,17 @@ void sd_abort(void) {
 
 #endif
 
+/// Comes back to the first thread that calls it. All others wait here until that one has ended the program.
+void sd_alone(void) {
+  static int taken;
+  if (!__atomic_exchange_n(&taken, 1, __ATOMIC_ACQ_REL)) return;
+#if defined(_WIN32)
+  for (;;) Sleep(INFINITE);
+#else
+  for (;;) pause();
+#endif
+}
+
 // ---------------------------------------------------------------- the processor
 
 // Blood lets Clang use what most processors have: AVX2 for x86-64, and for ARM the atomic instructions and dot products of ARMv8.2. On an older one the program would end with "Illegal instruction" before it says anything. So this runs before all else, and must not use any of that itself.

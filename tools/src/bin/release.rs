@@ -45,7 +45,9 @@ To run a program you need the compiler of the language that it is translated to,
 
 In VS Code, the Dafny extension runs with it when you set
     \"dafny.version\": \"custom\",
-    \"dafny.cliPath\": \"/path/to/sdafny/sdafny\"
+    \"dafny.cliPath\": \"/path/to/sdafny/sdafny\",
+    \"dafny.dotnetExecutablePath\": \"/path/to/sdafny/sdafny\"
+The last line is for computers without .NET.
 NOTE
 What is different from Dafny, the source, and where to report a problem:
 https://github.com/vjeux/sdafny

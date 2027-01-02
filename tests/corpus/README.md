@@ -66,13 +66,17 @@ The lists say what Dafny asks, not what Z3 answers. So each of the 30,846 comman
 - All together 121,850 seconds instead of 222,305, 1.8 times as fast. Without the 695 where a proof reaches its limit, 42,267 instead of 110,793, 2.6 times. About 80% of the time that is left is Z3's.
 - By the time that Dafny takes: up to 2 seconds 10.5 times as fast, 2 to 5 seconds 4.1 times, 5 to 20 seconds 2.2 times, 20 to 100 seconds 1.3 times, and more than 100 seconds 1.6 times.
 
-**With the official Z3 beside sDafny,** on the list `first`:
+**With the official Z3 beside sDafny** instead of the one inside, all together took 138,968 seconds and not 126,992, in another run where both were compared: see [there](../../z3/README.md#how-fast-it-is). On the list `first`, Dafny's own part, everything but Z3, takes 1,496 seconds of processor time instead of 7,848.
 
-- In the middle 0.11 seconds. With the Z3 inside it is 0.09, with Dafny 1.36.
-- All together, without the 93 where a proof reaches its limit, 3,497 seconds. With the Z3 inside it is 3,183, with Dafny 8,410.
-- Dafny's own part, everything but Z3, takes 1,496 seconds of processor time instead of 7,848.
+**By who has published them:** 1,630 of the programs are from companies. They take 4,315 seconds instead of 9,146, and in the middle 0.13 instead of 1.25. Without the 28 where a proof reaches its limit it is 1,469 instead of 5,549.
 
-**Whole projects:** 155 with a `dfyconfig.toml`, with 16 solvers for each and eight projects at once. All have the same exit code and text. They take 1,117 seconds instead of 2,762, and in the middle 2.2 instead of 8.0.
+- AWS: 339 programs, 1,240 seconds instead of 4,384.
+- VMware: 478, 216 instead of 651.
+- JetBrains: 25, 31 instead of 82.
+- Microsoft: 630, 1,543 instead of 2,516.
+- Consensys: 154, 655 instead of 882.
+
+**Whole projects:** 155 with a `dfyconfig.toml`, with 16 solvers for each and eight projects at once. All have the same exit code and text. They take 689 seconds instead of 2,762, and in the middle 2.2 instead of 8.0.
 
 ## The lists of files
 
