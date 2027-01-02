@@ -90,6 +90,8 @@ To make a profile again, compile each library as a shared one with `--pgo genera
 
 ## What is different from the original
 
+- **If Z3 crashes,** sDafny does, too, because both are one program. Dafny goes on and says that the prover has died. None of the 30,846 programs from the internet comes to that. With `--solver-path`, sDafny starts the official one, as Dafny does.
+- **The order of functions in `(get-model)`,** from the second question on, because each question begins with a small table of names. Dafny sorts them before it shows a counterexample. Only `--solver-option VERBOSITY=2` prints them as they come.
 - **Time limits.** In the original a thread waits until the time is over and then sets a mark. Here one thread does that for all Z3s of the program. Z3 looks at the mark at the same places as before.
 - **Threads inside of Z3** (`smt.threads`) work one after the other.
 - **The table of all terms** begins with room for 10,240 of them in `small`, not 532,480, and grows. This makes copies small. Z3 only goes through that table in two functions that nobody calls, in one that makes it smaller, and when it ends, so its size changes no answer.

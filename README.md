@@ -64,6 +64,8 @@ On Windows the program is `sdafny.exe`, and each `\` stands there twice. The las
 - **Plugins** don't work (`--plugin`, `--solver-plugin`), because they are .NET programs. sDafny ends with a message that says so.
 - **Where Dafny crashes,** sDafny prints the same message without .NET's call stack.
 - **It can need more memory:** on small programs up to twice as much as with .NET, on large ones about four times, not counting the processes of Z3 that Dafny starts. When the computer or the container has little left, it makes do with less: for a large project, 5 GB instead of 13, and a third more time.
+- **Times are written as in English,** as `0.5`. With `--progress Batch` and `/trace`, Dafny takes the system's language, so a German one gets `0,5`.
+- **`.doo` files** have the same files in them, but are packed a little differently. Both programs read both.
 - **One bug of Dafny is gone:** it fills a table with its results in one thread while others read it, without a lock. If that goes wrong, `verify` waits forever. sDafny takes [the missing lock](dafny/results.blood).
 
 If something else differs from Dafny 4.11.0, please [open an issue](https://github.com/vjeux/sdafny/issues).
@@ -88,6 +90,7 @@ All of this is with real proofs, both programs on the same machine with the same
 - Of [3,294 runs](tests/reference/README.md) of Dafny's own tests and public projects, 3,292 are the same. In the other two, Dafny itself crashes.
 - Also the same: 19,991 [programs with small mistakes](tests/mutants/README.md), 32,760 command lines with [the new type system](tests/new-types/README.md), and 1,398 that are there for [the error messages](tests/messages/README.md).
 - [The other commands](tests/commands/README.md) print the same and write the same files: 1,929 files formatted, audited and documented, 3,952 translations to eight languages, and 2,275 programs built and run. So do 6,431 command lines with each option of each command.
+- [Each function was compared](translator/audit/README.md) with the compiled C# code that it was made from: 1.35 million calls, texts, numbers, fields and exceptions, with a reader of its own. What is written by hand was read against the originals by somebody else.
 - [The language server](tests/server/README.md) passes the same 574 of Dafny's own tests of it as Dafny does, and gives the same answers to an editor all over Dafny's test files.
 - All of this was on Linux. On Macs and Windows, [a part of it](PLAN.md#the-other-systems) is the same, too, also side by side with Dafny's own releases for them.
 
