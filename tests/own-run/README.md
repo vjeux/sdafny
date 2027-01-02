@@ -20,11 +20,11 @@ run run-old      /vcsCores:8 /proverOpt:PROVER_PATH=$T/fakez3
 run run-plain
 ```
 
-- **`run-verify`**: 2,693 command lines for `dafny verify`.
+- **`run-verify`**: 2,692 command lines for `dafny verify`.
 - **`run-resolve`**: 90 for `dafny resolve`.
 - **`run-old`**: 59 with the command line of Dafny 3, which has no command in front. Each row has all of it, except for the solver and the number of solvers. These come first, because Dafny looks at the first word to see which kind of command line it is.
 - **`run-plain`**: 11 that end before anything is verified: help texts, and words that Dafny doesn't know. They need nothing in front.
-- **`run-verify-varies`**, **`run-resolve-varies`**, **`run-old-varies`**: 12, 2 and 3 whose text is not the same twice, or not on every machine. Ten have times in them: `expected` has a hash of the text without those (`timeless`), and `dafbench check` leaves them out, too. Four number the parts of a proof in the order in which threads come to them, and in two that crash, two threads print at the same moment, so that the first line is not always the same. There, `expected` says `varies`, and only the exit code and the questions count. One is a help text that names half of the machine's processors. With `/restartProver` the questions of one have an empty line more or less, depending on whether a solver has answered another question before; so its questions say `varies`.
+- **`run-verify-varies`**, **`run-resolve-varies`**, **`run-old-varies`**: 13, 2 and 3 whose text is not the same twice, or not on every machine. Ten have times in them: `expected` has a hash of the text without those (`timeless`), and `dafbench check` leaves them out, too. Four number the parts of a proof in the order in which threads come to them, and in two that crash, two threads print at the same moment, so that the first line is not always the same. There, `expected` says `varies`, and only the exit code and the questions count. Two are help texts that name half of the machine's processors. With `/restartProver` the questions of one have an empty line more or less, depending on whether a solver has answered another question before; so its questions say `varies`.
 
 **How far sDafny is:** 2,866 of these 2,870 are the same. Two of `run-verify` and one of `run-old` need the compiler, which it doesn't have. In `FunctionHidingRefactoring.dfy` of `run-verify` it prints hints in the order in which the threads come to them. Dafny does that too once .NET has compiled its code: with eight copies of the program in one file, seven of them came out mixed in each of six runs.
 

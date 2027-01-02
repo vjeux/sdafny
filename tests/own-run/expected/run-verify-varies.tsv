@@ -11,3 +11,4 @@ run/verification/outOfResourceAndIsolateAssertions.dfy#1	0	varies	18	2faac28a204
 run/verification/proofDivision/isolateAllAssertions.dfy#1	0	varies	7	ffb9ff55fcbc550086fe951bf446a9574795a02326afd455f1b4a8d2bf62952e
 run/verification/proofDivision/isolateAssertionOrJump.dfy#1	0	varies	7	73bc035fe87d90f01f4c9e184e9152d9f752ff79181cabb3da0fcb5dd2008183
 run/verification/proofDivision/isolatePaths.dfy#1	0	varies	7	350035b0281d201c251e782243bd49da4e6a8d3120a3566508c6243d6025ae2d
+run/verification/relaxAssignmentEnforceDeterminism.dfy#1	1	varies	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
